@@ -1860,7 +1860,7 @@ end)
 		return nil
 	end
 
-	local function myRoot() return fRoot(myProxy()) end
+	local function myRoot() return fRoot(myProxy()) or fRoot(LP.Character) end -- không thấy proxy trong Workspace.Characters thì dùng nhân vật thật
 
 	local function ownerName(m) return tostring(m:GetAttribute("NametagName") or m.Name) end
 	local function isPlayerProxy(m) return Players:FindFirstChild(ownerName(m)) ~= nil end
@@ -2045,6 +2045,12 @@ end)
 	F.MF = {
 		S = S, G = G,
 		target = function() return G.Target end,
+		hasMe = function() return myRoot() ~= nil end,
+		diag = function() -- chẩn đoán: số model trong Workspace.Characters / nhân vật mình có không / số mob tìm được
+			local folder = workspace:FindFirstChild("Characters")
+			local total = folder and #folder:GetChildren() or -1
+			return string.format("Characters=%d, proxy=%s, mob=%d", total, myProxy() and "có" or "không", #candidates(1e9))
+		end,
 		reset = function() cancelFarmTween(); G.Target = nil; G.SkillScanAt = 0 end,
 	}
 
@@ -2852,8 +2858,10 @@ task.spawn(function()
 				msg = "Đang farm City: " .. F.cur.Name .. " (" .. dd .. " stud)"
 			elseif F.farm and F.mobErr then
 				msg = "Lỗi farm mob: " .. string.sub(F.mobErr, 1, 80)
+			elseif F.farm and not F.build and F.MF and not F.MF.hasMe() then
+				msg = "Farm mob: không thấy nhân vật của bạn (Workspace.Characters / Character)"
 			elseif F.farm and not F.build then
-				msg = "Không tìm thấy mob nào trong Workspace.Characters"
+				msg = "Không tìm thấy mob nào (" .. (F.MF and F.MF.diag() or "?") .. ")"
 			else
 				msg = (F.build and F.noIsland and not F.farm) and "Không có City nào ở đảo này" or "Đang tìm mục tiêu..."
 			end
