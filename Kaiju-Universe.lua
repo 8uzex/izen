@@ -2629,14 +2629,31 @@ function buildUI()
 	ctrl = mkCtrl(pages[4], UDim2.fromOffset(10, 4), UDim2.new(1, -20, 1, -4))
 	mkSection(1, "AUTO FARM MOB")
 	local farmRow, farmBtn = mkToggle(2, "Auto Farm Mob", "F")
+	do -- tuỳ chỉnh Farm Mob (code từ message): kiểu di chuyển, khoảng cách, tốc độ (bọc trong do...end để không tốn thêm biến local)
+		local MS = F.MF and F.MF.S or {}
+		MS.AutoSkills = false -- Farm Mob KHÔNG tự bấm skill
+		local MOVES = { "Front", "Above", "Orbit" }
+		local mvRow = mkRow(4, "Kiểu di chuyển", 110)
+		local mvPill = mkPill(mvRow, tostring(MS.FarmMovement or "Front"))
+		mvPill.TextColor3 = C.accent2
+		tap(mvRow, function()
+			local idx = table.find(MOVES, MS.FarmMovement) or 1
+			MS.FarmMovement = MOVES[idx % #MOVES + 1]
+			mvPill.Text = MS.FarmMovement
+			if F.MF then F.MF.reset() end
+		end)
+		mkSliderRow(5, "Farm Distance", 5, 150, MS.FarmDistance or 28, function(v) MS.FarmDistance = v end)
+		mkSliderRow(6, "Farm Tween Speed", 50, 500, MS.FarmTweenSpeed or 150, function(v) MS.FarmTweenSpeed = v end)
+		mkSliderRow(7, "Orbit Speed", 0.2, 6, MS.OrbitSpeed or 1.8, function(v) MS.OrbitSpeed = v end, 0.1)
+	end
 	mkSection(9, "AUTO FARM CITY")
 	local buildRow, buildBtn = mkToggle(10, "Auto Farm City", "B")
 	mkSliderRow(11, "Building Search Range", 50, 1000, F.range, function(v) F.range = v end)
 	mkSliderRow(12, "Density Area Size", 50, 600, F.densityR, function(v) F.densityR = v end)
 	local _, distBox, distStroke = mkInputRow(13, "Khoảng cách đứng City", tostring(F.dist), "30")
 	make("TextLabel", {
-		Size = UDim2.new(1, 0, 0, 72), BackgroundTransparency = 1, LayoutOrder = 14, TextWrapped = true,
-		Text = "Farm Mob: tự tìm mob (NPC) gần nhất, tween tới mob, không tự bấm skill (dùng nút Auto skill ở tab Skill nếu cần), mob chết thì sang con kế. Farm City: teleport tới City trên đảo đang đứng; Search Range = tầm tìm City, Density Area Size = chọn khu nhiều City nhất. Farm City dùng skill đã chọn ở tab Skill + đánh thường.",
+		Size = UDim2.new(1, 0, 0, 100), BackgroundTransparency = 1, LayoutOrder = 14, TextWrapped = true,
+		Text = "Farm Mob: tự tìm mob (NPC) gần nhất, tween tới mob (Front = đứng trước, Above = bay phía trên, Orbit = quay quanh), mob chết thì sang con kế. Farm Mob không tự bấm skill (dùng nút Auto skill ở tab Skill nếu cần). Farm City: teleport tới City trên đảo đang đứng; Search Range = tầm tìm City, Density Area Size = chọn khu nhiều City nhất. Farm City dùng skill đã chọn ở tab Skill + đánh thường.",
 		Font = Enum.Font.Gotham, TextSize = 11, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left,
 	}, ctrl)
 
