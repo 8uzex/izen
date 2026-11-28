@@ -1814,9 +1814,10 @@ task.spawn(function()
 	end
 end)
 
--- ===== AUTO FARM MOB (bản mới) =====
--- Quét mob trong Workspace.Characters (bỏ qua người chơi), tween tới mob gần nhất (skill tự động đang TẮT, bật bằng FarmSettings.AutoSkills = true).
--- Bật/tắt bằng nút "Auto Farm Mob" (phím F) hoặc getgenv().AutoFarmMobs(true/false). Chỉnh setting: getgenv().FarmSettings
+-- ===== AUTO FARM MOB (code từ message, viết lại) =====
+-- Tìm mob trong Workspace.Characters; nếu ở đó không có thì quét cả Workspace tìm Model có Humanoid (không phải người chơi).
+-- Tween tới mob gần nhất, tự bấm skill (AutoSkills). Bật/tắt: nút "Auto Farm Mob" (phím F) hoặc getgenv().AutoFarmMobs(true/false).
+-- Chỉnh setting: getgenv().FarmSettings
 ;(function() -- bọc trong hàm riêng để không tốn thêm biến local của file chính (giới hạn 200)
 	local LP = player
 	local S = {
@@ -1826,12 +1827,13 @@ end)
 		FarmRetargetDelay = 0.35,
 		OrbitSpeed = 1.8,
 		AttackDelay = 0.32,
-		AutoSkills = false,           -- false = Farm Mob KHÔNG tự bấm skill (dùng nút "Auto skill" ở tab Skill nếu cần)
+		AutoSkills = false,           -- Farm Mob KHÔNG tự bấm skill (luôn tắt)
 	}
 	local G = {
 		Target = nil, FarmTween = nil, FarmGoal = nil,
 		LastRetarget = 0, LastFarmTween = 0, LastAttack = 0,
 		MyProxy = nil, SkillButtons = {}, SkillScanAt = 0,
+		Extra = {}, ExtraAt = 0,
 	}
 	local attackIndex = 0
 
@@ -1860,26 +1862,71 @@ end)
 		return nil
 	end
 
-	local function myRoot() return fRoot(myProxy()) or fRoot(LP.Character) end -- không thấy proxy trong Workspace.Characters thì dùng nhân vật thật
+	local function myRoot() return fRoot(myProxy()) or fRoot(LP.Character) end
 
 	local function ownerName(m) return tostring(m:GetAttribute("NametagName") or m.Name) end
-	local function isPlayerProxy(m) return Players:FindFirstChild(ownerName(m)) ~= nil end
+	local function isPlayerModel(m)
+		if Players:GetPlayerFromCharacter(m) then return true end
+		return Players:FindFirstChild(ownerName(m)) ~= nil
+	end
+	local function isMine(m)
+		local ch = LP.Character
+		return m == myProxy() or (ch ~= nil and (m == ch or m:IsDescendantOf(ch)))
+	end
 
 	local function isAlive(m)
-		return m and m.Parent and fRoot(m) ~= nil and m ~= myProxy()
+		if not (m and m.Parent) or fRoot(m) == nil or isMine(m) then return false end
+		local hum = m:FindFirstChildOfClass("Humanoid")
+		if hum and hum.Health <= 0 then return false end
+		return true
 	end
+
+	-- Quét nền toàn Workspace tìm mob nằm ngoài Workspace.Characters (chỉ chạy khi đang farm và thư mục Characters không có mob)
+	task.spawn(function()
+		while true do
+			task.wait(0.5)
+			if F.farm and G.NeedExtra and os.clock() - G.ExtraAt > 3 then
+				G.ExtraAt = os.clock()
+				local out, n = {}, 0
+				for _, d in ipairs(workspace:GetDescendants()) do
+					n += 1
+					if n % 1500 == 0 then task.wait() end
+					if d:IsA("Humanoid") then
+						local m = d.Parent
+						if m and m:IsA("Model") and not isPlayerModel(m) and not isMine(m) and d.Health > 0 then
+							out[#out + 1] = m
+						end
+					end
+				end
+				G.Extra = out
+			end
+		end
+	end)
 
 	local function candidates(maxDistance)
 		local out, r = {}, myRoot()
 		if not r then return out end
+		local seen = {}
 		local folder = workspace:FindFirstChild("Characters")
-		if not folder then return out end
-		for _, m in ipairs(folder:GetChildren()) do
-			local mr = fRoot(m)
-			if isAlive(m) and mr and not isPlayerProxy(m) then -- chỉ lấy mobs (NPC)
-				local d = (mr.Position - r.Position).Magnitude
-				if d <= maxDistance then
-					out[#out + 1] = { Model = m, Root = mr, Distance = d }
+		if folder then
+			for _, m in ipairs(folder:GetChildren()) do
+				local mr = fRoot(m)
+				if mr and isAlive(m) and not isPlayerModel(m) then
+					local d = (mr.Position - r.Position).Magnitude
+					if d <= maxDistance then
+						seen[m] = true
+						out[#out + 1] = { Model = m, Root = mr, Distance = d }
+					end
+				end
+			end
+		end
+		G.NeedExtra = (#out == 0)
+		if #out == 0 then
+			for _, m in ipairs(G.Extra) do
+				local mr = fRoot(m)
+				if not seen[m] and mr and isAlive(m) then
+					local d = (mr.Position - r.Position).Magnitude
+					if d <= maxDistance then out[#out + 1] = { Model = m, Root = mr, Distance = d } end
 				end
 			end
 		end
@@ -2049,9 +2096,9 @@ end)
 		diag = function() -- chẩn đoán: số model trong Workspace.Characters / nhân vật mình có không / số mob tìm được
 			local folder = workspace:FindFirstChild("Characters")
 			local total = folder and #folder:GetChildren() or -1
-			return string.format("Characters=%d, proxy=%s, mob=%d", total, myProxy() and "có" or "không", #candidates(1e9))
+			return string.format("Characters=%d, proxy=%s, mob=%d, quét Workspace=%d", total, myProxy() and "có" or "không", #candidates(1e9), #G.Extra)
 		end,
-		reset = function() cancelFarmTween(); G.Target = nil; G.SkillScanAt = 0 end,
+		reset = function() cancelFarmTween(); G.Target = nil; G.SkillScanAt = 0; G.ExtraAt = 0 end,
 	}
 
 	-- API bật/tắt từ executor: getgenv().AutoFarmMobs(true/false)
@@ -2637,7 +2684,7 @@ function buildUI()
 	local farmRow, farmBtn = mkToggle(2, "Auto Farm Mob", "F")
 	do -- tuỳ chỉnh Farm Mob (code từ message): kiểu di chuyển, khoảng cách, tốc độ (bọc trong do...end để không tốn thêm biến local)
 		local MS = F.MF and F.MF.S or {}
-		MS.AutoSkills = false -- Farm Mob KHÔNG tự bấm skill
+		MS.AutoSkills = false -- Farm Mob không bao giờ tự bấm skill
 		local MOVES = { "Front", "Above", "Orbit" }
 		local mvRow = mkRow(4, "Kiểu di chuyển", 110)
 		local mvPill = mkPill(mvRow, tostring(MS.FarmMovement or "Front"))
@@ -2659,7 +2706,7 @@ function buildUI()
 	local _, distBox, distStroke = mkInputRow(13, "Khoảng cách đứng City", tostring(F.dist), "30")
 	make("TextLabel", {
 		Size = UDim2.new(1, 0, 0, 100), BackgroundTransparency = 1, LayoutOrder = 14, TextWrapped = true,
-		Text = "Farm Mob: tự tìm mob (NPC) gần nhất, tween tới mob (Front = đứng trước, Above = bay phía trên, Orbit = quay quanh), mob chết thì sang con kế. Farm Mob không tự bấm skill (dùng nút Auto skill ở tab Skill nếu cần). Farm City: teleport tới City trên đảo đang đứng; Search Range = tầm tìm City, Density Area Size = chọn khu nhiều City nhất. Farm City dùng skill đã chọn ở tab Skill + đánh thường.",
+		Text = "Farm Mob: tự tìm mob (NPC) gần nhất, tween tới mob (Front = đứng trước, Above = bay phía trên, Orbit = quay quanh), mob chết thì sang con kế. Farm Mob không tự bật Auto skill. Farm City: teleport tới City trên đảo đang đứng; Search Range = tầm tìm City, Density Area Size = chọn khu nhiều City nhất. Farm City dùng skill đã chọn ở tab Skill + đánh thường.",
 		Font = Enum.Font.Gotham, TextSize = 11, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left,
 	}, ctrl)
 
