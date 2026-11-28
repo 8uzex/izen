@@ -1798,20 +1798,37 @@ task.spawn(function()
 						-- chỉ tele 1 lần cho mỗi City (tele lại chỉ khi bị đẩy rất xa > F.dist + 150 stud)
 						if F.tpCity ~= tgt or (root.Position - tpos).Magnitude > F.dist + 150 then
 							F.tpCity = tgt
-							F.tpT, F.curHit = os.clock(), false
+							F.tpT, F.curHit, F.hitSig, F.hitChkT = os.clock(), false, nil, 0
+							F.lockCF = CFrame.lookAt(goal, Vector3.new(tpos.X, goal.Y, tpos.Z))
 							pcall(requestStream, goal)
 							root.CFrame = CFrame.lookAt(goal, Vector3.new(tpos.X, goal.Y, tpos.Z))
 							root.AssemblyLinearVelocity = Vector3.zero
 						end
 					end
-					-- Tele tới City -> đánh ĐÚNG 1 LẦN -> bỏ City này (20s) -> tele sang City khác
-					if F.tpCity == tgt and not UserInputService:GetFocusedTextBox() then
+					-- Tele tới City + KHOÁ vị trí tại City, đánh liên tục tới khi TRÚNG (City đổi trạng thái) thì bỏ City này (20s), tele sang City khác
+					if F.tpCity == tgt then
+						if F.lockCF and not userActive(hum) and (root.Position - F.lockCF.Position).Magnitude > 4 then
+							root.CFrame = F.lockCF
+							root.AssemblyLinearVelocity = Vector3.zero
+						end
 						if not F.curHit then
-							if not attacking and os.clock() - (F.tpT or 0) >= 0.25 then
-								F.curHit, F.curHitT = true, os.clock()
+							if os.clock() - (F.hitChkT or 0) >= 0.2 then
+								F.hitChkT = os.clock()
+								local okS, _, sigNow = pcall(buildSig, tgt)
+								if okS then
+									if not F.hitSig then
+										if os.clock() - (F.tpT or 0) >= 0.3 then F.hitSig = sigNow end -- mốc ban đầu (sau khi City tải xong)
+									elseif sigNow ~= F.hitSig then
+										F.curHit, F.curHitT = true, os.clock() -- đã trúng: City bị đổi (máu / part / kích thước)
+									end
+								end
+							end
+							if not attacking and os.clock() - (F.tpT or 0) >= 0.35 and os.clock() - lastAtk >= math.max(0.1, X.interval)
+								and not UserInputService:GetFocusedTextBox() then
+								lastAtk = os.clock()
 								attackBurst()
 							end
-						elseif not attacking and os.clock() - (F.curHitT or 0) >= 0.3 then
+						elseif os.clock() - (F.curHitT or 0) >= 0.3 then
 							markBad(tgt, 20)
 							F.cur = nil
 						end
@@ -2603,7 +2620,7 @@ function buildUI()
 	local _, distBox, distStroke = mkInputRow(13, "Khoảng cách đứng City", tostring(F.dist), "30")
 	make("TextLabel", {
 		Size = UDim2.new(1, 0, 0, 88), BackgroundTransparency = 1, LayoutOrder = 14, TextWrapped = true,
-		Text = "Farm Mob: tự tìm mob (NPC) gần nhất, tween tới mob, không tự bấm skill (dùng nút Auto skill ở tab Skill nếu cần), mob chết thì sang con kế. Farm City: teleport tới City trên đảo đang đứng; Search Range = tầm tìm City, Density Area Size = chọn khu nhiều City nhất. Farm City: tele tới City, đánh 1 lần (skill đã chọn ở tab Skill + đánh thường) rồi tele sang City khác.",
+		Text = "Farm Mob: tự tìm mob (NPC) gần nhất, tween tới mob, không tự bấm skill (dùng nút Auto skill ở tab Skill nếu cần), mob chết thì sang con kế. Farm City: teleport tới City trên đảo đang đứng; Search Range = tầm tìm City, Density Area Size = chọn khu nhiều City nhất. Farm City: tele tới City, khoá vị trí ở City và đánh (skill đã chọn ở tab Skill + đánh thường) tới khi trúng City thì tele sang City khác.",
 		Font = Enum.Font.Gotham, TextSize = 11, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left,
 	}, ctrl)
 
