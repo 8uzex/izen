@@ -1814,31 +1814,34 @@ task.spawn(function()
 	end
 end)
 
--- ===== AUTO FARM MOB (code từ message, viết lại) =====
--- Tìm mob trong Workspace.Characters; nếu ở đó không có thì quét cả Workspace tìm Model có Humanoid (không phải người chơi).
--- Tween tới mob gần nhất, tự bấm skill (AutoSkills). Bật/tắt: nút "Auto Farm Mob" (phím F) hoặc getgenv().AutoFarmMobs(true/false).
--- Chỉnh setting: getgenv().FarmSettings
+-- ===== AUTO FARM MOB (code y chang message, bỏ phần Auto Skill) =====
+-- Bật/tắt bằng nút "Auto Farm Mob" (phím F) hoặc getgenv().AutoFarmMobs(true/false). Chỉnh setting: getgenv().FarmSettings
 ;(function() -- bọc trong hàm riêng để không tốn thêm biến local của file chính (giới hạn 200)
-	local LP = player
+	local Workspace = game:GetService("Workspace")
+	local LP = Players.LocalPlayer
+	local Camera = Workspace.CurrentCamera
+
 	local S = {
+		AutoFarmMobs = false,
 		FarmMovement = "Front",       -- "Front" | "Above" | "Orbit"
 		FarmDistance = 28,
 		FarmTweenSpeed = 150,
 		FarmRetargetDelay = 0.35,
 		OrbitSpeed = 1.8,
-		AttackDelay = 0.32,
-		AutoSkills = false,           -- Farm Mob KHÔNG tự bấm skill (luôn tắt)
 	}
+
 	local G = {
-		Target = nil, FarmTween = nil, FarmGoal = nil,
-		LastRetarget = 0, LastFarmTween = 0, LastAttack = 0,
-		MyProxy = nil, SkillButtons = {}, SkillScanAt = 0,
-		Extra = {}, ExtraAt = 0,
+		Target = nil,
+		FarmTween = nil,
+		FarmGoal = nil,
+		LastRetarget = 0,
+		LastFarmTween = 0,
+		MyProxy = nil,
+		Alive = true,
 	}
-	local attackIndex = 0
 
 	-- ====================== HELPER ======================
-	local function fRoot(model)
+	local function rootOf(model)
 		if not model then return nil end
 		return model:FindFirstChild("HumanoidRootPart", true)
 			or model:FindFirstChild("VisualRoot", true)
@@ -1850,7 +1853,7 @@ end)
 		if G.MyProxy and G.MyProxy.Parent and G.MyProxy:GetAttribute("NametagName") == LP.Name then
 			return G.MyProxy
 		end
-		local folder = workspace:FindFirstChild("Characters")
+		local folder = Workspace:FindFirstChild("Characters")
 		if not folder then return nil end
 		for _, m in ipairs(folder:GetChildren()) do
 			if m:GetAttribute("NametagName") == LP.Name then
@@ -1862,71 +1865,38 @@ end)
 		return nil
 	end
 
-	local function myRoot() return fRoot(myProxy()) or fRoot(LP.Character) end
-
-	local function ownerName(m) return tostring(m:GetAttribute("NametagName") or m.Name) end
-	local function isPlayerModel(m)
-		if Players:GetPlayerFromCharacter(m) then return true end
-		return Players:FindFirstChild(ownerName(m)) ~= nil
+	local function myRoot()
+		return rootOf(myProxy())
 	end
-	local function isMine(m)
-		local ch = LP.Character
-		return m == myProxy() or (ch ~= nil and (m == ch or m:IsDescendantOf(ch)))
+
+	local function ownerName(m)
+		return tostring(m:GetAttribute("NametagName") or m.Name)
+	end
+
+	local function isPlayerProxy(m)
+		local n = ownerName(m)
+		return Players:FindFirstChild(n) ~= nil
 	end
 
 	local function isAlive(m)
-		if not (m and m.Parent) or fRoot(m) == nil or isMine(m) then return false end
-		local hum = m:FindFirstChildOfClass("Humanoid")
-		if hum and hum.Health <= 0 then return false end
-		return true
+		return m and m.Parent and rootOf(m) ~= nil and m ~= myProxy()
 	end
-
-	-- Quét nền toàn Workspace tìm mob nằm ngoài Workspace.Characters (chỉ chạy khi đang farm và thư mục Characters không có mob)
-	task.spawn(function()
-		while true do
-			task.wait(0.5)
-			if F.farm and G.NeedExtra and os.clock() - G.ExtraAt > 3 then
-				G.ExtraAt = os.clock()
-				local out, n = {}, 0
-				for _, d in ipairs(workspace:GetDescendants()) do
-					n += 1
-					if n % 1500 == 0 then task.wait() end
-					if d:IsA("Humanoid") then
-						local m = d.Parent
-						if m and m:IsA("Model") and not isPlayerModel(m) and not isMine(m) and d.Health > 0 then
-							out[#out + 1] = m
-						end
-					end
-				end
-				G.Extra = out
-			end
-		end
-	end)
 
 	local function candidates(maxDistance)
 		local out, r = {}, myRoot()
 		if not r then return out end
-		local seen = {}
-		local folder = workspace:FindFirstChild("Characters")
-		if folder then
-			for _, m in ipairs(folder:GetChildren()) do
-				local mr = fRoot(m)
-				if mr and isAlive(m) and not isPlayerModel(m) then
+		local folder = Workspace:FindFirstChild("Characters")
+		if not folder then return out end
+
+		for _, m in ipairs(folder:GetChildren()) do
+			local mr = rootOf(m)
+			if isAlive(m) and mr then
+				local isPlayer = isPlayerProxy(m)
+				if not isPlayer then -- chỉ lấy mobs (NPC)
 					local d = (mr.Position - r.Position).Magnitude
 					if d <= maxDistance then
-						seen[m] = true
-						out[#out + 1] = { Model = m, Root = mr, Distance = d }
+						out[#out + 1] = {Model = m, Root = mr, Distance = d}
 					end
-				end
-			end
-		end
-		G.NeedExtra = (#out == 0)
-		if #out == 0 then
-			for _, m in ipairs(G.Extra) do
-				local mr = fRoot(m)
-				if not seen[m] and mr and isAlive(m) then
-					local d = (mr.Position - r.Position).Magnitude
-					if d <= maxDistance then out[#out + 1] = { Model = m, Root = mr, Distance = d } end
 				end
 			end
 		end
@@ -1935,96 +1905,19 @@ end)
 
 	local function pickFarmTarget()
 		local list = candidates(100000)
-		table.sort(list, function(a, b) return a.Distance < b.Distance end)
-		return list[1]
-	end
-
-	-- ====================== SKILL / ATTACK ======================
-	local function guiVisible(object)
-		local current = object
-		while current and current ~= game do
-			if current:IsA("GuiObject") and not current.Visible then return false end
-			if current:IsA("LayerCollector") and not current.Enabled then return false end
-			current = current.Parent
-		end
-		return object and object.Parent ~= nil
-	end
-
-	local function activateGuiButton(button)
-		if not (button and button:IsA("GuiButton") and guiVisible(button) and getconnections) then
-			return false
-		end
-		local ok, connections = pcall(getconnections, button.Activated)
-		if not ok then return false end
-		for _, connection in ipairs(connections) do
-			if connection.Enabled ~= false and type(connection.Function) == "function" then
-				local ran = pcall(connection.Function)
-				if ran then return true end
-			end
-		end
-		return false
-	end
-
-	local function scanSkillButtons(force)
-		local now = os.clock()
-		if not force and now - G.SkillScanAt < 1.5 and #G.SkillButtons > 0 then
-			return G.SkillButtons
-		end
-		G.SkillScanAt = now
-		local buttons = {}
-		local pg = LP:FindFirstChildOfClass("PlayerGui")
-		local backpack = pg and pg:FindFirstChild("Backpack")
-		if backpack then
-			for _, b in ipairs(backpack:GetDescendants()) do
-				if b:IsA("GuiButton") and b.Name == "AttackTemplate" and guiVisible(b) then
-					local label = b:FindFirstChild("aKey", true)
-					local key = label and label.Text
-					local name = b:FindFirstChild("aName", true)
-					if key and key ~= "F" and key ~= "L SHIFT" then
-						buttons[#buttons + 1] = { Button = b, Key = key, Name = name and name.Text or key }
-					end
-				end
-			end
-		end
-		table.sort(buttons, function(a, b)
-			local an, bn = tonumber(a.Key), tonumber(b.Key)
-			if an and bn then return an < bn end
-			if an then return true end
-			if bn then return false end
-			return tostring(a.Key) < tostring(b.Key)
+		table.sort(list, function(a, b)
+			return a.Distance < b.Distance
 		end)
-		G.SkillButtons = buttons
-		return buttons
-	end
-
-	local function useSkill(entry)
-		if not (entry and entry.Button and entry.Button.Parent) then return false end
-		local cooldown = entry.Button:FindFirstChild("aCooldown", true)
-		if cooldown and cooldown:IsA("GuiObject") and cooldown.Visible then
-			local num = tonumber(tostring(cooldown.Text):match("[%d%.]+"))
-			if num then return false end
-		end
-		return activateGuiButton(entry.Button)
-	end
-
-	local function attackTick(now)
-		if not (F.farm and S.AutoSkills) or now - G.LastAttack < S.AttackDelay then return end
-		local skills = scanSkillButtons(false)
-		if #skills == 0 then return end
-		for offset = 1, #skills do
-			local index = (attackIndex + offset - 1) % #skills + 1
-			if useSkill(skills[index]) then
-				attackIndex = index
-				G.LastAttack = now
-				return
-			end
-		end
+		return list[1]
 	end
 
 	-- ====================== FARM LOGIC ======================
 	local function cancelFarmTween()
-		if G.FarmTween then pcall(function() G.FarmTween:Cancel() end) end
-		G.FarmTween, G.FarmGoal = nil, nil
+		if G.FarmTween then
+			pcall(function() G.FarmTween:Cancel() end)
+		end
+		G.FarmTween = nil
+		G.FarmGoal = nil
 	end
 
 	local function farmGoalFor(targetRoot, now)
@@ -2034,7 +1927,11 @@ end)
 			return CFrame.lookAt(p, targetRoot.Position)
 		elseif S.FarmMovement == "Orbit" then
 			local a = now * S.OrbitSpeed
-			local p = targetRoot.Position + Vector3.new(math.cos(a) * d, math.clamp(d * 0.2, 3, 16), math.sin(a) * d)
+			local p = targetRoot.Position + Vector3.new(
+				math.cos(a) * d,
+				math.clamp(d * 0.2, 3, 16),
+				math.sin(a) * d
+			)
 			return CFrame.lookAt(p, targetRoot.Position)
 		end
 		-- Front (mặc định)
@@ -2043,9 +1940,8 @@ end)
 	end
 
 	local function farmTick(now)
-		if not F.farm then
+		if not S.AutoFarmMobs then
 			G.Target = nil
-			F.mobActive = false
 			cancelFarmTween()
 			return
 		end
@@ -2061,31 +1957,37 @@ end)
 		end
 
 		local r = myRoot()
-		local tr = fRoot(G.Target)
-		F.mobActive = (r ~= nil and tr ~= nil)
+		local tr = rootOf(G.Target)
 		if not r or not tr then return end
 
 		local goal = farmGoalFor(tr, now)
 		local changed = not G.FarmGoal or (G.FarmGoal.Position - goal.Position).Magnitude > 3
+
 		if changed and now - G.LastFarmTween >= 0.12 then
 			cancelFarmTween()
 			G.FarmGoal = goal
 			G.LastFarmTween = now
+
 			local distance = (r.Position - goal.Position).Magnitude
 			local duration = math.clamp(distance / math.max(S.FarmTweenSpeed, 1), 0.06, 0.65)
-			G.FarmTween = TweenService:Create(r, TweenInfo.new(duration, Enum.EasingStyle.Linear, Enum.EasingDirection.Out), { CFrame = goal })
+
+			G.FarmTween = TweenService:Create(
+				r,
+				TweenInfo.new(duration, Enum.EasingStyle.Linear, Enum.EasingDirection.Out),
+				{CFrame = goal}
+			)
 			G.FarmTween:Play()
 		end
 	end
 
 	-- ====================== LOOP ======================
 	RunService.Heartbeat:Connect(function()
+		if not G.Alive then return end
 		local now = os.clock()
-		local ok, err = pcall(function()
-			farmTick(now)
-			attackTick(now)
-		end)
+		S.AutoFarmMobs = F.farm and true or false -- đồng bộ với nút Auto Farm Mob của bảng
+		local ok, err = pcall(farmTick, now)
 		F.mobErr = (not ok) and tostring(err) or nil
+		F.mobActive = S.AutoFarmMobs and myRoot() ~= nil and rootOf(G.Target) ~= nil
 	end)
 
 	-- Cho status bar / noclip / reset khi bật farm
@@ -2093,15 +1995,17 @@ end)
 		S = S, G = G,
 		target = function() return G.Target end,
 		hasMe = function() return myRoot() ~= nil end,
-		diag = function() -- chẩn đoán: số model trong Workspace.Characters / nhân vật mình có không / số mob tìm được
-			local folder = workspace:FindFirstChild("Characters")
+		diag = function()
+			local folder = Workspace:FindFirstChild("Characters")
 			local total = folder and #folder:GetChildren() or -1
-			return string.format("Characters=%d, proxy=%s, mob=%d, quét Workspace=%d", total, myProxy() and "có" or "không", #candidates(1e9), #G.Extra)
+			return string.format("Characters=%d, proxy=%s, mob=%d", total, myProxy() and "có" or "không", #candidates(1e9))
 		end,
-		reset = function() cancelFarmTween(); G.Target = nil; G.SkillScanAt = 0; G.ExtraAt = 0 end,
+		reset = function() cancelFarmTween(); G.Target = nil end,
 	}
 
-	-- API bật/tắt từ executor: getgenv().AutoFarmMobs(true/false)
+	-- ====================== PUBLIC API (để bật/tắt) ======================
+	-- getgenv().AutoFarmMobs(true)   -- bật
+	-- getgenv().AutoFarmMobs(false)  -- tắt
 	local genv = (getgenv and getgenv()) or _G
 	genv.AutoFarmMobs = function(state)
 		state = state and true or false
@@ -2682,31 +2586,14 @@ function buildUI()
 	ctrl = mkCtrl(pages[4], UDim2.fromOffset(10, 4), UDim2.new(1, -20, 1, -4))
 	mkSection(1, "AUTO FARM MOB")
 	local farmRow, farmBtn = mkToggle(2, "Auto Farm Mob", "F")
-	do -- tuỳ chỉnh Farm Mob (code từ message): kiểu di chuyển, khoảng cách, tốc độ (bọc trong do...end để không tốn thêm biến local)
-		local MS = F.MF and F.MF.S or {}
-		MS.AutoSkills = false -- Farm Mob không bao giờ tự bấm skill
-		local MOVES = { "Front", "Above", "Orbit" }
-		local mvRow = mkRow(4, "Kiểu di chuyển", 110)
-		local mvPill = mkPill(mvRow, tostring(MS.FarmMovement or "Front"))
-		mvPill.TextColor3 = C.accent2
-		tap(mvRow, function()
-			local idx = table.find(MOVES, MS.FarmMovement) or 1
-			MS.FarmMovement = MOVES[idx % #MOVES + 1]
-			mvPill.Text = MS.FarmMovement
-			if F.MF then F.MF.reset() end
-		end)
-		mkSliderRow(5, "Farm Distance", 5, 150, MS.FarmDistance or 28, function(v) MS.FarmDistance = v end)
-		mkSliderRow(6, "Farm Tween Speed", 50, 500, MS.FarmTweenSpeed or 150, function(v) MS.FarmTweenSpeed = v end)
-		mkSliderRow(7, "Orbit Speed", 0.2, 6, MS.OrbitSpeed or 1.8, function(v) MS.OrbitSpeed = v end, 0.1)
-	end
 	mkSection(9, "AUTO FARM CITY")
 	local buildRow, buildBtn = mkToggle(10, "Auto Farm City", "B")
 	mkSliderRow(11, "Building Search Range", 50, 1000, F.range, function(v) F.range = v end)
 	mkSliderRow(12, "Density Area Size", 50, 600, F.densityR, function(v) F.densityR = v end)
 	local _, distBox, distStroke = mkInputRow(13, "Khoảng cách đứng City", tostring(F.dist), "30")
 	make("TextLabel", {
-		Size = UDim2.new(1, 0, 0, 100), BackgroundTransparency = 1, LayoutOrder = 14, TextWrapped = true,
-		Text = "Farm Mob: tự tìm mob (NPC) gần nhất, tween tới mob (Front = đứng trước, Above = bay phía trên, Orbit = quay quanh), mob chết thì sang con kế. Farm Mob không tự bật Auto skill. Farm City: teleport tới City trên đảo đang đứng; Search Range = tầm tìm City, Density Area Size = chọn khu nhiều City nhất. Farm City dùng skill đã chọn ở tab Skill + đánh thường.",
+		Size = UDim2.new(1, 0, 0, 72), BackgroundTransparency = 1, LayoutOrder = 14, TextWrapped = true,
+		Text = "Farm Mob: tự tìm mob (NPC) gần nhất, tween tới mob, không tự bấm skill (dùng nút Auto skill ở tab Skill nếu cần), mob chết thì sang con kế. Farm City: teleport tới City trên đảo đang đứng; Search Range = tầm tìm City, Density Area Size = chọn khu nhiều City nhất. Farm City dùng skill đã chọn ở tab Skill + đánh thường.",
 		Font = Enum.Font.Gotham, TextSize = 11, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left,
 	}, ctrl)
 
