@@ -139,12 +139,12 @@ end
 local function makeToast(kind, title, text)
     local W = math.clamp(viewport().X * 0.85, 240, 300)
     if toastGui then pcall(function() toastGui:Destroy() end) end
-    local gui = newGui("UzexToast", 10002, false)
+    local gui = newGui("UzexToast", 10002, true)
     toastGui = gui
 
     local cur = TOAST_KINDS[kind] or TOAST_KINDS.info
-    local HIDDEN = UDim2.new(0.5, 0, 0, -80)
-    local SHOWN = UDim2.new(0.5, 0, 0, 10)
+    local HIDDEN = UDim2.new(0.5, 0, 0, -70)
+    local SHOWN = UDim2.new(0.5, 0, 0, 4)
 
     local card = make("CanvasGroup", {
         AnchorPoint = Vector2.new(0.5, 0),
