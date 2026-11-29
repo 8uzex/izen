@@ -66,6 +66,7 @@ end)
 -------------------------------------------------------------------------------
 
 print(ProtectionConfig.HubName .. " Loaded Successfully!")
+print("[Uzex] build 2026-11-29-r8 (rod equip only by Auto Equip Rod / Boss modes)")
 
 
 -------------------------------------------------------------------------------
@@ -2116,8 +2117,6 @@ local Config = {
     FakeName = "Player",
     FakeIdEnabled = false,
     FakeId = "",
-    AutoFarmIsland = false,
-    SelectedFarmIsland = "Beginning Isle",
     AutoTicketQuest = false,
     AutoDailyQuest = false,
     TicketQuestMode = "Hard",
@@ -2167,7 +2166,6 @@ if type(Config.AutoGiveEventFishTarget) == "string" then
 elseif type(Config.AutoGiveEventFishTarget) ~= "table" then
     Config.AutoGiveEventFishTarget = {}
 end
-Config.AutoFarmIsland = false -- Auto Farm Fish was removed from the UI
 Library.NotificationsEnabled = Config.NotificationsEnabled ~= false
 Library.Language = (Config.Language == "Tiếng Việt") and "Tiếng Việt" or "English" -- saved language
 if type(Config.SkillOrder) ~= "table" then
@@ -2284,41 +2282,6 @@ local function GetSavedCFrame()
     if type(Config.SavedPos) == "table" and #Config.SavedPos >= 3 then
         local ok, cf = pcall(CFrame.new, unpack(Config.SavedPos))
         if ok and cf then
-            return cf
-        end
-    end
-    return nil
-end
-
-local IslandFarmPositions = {
-    ["Beginning Isle"] = CFrame.new(-297.48, 9.28, 58.78, 0.00, 0.00, 1.00, -0.00, 1.00, -0.00, -1.00, -0.00, 0.00),
-    ["Bamboo Isle"] = CFrame.new(-1310.04, 9.28, 29.79, -0.28, -0.00, 0.96, -0.00, 1.00, 0.00, -0.96, -0.00, -0.28),
-    ["Fallout Isle"] = CFrame.new(76.47, 9.28, 1265.92, -1.00, 0.00, 0.01, 0.00, 1.00, -0.00, -0.01, -0.00, -1.00),
-    ["Sovereign Isle"] = CFrame.new(-1254.18, 9.28, 1301.79, -1.00, 0.00, -0.07, 0.00, 1.00, -0.00, 0.07, -0.00, -1.00),
-    ["Perch Isle"] = CFrame.new(-38.55, 9.28, -1343.82, 0.99, -0.00, -0.12, 0.00, 1.00, 0.00, 0.12, -0.00, 0.99),
-    ["Frost Isle"] = CFrame.new(-1348.71, 9.28, -1446.51, -1.00, -0.00, -0.03, -0.00, 1.00, 0.00, 0.03, 0.00, -1.00),
-    ["Coconut Isle"] = CFrame.new(1431.00, 9.28, -1430.22, -0.17, 0.00, 0.98, -0.00, 1.00, -0.00, -0.98, -0.00, -0.17),
-    ["Amber Isle"] = CFrame.new(1122.07, 9.28, 1414.54, 0.03, -0.00, 1.00, -0.00, 1.00, 0.00, -1.00, -0.00, 0.03),
-    ["Battlefield Isle"] = CFrame.new(1249.73, 19.56, 68.87, 0.01, 0.00, 1.00, 0.00, 1.00, -0.00, -1.00, 0.00, 0.01),
-    ["Mistpeak Isle"] = CFrame.new(2549.02, 9.28, -80.77, -0.03, 0.00, 1.00, 0.00, 1.00, -0.00, -1.00, 0.00, -0.03),
-    ["World Angler Isle"] = CFrame.new(-2345.67, 9.28, -203.65, -0.09, -0.00, -1.00, 0.00, 1.00, -0.00, 1.00, -0.00, -0.09),
-    ["Weather Isle"] = CFrame.new(-2886.12, 6.76, 1199.79, -0.04, -0.00, -1.00, -0.00, 1.00, -0.00, 1.00, 0.00, -0.04),
-    ["Mystic Reef Isle"] = CFrame.new(-2561.58, 9.28, -1288.64, -0.07, -0.00, -1.00, 0.00, 1.00, -0.00, 1.00, -0.00, -0.07)
-}
-
-local function GetIslandFarmCFrame(islandKey)
-    local key = islandKey or Config.SelectedFarmIsland or ""
-    if IslandFarmPositions[key] then
-        return IslandFarmPositions[key]
-    end
-    local cleanKey = tostring(key):gsub("%s*|%s*%d+", ""):gsub("^%s+", ""):gsub("%s+$", "")
-    if IslandFarmPositions[cleanKey] then
-        return IslandFarmPositions[cleanKey]
-    end
-    local lowerClean = string.lower(cleanKey)
-    for name, cf in pairs(IslandFarmPositions) do
-        local lName = string.lower(name)
-        if lowerClean == lName or string.find(lowerClean, lName, 1, true) or string.find(lName, lowerClean, 1, true) then
             return cf
         end
     end
@@ -2594,7 +2557,7 @@ local function stopFly()
 end
 
 local function IsAntiConfuseActive()
-    return Config.AutoSkill or Config.AutoMiniGame or Config.AutoBoss or Config.AutoSecretBoss or Config.AutoFarmIsland
+    return Config.AutoSkill or Config.AutoMiniGame or Config.AutoBoss or Config.AutoSecretBoss
 end
 
 local function ApplyAntiConfuse(char)
@@ -2662,23 +2625,10 @@ local function StepAutoTPPos(char)
     end
 end
 
-local function StepAutoFarmIsland(char)
-    if not Config.AutoFarmIsland then return end
-    if Config.AutoBoss or Config.AutoSecretBoss then return end
-    local targetCF = GetIslandFarmCFrame()
-    if not targetCF then return end
-    local c = char or cachedChar or LocalPlayer.Character
-    local hrp = (c and c:FindFirstChild("HumanoidRootPart")) or cachedHrp
-    if hrp and (hrp.Position - targetCF.Position).Magnitude > 5 then
-        hrp.CFrame = targetCF
-    end
-end
-
 if cachedChar then
     BindCharacterAntiConfuse(cachedChar)
     task.spawn(function()
         StepAutoTPPos(cachedChar)
-        StepAutoFarmIsland(cachedChar)
     end)
 end
 
@@ -2691,7 +2641,6 @@ LocalPlayer.CharacterAdded:Connect(function(newChar)
     BindCharacterAntiConfuse(newChar)
     task.wait(0.3)
     StepAutoTPPos(newChar)
-    StepAutoFarmIsland(newChar)
     if Config.FlyEnabled then
         startFly()
     end
@@ -2914,7 +2863,7 @@ local function LockFishingBar()
     if UzexFilter.Skip or UzexFilter.SkippingFish then return end
     if UzexFilter.SecretFarmAllowed() then return end
     if not FishingGui or not FishingGui.Visible or not FishingBar then return end
-    if not (Config.AutoReel or Config.AutoMiniGame or Config.AutoBoss or Config.AutoSecretBoss or Config.AutoFarmIsland) then return end
+    if not (Config.AutoReel or Config.AutoMiniGame or Config.AutoBoss or Config.AutoSecretBoss) then return end
     isLockingBar = true
     local char = cachedChar
     if char and (tonumber(char:GetAttribute("GuildPower")) or 0) < 99999999 then
@@ -3410,6 +3359,10 @@ function UzexFilter.EquipRod(force)
     if UzexFilter.HoldingRod() then return true end
     if UzexFilter.EquipLock then return false end
     if UzexFilter.Busy and not force then return false end
+    -- debug: show who asked for the rod (the caller's line) so an unwanted equip can be traced
+    pcall(function()
+        print("[Uzex] EquipRod called from: " .. tostring(debug.traceback("", 2)):gsub("\n", " | "))
+    end)
     UzexFilter.EquipLock = true
     local ok = false
     for _ = 1, 3 do
@@ -4858,7 +4811,7 @@ task.spawn(function()
         -- stuck after a skipped fish). Retract it so Auto Cast can throw the rod again.
         do
             local wchar = cachedChar
-            local watching = (Config.AutoCast or Config.AutoFarmIsland or Config.FilterBossFish or Config.AutoSkipFish)
+            local watching = (Config.AutoCast or Config.FilterBossFish or Config.AutoSkipFish)
                 and not (Config.AutoBoss or Config.AutoSecretBoss)
                 and not UzexFilter.Busy and not UzexFilter.SecretFarmAllowed()
             if watching and wchar and not isMinigame and wchar:GetAttribute("Fishing") then
@@ -4882,7 +4835,7 @@ task.spawn(function()
         end
         -- Fish filter: only fight Boss / Secret Boss fish, drop every other fish and recast
         local filterOn = Config.FilterBossFish
-            and not (Config.AutoBoss or Config.AutoSecretBoss or Config.AutoFarmIsland or UzexFilter.SecretFarmAllowed())
+            and not (Config.AutoBoss or Config.AutoSecretBoss or UzexFilter.SecretFarmAllowed())
         local curFishId = LocalPlayer:GetAttribute("FishID")
         if filterOn and (isMinigame or curFishId ~= nil) then
             -- every new fish on the line starts a new decision (decided as soon as the fish is known)
@@ -4942,10 +4895,10 @@ task.spawn(function()
             end
         end
         local secretFarmOn = UzexFilter.SecretFarmAllowed()
-        local activeReel = (Config.AutoReel or Config.AutoMiniGame or Config.AutoBoss or Config.AutoSecretBoss or Config.AutoFarmIsland) and not UzexFilter.Skip and not UzexFilter.SkippingFish and not secretFarmOn
-        local activeCast = (Config.AutoCast or Config.AutoFarmIsland or Config.FilterBossFish) and not secretFarmOn
+        local activeReel = (Config.AutoReel or Config.AutoMiniGame or Config.AutoBoss or Config.AutoSecretBoss) and not UzexFilter.Skip and not UzexFilter.SkippingFish and not secretFarmOn
+        local activeCast = (Config.AutoCast or Config.FilterBossFish) and not secretFarmOn
             and not (UzexFilter.HasPendingEventFish and UzexFilter.HasPendingEventFish())
-        local activeSkill = (Config.AutoSkill or Config.AutoBoss or Config.AutoSecretBoss or Config.AutoFarmIsland) and not UzexFilter.Skip
+        local activeSkill = (Config.AutoSkill or Config.AutoBoss or Config.AutoSecretBoss) and not UzexFilter.Skip
 
         if not isMinigame then
             skillSeqIndex = 1
@@ -5006,7 +4959,6 @@ task.spawn(function()
         else
             if not isMinigame then
                 StepAutoTPPos(cachedChar)
-                StepAutoFarmIsland(cachedChar)
             end
             if activeCast and not isMinigame then
                 local minCastInterval = (Config.AutoCastMethod == "Instant") and 0.05 or math.clamp(tonumber(Config.CastDelay) or 1, 0, 10)
@@ -5014,12 +4966,8 @@ task.spawn(function()
                     local char = cachedChar
                     if char then
                         if char:GetAttribute("Type") ~= "Fishing Rod" then
-                            -- Auto Cast no longer equips the rod by itself (equip it manually).
-                            -- Auto Farm Island still needs the rod, so it keeps equipping it.
-                            if Config.AutoFarmIsland then
-                                lastCastTry = now
-                                task.spawn(UzexFilter.EquipRod)
-                            end
+                            -- Auto Cast never equips the rod by itself (equip it manually,
+                            -- or use the Auto Equip Rod toggle).
                         elseif not char:GetAttribute("Fishing") then
                             local hrp = cachedHrp or char:FindFirstChild("HumanoidRootPart")
                             if hrp then
@@ -5110,7 +5058,7 @@ task.spawn(function()
 end)
 
 Events:WaitForChild("Slam").OnClientEvent:Connect(function(remote)
-    if (Config.AutoMiniGame or Config.AutoReel or Config.AutoBoss or Config.AutoSecretBoss or Config.AutoFarmIsland) and not UzexFilter.Skip and remote then
+    if (Config.AutoMiniGame or Config.AutoReel or Config.AutoBoss or Config.AutoSecretBoss) and not UzexFilter.Skip and remote then
         task.wait(0.05)
         local handled = false
         pcall(function()
@@ -5138,7 +5086,7 @@ Events:WaitForChild("Slam").OnClientEvent:Connect(function(remote)
 end)
 
 Events:WaitForChild("Charge").OnClientEvent:Connect(function(remote)
-    if (Config.AutoMiniGame or Config.AutoReel or Config.AutoBoss or Config.AutoSecretBoss or Config.AutoFarmIsland) and not UzexFilter.Skip and remote then
+    if (Config.AutoMiniGame or Config.AutoReel or Config.AutoBoss or Config.AutoSecretBoss) and not UzexFilter.Skip and remote then
         task.wait(1.05)
         pcall(function()
             local tc = FishingGui and FishingGui:FindFirstChild("TrashCan")
