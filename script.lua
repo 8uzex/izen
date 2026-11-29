@@ -2,8 +2,8 @@
 -- Premium (không hiện bảng nhập key):
 --   getgenv().Key = "UZEX-XXXX-XXXX-XXXX-XXXX"
 --   loadstring(game:HttpGet("https://link-toi-file-nay"))()
--- Free: chạy script không cần đặt key, bấm "Lấy key" để mở trang lấy key,
---   dán key vào ô rồi bấm "Kiểm tra key". Key đúng được lưu lại cho lần sau.
+-- Free: chạy script không cần đặt key, bấm "Get key" để mở trang lấy key,
+--   dán key vào ô rồi bấm "Check key". Key đúng được lưu lại cho lần sau.
 
 ---------------- CẤU HÌNH (chủ bot sửa) ----------------
 local API_URL        = "https://uzex.izen-ws.workers.dev"   -- server kiểm tra key (premium cũng nằm ở web)
@@ -137,35 +137,35 @@ local function shimmerRamp(c)
 end
 
 local function makeToast(kind, title, text)
-    local W = math.clamp(viewport().X * 0.92, 260, 340)
+    local W = math.clamp(viewport().X * 0.85, 240, 300)
     if toastGui then pcall(function() toastGui:Destroy() end) end
     local gui = newGui("UzexToast", 10002, false)
     toastGui = gui
 
     local cur = TOAST_KINDS[kind] or TOAST_KINDS.info
-    local HIDDEN = UDim2.new(0.5, 0, 0, -110)
-    local SHOWN = UDim2.new(0.5, 0, 0, 12)
+    local HIDDEN = UDim2.new(0.5, 0, 0, -80)
+    local SHOWN = UDim2.new(0.5, 0, 0, 10)
 
     local card = make("CanvasGroup", {
         AnchorPoint = Vector2.new(0.5, 0),
         Position = HIDDEN,
-        Size = UDim2.fromOffset(W, 74),
+        Size = UDim2.fromOffset(W, 54),
         BackgroundColor3 = THEME.BG,
         BorderSizePixel = 0,
         GroupTransparency = 1,
         Parent = gui,
     })
-    corner(card, 16)
-    local cardStroke = stroke(card, cur.color, 1.5, 0.45)
+    corner(card, 12)
+    local cardStroke = stroke(card, cur.color, 1.2, 0.45)
 
     local accent = make("Frame", {
-        Size = UDim2.new(0, 4, 1, 0), BackgroundColor3 = cur.color, BorderSizePixel = 0, Parent = card,
+        Size = UDim2.new(0, 3, 1, 0), BackgroundColor3 = cur.color, BorderSizePixel = 0, Parent = card,
     })
 
     -- icon + vòng sóng lan ra
     local iconWrap = make("Frame", {
-        AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 20, 0.5, -2),
-        Size = UDim2.fromOffset(38, 38), BackgroundTransparency = 1, Parent = card,
+        AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 14, 0.5, -1),
+        Size = UDim2.fromOffset(28, 28), BackgroundTransparency = 1, Parent = card,
     })
     local ring = make("Frame", {
         AnchorPoint = CENTER, Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1),
@@ -179,28 +179,28 @@ local function makeToast(kind, title, text)
         BackgroundColor3 = cur.color, BackgroundTransparency = 0.82, Parent = iconWrap,
     })
     corner(badge, 100)
-    local badgeStroke = stroke(badge, cur.color, 1.5, 0.1)
+    local badgeStroke = stroke(badge, cur.color, 1.2, 0.1)
     local badgeScale = make("UIScale", { Scale = 0, Parent = badge })
     local glyph = make("TextLabel", {
         BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Font = Enum.Font.GothamBlack,
-        Text = cur.glyph, TextSize = 20, TextColor3 = cur.color, Parent = badge,
+        Text = cur.glyph, TextSize = 15, TextColor3 = cur.color, Parent = badge,
     })
 
     local titleL = make("TextLabel", {
-        BackgroundTransparency = 1, Position = UDim2.fromOffset(72, 11), Size = UDim2.new(1, -84, 0, 20),
-        Font = Enum.Font.GothamBold, TextSize = 16, TextColor3 = THEME.TEXT,
+        BackgroundTransparency = 1, Position = UDim2.fromOffset(50, 8), Size = UDim2.new(1, -60, 0, 16),
+        Font = Enum.Font.GothamBold, TextSize = 13, TextColor3 = THEME.TEXT,
         TextXAlignment = Enum.TextXAlignment.Left, Text = title, Parent = card,
     })
     local textL = make("TextLabel", {
-        BackgroundTransparency = 1, Position = UDim2.fromOffset(72, 33), Size = UDim2.new(1, -84, 0, 30),
-        Font = Enum.Font.GothamMedium, TextSize = 12, TextColor3 = THEME.MUTED,
+        BackgroundTransparency = 1, Position = UDim2.fromOffset(50, 25), Size = UDim2.new(1, -60, 0, 24),
+        Font = Enum.Font.GothamMedium, TextSize = 11, TextColor3 = THEME.MUTED,
         TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
         TextWrapped = true, TextTruncate = Enum.TextTruncate.AtEnd, Text = text, Parent = card,
     })
 
     -- thanh tiến trình ở đáy
     local track = make("Frame", {
-        AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 3),
+        AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 2),
         BackgroundColor3 = THEME.SURFACE2, BorderSizePixel = 0, Parent = card,
     })
     local fill = make("Frame", {
@@ -281,7 +281,7 @@ end
 local function notify(msg, kind)
     warn("[Uzex] " .. msg)
     kind = kind or "error"
-    local t = makeToast(kind, kind == "error" and "Lỗi" or "Uzex Hub", msg)
+    local t = makeToast(kind, kind == "error" and "Error" or "Uzex Hub", msg)
     t.countdown(6)
 end
 
@@ -296,7 +296,7 @@ end
 
 local hwid = getHwid()
 if not hwid or hwid == "" then
-    return notify("Không lấy được HWID từ executor.")
+    return notify("Couldn't get HWID from the executor.")
 end
 
 -- ngrok free hiện trang cảnh báo HTML nếu không có header này -> JSON bị lỗi.
@@ -320,9 +320,9 @@ local function httpGet(u)
 end
 
 local REASONS = {
-    invalid_key   = "Key không tồn tại.",
-    expired       = "Key đã hết hạn.",
-    hwid_mismatch = "Key đã gắn thiết bị khác. Dùng Reset HWID trong Discord.",
+    invalid_key   = "Key doesn't exist.",
+    expired       = "Key has expired.",
+    hwid_mismatch = "Key is linked to another device. Use Reset HWID in Discord.",
 }
 
 -- Kiểm tra key ở 1 server. Trả về tier, hoặc nil + thông báo + cờ lỗi kết nối.
@@ -333,14 +333,14 @@ local function verifyAt(base, key)
     )
     local okReq, body = pcall(httpGet, url)
     if not okReq then
-        return nil, "Không kết nối được server key.", true
+        return nil, "Couldn't connect to the key server.", true
     end
     local okJson, res = pcall(function() return HttpService:JSONDecode(body) end)
     if not okJson or type(res) ~= "table" then
-        return nil, "Server trả về dữ liệu lỗi: " .. tostring(body):sub(1, 80), true
+        return nil, "Server returned invalid data: " .. tostring(body):sub(1, 80), true
     end
     if not res.ok then
-        return nil, REASONS[res.reason] or ("Key bị từ chối: " .. tostring(res.reason)), false
+        return nil, REASONS[res.reason] or ("Key rejected: " .. tostring(res.reason)), false
     end
     return string.lower(tostring(res.tier or "free"))
 end
@@ -361,15 +361,15 @@ local function verify(key)
     return nil, msg2 or msg
 end
 
----------------- TẢI SCRIPT (có thông báo "Key hợp lệ" mới) ----------------
+---------------- TẢI SCRIPT (có thông báo "Valid key" mới) ----------------
 local function launch(tier, key)
-    local toast = makeToast("success", "Key hợp lệ", string.upper(tier) .. "  •  Đang tải script...")
+    local toast = makeToast("success", "Valid key", string.upper(tier) .. "  •  Loading script...")
     toast.setProgress(0.3, 0.7)
 
     local function fail(msg, logMsg)
         if logMsg then warn(logMsg) end
         warn("[Uzex] " .. msg)
-        toast.update("Lỗi", msg, "error")
+        toast.update("Error", msg, "error")
         toast.countdown(6)
     end
 
@@ -379,30 +379,30 @@ local function launch(tier, key)
     -- Bước 1: tải nội dung script
     local okGet, src = pcall(function() return game:HttpGet(scriptUrl) end)
     if not okGet or type(src) ~= "string" or src == "" then
-        return fail("Không tải được script. Kiểm tra lại link GitHub.", "[Uzex Hub] HttpGet lỗi: " .. tostring(src))
+        return fail("Couldn't load the script. Check the GitHub link.", "[Uzex Hub] HttpGet error: " .. tostring(src))
     end
     toast.setProgress(0.7, 0.4)
 
     -- Bước 2: biên dịch (nếu nội dung không phải code Lua, ví dụ trang 404, sẽ báo ở đây)
     local fn, compileErr = loadstring(src)
     if not fn then
-        warn("[Uzex Hub] 60 ký tự đầu của nội dung: " .. src:sub(1, 60))
+        warn("[Uzex Hub] First 60 characters: " .. src:sub(1, 60))
         return fail(
-            "Script tải về không phải code hợp lệ: " .. src:sub(1, 40),
-            "[Uzex Hub] Script tải về không hợp lệ: " .. tostring(compileErr)
+            "Downloaded script isn't valid code: " .. src:sub(1, 40),
+            "[Uzex Hub] Invalid downloaded script: " .. tostring(compileErr)
         )
     end
 
     -- Tải xong -> hoàn tất thanh tiến trình, đóng thông báo rồi chạy script
     toast.setProgress(1, 0.3)
-    toast.update("Tải thành công", "Đang khởi chạy Uzex Hub...")
+    toast.update("Loaded", "Launching Uzex Hub...")
     toast.close(1.6)
 
     -- Bước 3: chạy
     local okRun, err = xpcall(fn, function(e) return tostring(e) .. "\n" .. debug.traceback() end)
     if not okRun then
-        warn("[Uzex Hub] Lỗi khi chạy script: " .. tostring(err))
-        notify("Lỗi khi chạy script: " .. tostring(err):sub(1, 120))
+        warn("[Uzex Hub] Script runtime error: " .. tostring(err))
+        notify("Script error: " .. tostring(err):sub(1, 120))
     end
 end
 
@@ -551,7 +551,7 @@ local function showPrompt(prefill)
         BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Font = Enum.Font.GothamMedium, TextSize = 12,
         TextColor3 = THEME.MUTED, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
         TextWrapped = true,
-        Text = "Free: bấm \"Lấy key\", làm theo trang web rồi dán key vào ô bên dưới.\nPremium: đặt getgenv().Key = \"KEY\" trước khi chạy script.",
+        Text = "Free: press \"Get key\", follow the website, then paste your key in the box below.",
         Parent = desc,
     })
 
@@ -570,7 +570,7 @@ local function showPrompt(prefill)
     corner(tag, 8)
     local input = make("TextBox", {
         Position = UDim2.fromOffset(60, 0), Size = UDim2.new(1, -70, 1, 0), BackgroundTransparency = 1,
-        Font = Enum.Font.GothamMedium, TextSize = 14, TextColor3 = THEME.TEXT, PlaceholderText = "Dán key vào đây",
+        Font = Enum.Font.GothamMedium, TextSize = 14, TextColor3 = THEME.TEXT, PlaceholderText = "Paste your key here",
         PlaceholderColor3 = THEME.MUTED, ClearTextOnFocus = false, TextXAlignment = Enum.TextXAlignment.Left,
         Text = prefill or "", Parent = inputBox,
     })
@@ -645,14 +645,14 @@ local function showPrompt(prefill)
         end)
         return b, grad
     end
-    local checkBtn, checkGrad = makeButton("Kiểm tra key", UDim2.fromOffset(0, 0), UDim2.new(0.58, -5, 1, 0), true)
-    local getBtn = makeButton("Lấy key", UDim2.new(0.58, 5, 0, 0), UDim2.new(0.42, -5, 1, 0), false)
+    local checkBtn, checkGrad = makeButton("Check key", UDim2.fromOffset(0, 0), UDim2.new(0.58, -5, 1, 0), true)
+    local getBtn = makeButton("Get key", UDim2.new(0.58, 5, 0, 0), UDim2.new(0.42, -5, 1, 0), false)
 
     -- Footer
     local footer = section(264, 16)
     make("TextLabel", {
         BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Font = Enum.Font.Gotham, TextSize = 11,
-        TextColor3 = Color3.fromRGB(110, 110, 110), Text = "Key đúng sẽ được lưu tự động cho lần sau",
+        TextColor3 = Color3.fromRGB(110, 110, 110), Text = "Valid keys are saved for next time",
         Parent = footer,
     })
 
@@ -702,19 +702,19 @@ local function showPrompt(prefill)
         if busy or done then return end
         local typed = input.Text:gsub("%s+", "")
         if typed == "" then
-            setStatus("Nhập key trước đã.", THEME.BAD)
+            setStatus("Enter a key first.", THEME.BAD)
             flashError()
             return shake()
         end
         busy = true
-        setStatus("Đang kiểm tra key...", THEME.MUTED)
+        setStatus("Checking key...", THEME.MUTED)
 
         spinning = true
         task.spawn(function()
             local i = 0
             while spinning and not done do
                 i = i % 3 + 1
-                checkBtn.Text = "Đang kiểm tra" .. string.rep(".", i)
+                checkBtn.Text = "Checking" .. string.rep(".", i)
                 task.wait(0.3)
             end
         end)
@@ -723,9 +723,9 @@ local function showPrompt(prefill)
             local tier, message = verify(typed)
             spinning = false
             if tier then
-                setStatus("Key hợp lệ (" .. string.upper(tier) .. ").", THEME.OK)
+                setStatus("Valid key (" .. string.upper(tier) .. ").", THEME.OK)
                 saveKey(typed)
-                checkBtn.Text = "✓ Hợp lệ"
+                checkBtn.Text = "✓ Valid"
                 checkGrad.Color = ColorSequence.new(THEME.OK, THEME.OK2)
                 tween(inStroke, 0.25, { Color = THEME.OK, Thickness = 1.8 })
                 tween(tag, 0.25, { BackgroundColor3 = THEME.OK, TextColor3 = THEME.BG })
@@ -733,8 +733,8 @@ local function showPrompt(prefill)
                 closeGui()
                 launch(tier, typed)
             else
-                checkBtn.Text = "Kiểm tra key"
-                setStatus(message or "Key không hợp lệ.", THEME.BAD)
+                checkBtn.Text = "Check key"
+                setStatus(message or "Invalid key.", THEME.BAD)
                 flashError()
                 shake()
                 busy = false
@@ -752,13 +752,13 @@ local function showPrompt(prefill)
             copied = pcall(setclipboard, GET_KEY_URL)
         end
         setStatus(
-            copied and "Đã copy link. Dán vào trình duyệt để lấy key." or GET_KEY_URL,
+            copied and "Link copied. Paste it in your browser to get a key." or GET_KEY_URL,
             copied and THEME.OK or THEME.MUTED
         )
         if copied then
-            getBtn.Text = "✓ Đã copy"
+            getBtn.Text = "✓ Copied"
             task.delay(1.5, function()
-                if getBtn.Parent then getBtn.Text = "Lấy key" end
+                if getBtn.Parent then getBtn.Text = "Get key" end
             end)
         end
     end)
@@ -805,7 +805,7 @@ if type(presetKey) == "string" and presetKey:gsub("%s+", "") ~= "" then
         saveKey(presetKey)
         return launch(tier, presetKey)
     end
-    notify(message or "Key không hợp lệ.")
+    notify(message or "Invalid key.")
     return showPrompt(presetKey)
 end
 
@@ -818,5 +818,5 @@ if stored then
     end
 end
 
--- 3) Free: hiện bảng nhập key, có nút "Lấy key".
+-- 3) Free: hiện bảng nhập key, có nút "Get key".
 showPrompt()
