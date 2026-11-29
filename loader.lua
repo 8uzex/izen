@@ -4317,14 +4317,6 @@ task.spawn(function()
                 local char = LocalPlayer.Character
                 local fishing = MainGui and MainGui:FindFirstChild("Fishing")
                 if char and char:GetAttribute("Fishing") then
-                    -- line still out but the rod is not in hand (it fell out): put it back,
-                    -- which also clears the old line and casts again
-                    if not UzexFilter.HoldingRod() then
-                        if not UzexFilter.Busy then
-                            UzexFilter.Recycle()
-                        end
-                        return
-                    end
                     if SecretFarm.PendingCancel then
                         SecretFarmDropFish()
                     elseif SecretFarm.HasHooked and fishing and fishing.Visible then
@@ -4341,9 +4333,7 @@ task.spawn(function()
                     SecretFarmReset()
                     -- the rod must be in hand before casting: equip it, wait until it is
                     -- really held (retry), and only then cast
-                    if not UzexFilter.HoldingRod() and not UzexFilter.Busy then
-                        UzexFilter.EquipRod()
-                    end
+                    -- the rod is never equipped here: use "Tự trang bị cần câu" or hold it yourself
                     if UzexFilter.HoldingRod() then
                         task.wait(0.1)
                         SecretFarmCast()
@@ -4685,19 +4675,12 @@ do
                     if not (FishingGui and FishingGui.Visible) then break end
                 end
                 -- Cleanup: the minigame GUI can close while the line is still out, and Auto Cast
-                -- never casts while the "Fishing" attribute is true. Retract it, and if it is
-                -- still stuck, drop and re-equip the rod (Recycle) so casting resumes.
-                -- Fast rod re-equip after a skip: no waiting for the slow Auto Equip Rod poll.
-                local function FastEquip()
-                    if UzexFilter.Busy or UzexFilter.HoldingRod() then return end
-                    UzexFilter.EquipRod()
-                end
-                FastEquip()
+                -- never casts while the "Fishing" attribute is true. Retract it so casting resumes
+                -- (the rod is never equipped here).
                 pcall(function()
                     local char = LocalPlayer.Character
                     local t0 = os.clock()
                     while char and char:GetAttribute("Fishing") and os.clock() - t0 < 2 do
-                        FastEquip()
                         if char:GetAttribute("Retractable") then
                             local hrp = char:FindFirstChild("HumanoidRootPart")
                             if hrp then
@@ -4707,9 +4690,6 @@ do
                             end
                         end
                         task.wait(0.05)
-                    end
-                    if char and char:GetAttribute("Fishing") and Config.AutoSkipFish then
-                        UzexFilter.Recycle()
                     end
                 end)
                 -- only the newest skip thread may clear the flag (an older thread must not
@@ -4868,8 +4848,6 @@ task.spawn(function()
     local cancelStage = 0
     local fightKey = nil
     local lineOutSince = nil
-    local rodLostSince = nil
-    local lastRodRescue = 0
     local lastReelFire = 0
     -- 0.05s tick (was 0.08s) so the next cast goes out sooner; the reel remote below keeps its old rate
     while task.wait(0.05) do
@@ -4896,41 +4874,12 @@ task.spawn(function()
                                 FishingEvent:FireServer()
                             end
                         end)
-                    elseif UzexFilter.HoldingRod() then
-                        UzexFilter.Recycle()
                     end
                 end
             else
                 lineOutSince = nil
             end
         end
-        -- Rod rescue (long idle): the rod fell out of the hand, so the cast button is gone and
-        -- Auto Cast has nothing to cast with. Put the rod back and cast again.
-        do
-            local rchar = cachedChar
-            local rhum = rchar and rchar:FindFirstChildOfClass("Humanoid")
-            local watching = (Config.AutoCast or Config.AutoSkipFish)
-                and not (Config.AutoBoss or Config.AutoSecretBoss)
-                and not UzexFilter.Busy and not UzexFilter.SecretFarmAllowed()
-                and rchar and rchar:FindFirstChild("HumanoidRootPart") and rhum and rhum.Health > 0
-            if watching and not isMinigame then
-                if UzexFilter.HoldingRod() then
-                    rodLostSince = nil
-                else
-                    rodLostSince = rodLostSince or now
-                    if now - rodLostSince > 0.5 and now - lastRodRescue > 1.5 then
-                        lastRodRescue = now
-                        UzexFilter.Recycle()
-                    end
-                end
-            else
-                rodLostSince = nil
-            end
-        end
-        if wasMinigameActive and not isMinigame then
-            lastMinigameEndTick = now
-        end
-        wasMinigameActive = isMinigame
         -- Fish filter: only fight Boss / Secret Boss fish, drop every other fish and recast
         local filterOn = Config.FilterBossFish
             and not (Config.AutoBoss or Config.AutoSecretBoss or Config.AutoFarmIsland or UzexFilter.SecretFarmAllowed())
@@ -5067,7 +5016,7 @@ task.spawn(function()
                         if char:GetAttribute("Type") ~= "Fishing Rod" then
                             -- Auto Cast no longer equips the rod by itself (equip it manually).
                             -- Auto Farm Island still needs the rod, so it keeps equipping it.
-                            if Config.AutoFarmIsland or Config.AutoCast then
+                            if Config.AutoFarmIsland then
                                 lastCastTry = now
                                 task.spawn(UzexFilter.EquipRod)
                             end
@@ -5093,7 +5042,7 @@ end)
 -- the state at that moment, to help find the real cause.
 task.spawn(function()
     local trackedBtn, seenShown = nil, false
-    local lastNotify, lastRecycle, badTicks = 0, 0, 0
+    local lastNotify, badTicks = 0, 0
     local function chainShown(btn)
         if MainGui and MainGui:IsA("LayerCollector") and not MainGui.Enabled then
             return false
@@ -5148,12 +5097,6 @@ task.spawn(function()
                         end
                         node = node.Parent
                     end
-                end
-                -- still gone after a few seconds (or removed): drop and re-equip the rod, which
-                -- makes the game rebuild its button state
-                if badTicks >= 3 and os.clock() - lastRecycle > 20 then
-                    lastRecycle = os.clock()
-                    UzexFilter.Recycle()
                 end
                 if os.clock() - lastNotify > 30 then
                     lastNotify = os.clock()
