@@ -4543,6 +4543,7 @@ do
     -- Auto Skip Fish: gives up a hooked fish that is in the skip list
     ---------------------------------------------------------------------------
     local skipRequestId = 0
+    local activeSkipId = 0
     local lastHookedName = ""
 
     local function SkipSet()
@@ -4624,6 +4625,7 @@ do
                     Library:Notify({ Title = "Bỏ qua cá", Content = "Đang bỏ qua: " .. matched, Duration = 2 })
                 end)
                 UzexFilter.SkippingFish = true
+                activeSkipId = myId
                 local lastRetract = 0
                 for _ = 1, 60 do
                     if not Config.AutoSkipFish or myId ~= skipRequestId then break end
@@ -4653,7 +4655,49 @@ do
                     task.wait(0.08)
                     if not (FishingGui and FishingGui.Visible) then break end
                 end
-                UzexFilter.SkippingFish = false
+                -- Cleanup: the minigame GUI can close while the line is still out, and Auto Cast
+                -- never casts while the "Fishing" attribute is true. Retract it, and if it is
+                -- still stuck, drop and re-equip the rod (Recycle) so casting resumes.
+                -- Fast rod re-equip after a skip: no waiting for the slow Auto Equip Rod poll.
+                local function FastEquip()
+                    if UzexFilter.Busy or UzexFilter.HoldingRod() then return end
+                    for _ = 1, 5 do
+                        pcall(function()
+                            ToggleHotbar:InvokeServer("1")
+                        end)
+                        local w = 0
+                        while not UzexFilter.HoldingRod() and w < 0.25 do
+                            task.wait(0.01)
+                            w = w + 0.01
+                        end
+                        if UzexFilter.HoldingRod() then break end
+                    end
+                end
+                FastEquip()
+                pcall(function()
+                    local char = LocalPlayer.Character
+                    local t0 = os.clock()
+                    while char and char:GetAttribute("Fishing") and os.clock() - t0 < 2 do
+                        FastEquip()
+                        if char:GetAttribute("Retractable") then
+                            local hrp = char:FindFirstChild("HumanoidRootPart")
+                            if hrp then
+                                FishingEvent:FireServer(hrp.CFrame)
+                            else
+                                FishingEvent:FireServer()
+                            end
+                        end
+                        task.wait(0.05)
+                    end
+                    if char and char:GetAttribute("Fishing") and Config.AutoSkipFish then
+                        UzexFilter.Recycle()
+                    end
+                end)
+                -- only the newest skip thread may clear the flag (an older thread must not
+                -- clear it while a newer one is still skipping)
+                if activeSkipId == myId then
+                    UzexFilter.SkippingFish = false
+                end
             end)
         end)
     end)
@@ -4804,10 +4848,64 @@ task.spawn(function()
     local fightStart = nil
     local cancelStage = 0
     local fightKey = nil
+    local lineOutSince = nil
+    local rodLostSince = nil
+    local lastRodRescue = 0
     while task.wait(0.08) do
         local now = os.clock()
         RefreshGuiCache()
         local isMinigame = FishingGui and FishingGui.Visible or false
+        -- Watchdog (long idle): the line is out but nothing happens (no bite / lost cast /
+        -- stuck after a skipped fish). Retract it so Auto Cast can throw the rod again.
+        do
+            local wchar = cachedChar
+            local watching = (Config.AutoCast or Config.AutoFarmIsland or Config.FilterBossFish or Config.AutoSkipFish)
+                and not (Config.AutoBoss or Config.AutoSecretBoss)
+                and not UzexFilter.Busy and not UzexFilter.SecretFarmAllowed()
+            if watching and wchar and not isMinigame and wchar:GetAttribute("Fishing") then
+                lineOutSince = lineOutSince or now
+                if now - lineOutSince > 45 then
+                    lineOutSince = nil
+                    if wchar:GetAttribute("Retractable") then
+                        pcall(function()
+                            local hrp = wchar:FindFirstChild("HumanoidRootPart")
+                            if hrp then
+                                FishingEvent:FireServer(hrp.CFrame)
+                            else
+                                FishingEvent:FireServer()
+                            end
+                        end)
+                    elseif UzexFilter.HoldingRod() then
+                        UzexFilter.Recycle()
+                    end
+                end
+            else
+                lineOutSince = nil
+            end
+        end
+        -- Rod rescue (long idle): the rod fell out of the hand, so the cast button is gone and
+        -- Auto Cast has nothing to cast with. Put the rod back and cast again.
+        do
+            local rchar = cachedChar
+            local rhum = rchar and rchar:FindFirstChildOfClass("Humanoid")
+            local watching = (Config.AutoCast or Config.AutoSkipFish)
+                and not (Config.AutoBoss or Config.AutoSecretBoss)
+                and not UzexFilter.Busy and not UzexFilter.SecretFarmAllowed()
+                and rchar and rchar:FindFirstChild("HumanoidRootPart") and rhum and rhum.Health > 0
+            if watching and not isMinigame then
+                if UzexFilter.HoldingRod() then
+                    rodLostSince = nil
+                else
+                    rodLostSince = rodLostSince or now
+                    if now - rodLostSince > 2 and now - lastRodRescue > 1.5 then
+                        lastRodRescue = now
+                        UzexFilter.Recycle()
+                    end
+                end
+            else
+                rodLostSince = nil
+            end
+        end
         if wasMinigameActive and not isMinigame then
             lastMinigameEndTick = now
         end
@@ -4877,8 +4975,8 @@ task.spawn(function()
                 end)
             end
         end
-        local activeReel = (Config.AutoReel or Config.AutoMiniGame or Config.AutoBoss or Config.AutoSecretBoss or Config.AutoFarmIsland) and not UzexFilter.Skip and not UzexFilter.SkippingFish and not secretFarmOn
         local secretFarmOn = UzexFilter.SecretFarmAllowed()
+        local activeReel = (Config.AutoReel or Config.AutoMiniGame or Config.AutoBoss or Config.AutoSecretBoss or Config.AutoFarmIsland) and not UzexFilter.Skip and not UzexFilter.SkippingFish and not secretFarmOn
         local activeCast = (Config.AutoCast or Config.AutoFarmIsland or Config.FilterBossFish) and not secretFarmOn
             and not (UzexFilter.HasPendingEventFish and UzexFilter.HasPendingEventFish())
         local activeSkill = (Config.AutoSkill or Config.AutoBoss or Config.AutoSecretBoss or Config.AutoFarmIsland) and not UzexFilter.Skip
@@ -4969,6 +5067,85 @@ task.spawn(function()
                     end
                 end
             end
+        end
+    end
+end)
+
+-- Keep the mobile "Fishing" button on screen. After a long idle the game can hide it, hide one of
+-- its parents, or remove it. Only acts on a button that was visible before, so it never turns on a
+-- mobile button on PC where the game hides it by design. Every loss is printed to the console with
+-- the state at that moment, to help find the real cause.
+task.spawn(function()
+    local trackedBtn, seenShown = nil, false
+    local lastNotify, lastRecycle, badTicks = 0, 0, 0
+    local function chainShown(btn)
+        if MainGui and MainGui:IsA("LayerCollector") and not MainGui.Enabled then
+            return false
+        end
+        local node = btn
+        while node and node ~= MainGui do
+            if node:IsA("GuiObject") and not node.Visible then
+                return false
+            end
+            node = node.Parent
+        end
+        return node == MainGui
+    end
+    local function describe(btn)
+        local char = LocalPlayer.Character
+        return string.format("btn=%s parent=%s rod=%s fishingAttr=%s retractable=%s minigame=%s",
+            tostring(btn ~= nil), tostring(btn and btn.Parent and btn.Parent.Name),
+            tostring(UzexFilter.HoldingRod()),
+            tostring(char and char:GetAttribute("Fishing")),
+            tostring(char and char:GetAttribute("Retractable")),
+            tostring(FishingGui and FishingGui.Visible))
+    end
+    while task.wait(1) do
+        if Config.AutoCast or Config.AutoSkipFish or Config.AutoReel or Config.AutoMiniGame then
+            pcall(function()
+                RefreshGuiCache()
+                local btn = MobileFishingBtn
+                if btn and not btn.Parent then btn = nil end
+                if btn and btn ~= trackedBtn then
+                    if seenShown then print("[Uzex] Fishing button was replaced by the game") end
+                    trackedBtn, seenShown = btn, false
+                end
+                if btn and chainShown(btn) then
+                    seenShown, badTicks = true, 0
+                    return
+                end
+                if not seenShown then return end
+                if not UzexFilter.HoldingRod() or (FishingGui and FishingGui.Visible) or UzexFilter.Busy then
+                    return
+                end
+                badTicks = badTicks + 1
+                if badTicks == 1 then
+                    print("[Uzex] Fishing button lost: " .. describe(btn))
+                end
+                if btn then
+                    -- hidden: turn it (and its parents) back on
+                    if MainGui and MainGui:IsA("LayerCollector") then MainGui.Enabled = true end
+                    local node = btn
+                    while node and node ~= MainGui do
+                        if node:IsA("GuiObject") and not node.Visible then
+                            node.Visible = true
+                        end
+                        node = node.Parent
+                    end
+                end
+                -- still gone after a few seconds (or removed): drop and re-equip the rod, which
+                -- makes the game rebuild its button state
+                if badTicks >= 3 and os.clock() - lastRecycle > 20 then
+                    lastRecycle = os.clock()
+                    UzexFilter.Recycle()
+                end
+                if os.clock() - lastNotify > 30 then
+                    lastNotify = os.clock()
+                    pcall(function()
+                        Library:Notify({ Title = "Fishing", Content = "Fishing button lost - restoring", Duration = 2 })
+                    end)
+                end
+            end)
         end
     end
 end)
