@@ -4261,7 +4261,22 @@ local function SecretFarmReel(info)
 end
 
 task.spawn(function()
+    print("[Uzex] Secret Boss farm loop started")
     while true do
+        -- debug: one status line every 10s while the toggle is on, to see why it is not casting
+        if Config.AutoFarmSecretBoss and os.clock() - (SecretFarm.LastDbg or 0) > 10 then
+            SecretFarm.LastDbg = os.clock()
+            pcall(function()
+                local c = LocalPlayer.Character
+                local fg = MainGui and MainGui:FindFirstChild("Fishing")
+                print(string.format(
+                    "[Uzex] SecretFarm allowed=%s mode=%s weather=%s rod=%s fishing=%s retractable=%s hooked=%s minigame=%s lastCast=%.1fs ago",
+                    tostring(SecretFarmAllowed()), tostring(Config.AutoSecretBossMode), tostring(SecretFarmGetWeather()),
+                    tostring(UzexFilter.HoldingRod()), tostring(c and c:GetAttribute("Fishing")),
+                    tostring(c and c:GetAttribute("Retractable")), tostring(SecretFarm.HasHooked),
+                    tostring(fg and fg.Visible), os.clock() - SecretFarm.LastCast))
+            end)
+        end
         if not SecretFarmAllowed() then
             task.wait(1.5)
         else
@@ -4269,6 +4284,25 @@ task.spawn(function()
             pcall(function()
                 local char = LocalPlayer.Character
                 local fishing = MainGui and MainGui:FindFirstChild("Fishing")
+                -- Stuck line: the line has been out for a long time with no bite and no minigame
+                -- (lost cast / long idle). Retract it so the next cast can go out.
+                if char and char:GetAttribute("Fishing") and not SecretFarm.HasHooked
+                    and not (fishing and fishing.Visible) then
+                    SecretFarm.LineOutSince = SecretFarm.LineOutSince or os.clock()
+                    if os.clock() - SecretFarm.LineOutSince > 45 then
+                        SecretFarm.LineOutSince = nil
+                        if char:GetAttribute("Retractable") then
+                            local hrp0 = char:FindFirstChild("HumanoidRootPart")
+                            if hrp0 then
+                                FishingEvent:FireServer(hrp0.CFrame)
+                            else
+                                FishingEvent:FireServer()
+                            end
+                        end
+                    end
+                else
+                    SecretFarm.LineOutSince = nil
+                end
                 if char and char:GetAttribute("Fishing") then
                     if SecretFarm.PendingCancel then
                         SecretFarmDropFish()
@@ -4284,12 +4318,18 @@ task.spawn(function()
                     end
                 else
                     SecretFarmReset()
-                    -- the rod must be in hand before casting: equip it, wait until it is
-                    -- really held (retry), and only then cast
                     -- the rod is never equipped here: use "Tự trang bị cần câu" or hold it yourself
                     if UzexFilter.HoldingRod() then
+                        SecretFarm.NoRodSince = nil
                         task.wait(0.1)
                         SecretFarmCast()
+                    else
+                        -- tell the user why nothing is being cast
+                        SecretFarm.NoRodSince = SecretFarm.NoRodSince or os.clock()
+                        if os.clock() - SecretFarm.NoRodSince > 3 and os.clock() - (SecretFarm.NoRodNotify or 0) > 20 then
+                            SecretFarm.NoRodNotify = os.clock()
+                            Library:Notify({ Title = "Secret Boss", Content = "Hold the fishing rod to start casting", Duration = 3 })
+                        end
                     end
                 end
             end)
