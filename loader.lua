@@ -3401,12 +3401,48 @@ function UzexFilter.HoldingRod()
     return c ~= nil and c:GetAttribute("Type") == "Fishing Rod"
 end
 
+UzexFilter.EquipLock = false
+UzexFilter.LastToggle = 0
+-- The one place that puts the rod in hand. ToggleHotbar is a toggle: if two loops call it close
+-- together the rod is equipped and then unequipped again. This takes a lock, never toggles twice
+-- within 1.2s, and waits for the server to confirm before trying again.
+function UzexFilter.EquipRod(force)
+    if UzexFilter.HoldingRod() then return true end
+    if UzexFilter.EquipLock then return false end
+    if UzexFilter.Busy and not force then return false end
+    UzexFilter.EquipLock = true
+    local ok = false
+    for _ = 1, 3 do
+        if UzexFilter.HoldingRod() then ok = true break end
+        local gap = 1.2 - (os.clock() - UzexFilter.LastToggle)
+        if gap > 0 then task.wait(gap) end
+        if UzexFilter.HoldingRod() then ok = true break end
+        UzexFilter.LastToggle = os.clock()
+        pcall(function()
+            ToggleHotbar:InvokeServer("1")
+        end)
+        local w = 0
+        while not UzexFilter.HoldingRod() and w < 1.0 do
+            task.wait(0.05)
+            w = w + 0.05
+        end
+        if UzexFilter.HoldingRod() then ok = true break end
+    end
+    if not ok then
+        local c = LocalPlayer.Character
+        print("[Uzex] could not equip the rod, Type=" .. tostring(c and c:GetAttribute("Type")))
+    end
+    UzexFilter.EquipLock = false
+    return ok
+end
+
 function UzexFilter.Recycle()
     if UzexFilter.Busy then return end
     UzexFilter.Busy = true
     UzexFilter.NeedRod = true
     task.spawn(function()
         local function toggle()
+            UzexFilter.LastToggle = os.clock()
             pcall(function()
                 ToggleHotbar:InvokeServer("1")
             end)
@@ -3425,11 +3461,7 @@ function UzexFilter.Recycle()
             waitFor(false, 0.6)
         end
         -- 2) equip it again right away, retry until the rod is really in hand
-        for _ = 1, 4 do
-            if UzexFilter.HoldingRod() then break end
-            toggle()
-            if waitFor(true, 0.5) then break end
-        end
+        UzexFilter.EquipRod(true)
         -- 3) cast as soon as the old line is gone
         local char = LocalPlayer.Character
         local hrp = char and char:FindFirstChild("HumanoidRootPart")
@@ -4285,6 +4317,14 @@ task.spawn(function()
                 local char = LocalPlayer.Character
                 local fishing = MainGui and MainGui:FindFirstChild("Fishing")
                 if char and char:GetAttribute("Fishing") then
+                    -- line still out but the rod is not in hand (it fell out): put it back,
+                    -- which also clears the old line and casts again
+                    if not UzexFilter.HoldingRod() then
+                        if not UzexFilter.Busy then
+                            UzexFilter.Recycle()
+                        end
+                        return
+                    end
                     if SecretFarm.PendingCancel then
                         SecretFarmDropFish()
                     elseif SecretFarm.HasHooked and fishing and fishing.Visible then
@@ -4302,18 +4342,7 @@ task.spawn(function()
                     -- the rod must be in hand before casting: equip it, wait until it is
                     -- really held (retry), and only then cast
                     if not UzexFilter.HoldingRod() and not UzexFilter.Busy then
-                        local tries = 0
-                        while not UzexFilter.HoldingRod() and tries < 4 and SecretFarmAllowed() do
-                            tries = tries + 1
-                            pcall(function()
-                                ToggleHotbar:InvokeServer("1")
-                            end)
-                            local waited = 0
-                            while not UzexFilter.HoldingRod() and waited < 0.6 do
-                                task.wait(0.05)
-                                waited = waited + 0.05
-                            end
-                        end
+                        UzexFilter.EquipRod()
                     end
                     if UzexFilter.HoldingRod() then
                         task.wait(0.1)
@@ -4661,17 +4690,7 @@ do
                 -- Fast rod re-equip after a skip: no waiting for the slow Auto Equip Rod poll.
                 local function FastEquip()
                     if UzexFilter.Busy or UzexFilter.HoldingRod() then return end
-                    for _ = 1, 5 do
-                        pcall(function()
-                            ToggleHotbar:InvokeServer("1")
-                        end)
-                        local w = 0
-                        while not UzexFilter.HoldingRod() and w < 0.25 do
-                            task.wait(0.01)
-                            w = w + 0.01
-                        end
-                        if UzexFilter.HoldingRod() then break end
-                    end
+                    UzexFilter.EquipRod()
                 end
                 FastEquip()
                 pcall(function()
@@ -4851,7 +4870,9 @@ task.spawn(function()
     local lineOutSince = nil
     local rodLostSince = nil
     local lastRodRescue = 0
-    while task.wait(0.08) do
+    local lastReelFire = 0
+    -- 0.05s tick (was 0.08s) so the next cast goes out sooner; the reel remote below keeps its old rate
+    while task.wait(0.05) do
         local now = os.clock()
         RefreshGuiCache()
         local isMinigame = FishingGui and FishingGui.Visible or false
@@ -4897,7 +4918,7 @@ task.spawn(function()
                     rodLostSince = nil
                 else
                     rodLostSince = rodLostSince or now
-                    if now - rodLostSince > 2 and now - lastRodRescue > 1.5 then
+                    if now - rodLostSince > 0.5 and now - lastRodRescue > 1.5 then
                         lastRodRescue = now
                         UzexFilter.Recycle()
                     end
@@ -4968,11 +4989,7 @@ task.spawn(function()
                 UzexFilter.NeedRod = false
             elseif now - (UzexFilter.LastEquip or 0) > 0.3 then
                 UzexFilter.LastEquip = now
-                task.spawn(function()
-                    pcall(function()
-                        ToggleHotbar:InvokeServer("1")
-                    end)
-                end)
+                task.spawn(UzexFilter.EquipRod)
             end
         end
         local secretFarmOn = UzexFilter.SecretFarmAllowed()
@@ -4986,7 +5003,8 @@ task.spawn(function()
             pendingSkillKey = nil
         end
 
-        if activeReel and isMinigame then
+        if activeReel and isMinigame and now - lastReelFire >= 0.075 then
+            lastReelFire = now
             pcall(function()
                 UpdateFishProgression:FireServer()
             end)
@@ -5049,11 +5067,9 @@ task.spawn(function()
                         if char:GetAttribute("Type") ~= "Fishing Rod" then
                             -- Auto Cast no longer equips the rod by itself (equip it manually).
                             -- Auto Farm Island still needs the rod, so it keeps equipping it.
-                            if Config.AutoFarmIsland then
+                            if Config.AutoFarmIsland or Config.AutoCast then
                                 lastCastTry = now
-                                pcall(function()
-                                    ToggleHotbar:InvokeServer("1")
-                                end)
+                                task.spawn(UzexFilter.EquipRod)
                             end
                         elseif not char:GetAttribute("Fishing") then
                             local hrp = cachedHrp or char:FindFirstChild("HumanoidRootPart")
@@ -9875,7 +9891,7 @@ Tabs.Main:CreateSlider({
     Flag = "CastDelaySlider",
     Name = "Độ trễ thả câu",
     CurrentValue = Config.CastDelay or 1,
-    Range = {1, 10},
+    Range = {0, 10},
     Increment = 0.1,
     Callback = function(Value)
         Config.CastDelay = Value
@@ -9903,9 +9919,7 @@ do
 
     local function EquipRodNow()
         lastRodEquip = os.clock()
-        pcall(function()
-            ToggleHotbar:InvokeServer("1")
-        end)
+        task.spawn(UzexFilter.EquipRod)
     end
 
     -- keeps the fishing rod in hand only when the "Tự trang bị cần câu" toggle is on
