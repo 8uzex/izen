@@ -9498,8 +9498,80 @@ do
         return root, root and root:FindFirstChild(name)
     end
 
+    -- Index skill giống index cá/mồi: đọc Info.Skill -> data.Image của từng skill 1 lần
+    local SkillInfo, skillInfoBuilt = {}, false
+    local SKIP_MOD = { "vfx", "effect", "anim", "sound", "handler", "client", "server", "hitbox" }
+    local function skipModule(m)
+        local n = m.Name:lower()
+        for _, w in ipairs(SKIP_MOD) do if n:find(w, 1, true) then return true end end
+        return false
+    end
+
+    local function buildSkillInfoIndex()
+        SkillInfo = {}
+        local info = ReplicatedStorage:FindFirstChild("Info")
+        local root = info and info:FindFirstChild("Skill")
+        if not root then
+            skillInfoBuilt = true
+            print("[Uzex][PVP] Info.Skill not found")
+            return
+        end
+        local total, withImg, shown = 0, 0, 0
+        local function register(name, icon)
+            local k = nrm(name)
+            if k ~= "" and (icon or SkillInfo[k] == nil) then SkillInfo[k] = icon or false end
+        end
+        if root:IsA("ModuleScript") then
+            local data = GetModuleData(root)
+            if data then
+                for k, v in pairs(data) do
+                    if type(v) == "table" then
+                        total = total + 1
+                        local ic = deepIcon(v, 0, {})
+                        if ic then withImg = withImg + 1 end
+                        register(k, ic)
+                    end
+                end
+            end
+        end
+        for _, node in ipairs(root:GetChildren()) do
+            total = total + 1
+            local icon = iconOf(node) or iconFromChildren(node)
+            local mods = {}
+            if node:IsA("ModuleScript") then mods[1] = node end
+            for _, d in ipairs(node:GetDescendants()) do
+                if d:IsA("ModuleScript") and not skipModule(d) then mods[#mods + 1] = d end
+            end
+            local aliases, firstData = {}, nil
+            for _, m in ipairs(mods) do
+                local data = GetModuleData(m)
+                if data then
+                    firstData = firstData or data
+                    icon = icon or deepIcon(data, 0, {})
+                    for _, f in ipairs({ "Name", "DisplayName", "SkillName" }) do
+                        if type(data[f]) == "string" then aliases[#aliases + 1] = data[f] end
+                    end
+                end
+            end
+            if icon then withImg = withImg + 1 end
+            register(node.Name, icon)
+            for _, a in ipairs(aliases) do register(a, icon) end
+            if not icon and shown < 3 then
+                shown = shown + 1
+                local keys = {}
+                if firstData then for k, v in pairs(firstData) do if #keys < 20 then keys[#keys + 1] = tostring(k) .. ":" .. type(v) end end end
+                print("[Uzex][PVP] skill without image: " .. node.Name .. " (" .. node.ClassName .. ") keys[" .. table.concat(keys, ", ") .. "]")
+            end
+        end
+        skillInfoBuilt = true
+        print(string.format("[Uzex][PVP] skill index: %d skills, %d with image", total, withImg))
+    end
+    task.spawn(function() pcall(buildSkillInfoIndex) end)
+
     local infoIconCache = {}
     local function iconFromInfoSkill(name)
+        local k0 = nrm(name)
+        if SkillInfo[k0] then return SkillInfo[k0] end
         local c = infoIconCache[name]
         if c ~= nil then return c or nil end
         local root, node = infoSkillNode(name)
@@ -9528,7 +9600,7 @@ do
                 r = deepIcon(type(entry) == "table" and entry or data, 0, {})
             end
         end
-        infoIconCache[name] = r or false
+        if r or skillInfoBuilt then infoIconCache[name] = r or false end
         return r
     end
 
@@ -9549,7 +9621,7 @@ do
                 if type(v) == "string" then r = lookupByName(v) if r then break end end
             end
         end
-        r = r or lookupByName(sv.Name) or iconFromInfoSkill(sv.Name)
+        r = r or iconFromInfoSkill(sv.Name) or lookupByName(sv.Name)
         if not r and isOwn then r = localButtonIcon(key) end
         if not r and plr then
             local nm = skillNameFromData(plr, key)
@@ -9738,6 +9810,7 @@ do
         Name = "Quét lại hình skill",
         Callback = function()
             skillIconCache = {}; dataNameCache = {}; infoIconCache = {}
+            task.spawn(function() pcall(buildSkillInfoIndex) end)
             task.spawn(function() pcall(buildIconIndex) end)
         end
     })
