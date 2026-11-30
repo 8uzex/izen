@@ -9850,8 +9850,20 @@ do
                         found[#found + 1] = d.Parent.Name .. "." .. d.Name .. "=" .. tostring(d.Value)
                     end
                 end
-                print("[Uzex][PVP] data of " .. plr.Name .. " | top[" .. table.concat(top, ", ")
-                    .. "] | skill-ish[" .. table.concat(found, ", ") .. "]")
+                print("[Uzex][PVP] skill-ish of " .. plr.Name .. ": " .. (#found > 0 and table.concat(found, " ; ") or "(none)"))
+                local hb = data:FindFirstChild("Hotbar") or data:FindFirstChild("RodAwaken")
+                for _, nm in ipairs({ "Hotbar", "RodAwaken" }) do
+                    local node = data:FindFirstChild(nm)
+                    if node then
+                        local items = {}
+                        for _, d in ipairs(node:GetDescendants()) do
+                            if #items < 12 then
+                                items[#items + 1] = d.Name .. (d:IsA("ValueBase") and ("=" .. tostring(d.Value)) or "")
+                            end
+                        end
+                        print("[Uzex][PVP] data." .. nm .. ": " .. table.concat(items, " ; "))
+                    end
+                end
             end
         end
     end
