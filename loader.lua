@@ -127,7 +127,7 @@ local EN_TRANSLATIONS = {
     ["Tự động mua mồi"] = "Auto Buy Bait", ["Chế tạo mồi"] = "Craft Bait", ["Số lượng chế tạo"] = "Craft Amount",
     ["Tự động chế tạo mồi"] = "Auto Craft Bait", ["Chế tạo cần câu"] = "Craft Rod",
     ["Chọn cần câu"] = "Select Rod", ["Tự động chế tạo cần câu"] = "Auto Craft Rod",
-    ["ESP người chơi"] = "Player ESP", ["Nâng cấp nhân vật"] = "Character Upgrade",
+    ["ESP người chơi"] = "Player ESP", ["ESP thẻ người chơi"] = "Player Card ESP", ["Hiện kỹ năng"] = "Show Skills", ["Hiện vật phẩm"] = "Show Items", ["Khoảng cách tối đa"] = "Max Distance", ["Nâng cấp nhân vật"] = "Character Upgrade",
     ["Chọn 2 mục nâng cấp"] = "Select 2 Upgrade Stats", ["Phương thức nâng cấp"] = "Upgrade Method",
     ["Tự động tái sinh"] = "Auto Rebirth", ["Kiểm tra tài nguyên"] = "Check Resources",
     ["Hiển thị"] = "Visuals", ["Chống AFK"] = "Anti-AFK", ["Chống quản trị viên"] = "Anti-Admin",
@@ -2096,6 +2096,10 @@ local Config = {
     SelectedNPC = "",
     SelectedPlayer = "",
     ESPEnabled = false,
+    PvpCardESP = false,
+    PvpShowSkills = true,
+    PvpShowItems = true,
+    PvpCardDistance = 500,
     AntiAFK = true,
     FullBright = false,
     NoFog = false,
@@ -7209,6 +7213,7 @@ local Tabs = {
     Hop = Window:CreateTab({ Name = "Chuyển server", Icon = "server" }),
     Shop = Window:CreateTab({ Name = "Cửa hàng", Icon = "shopping-cart" }),
     Upgrade = Window:CreateTab({ Name = "Nâng cấp", Icon = "arrow-up" }),
+    PVP = Window:CreateTab({ Name = "PVP", Icon = "swords" }),
     Misc = Window:CreateTab({ Name = "Khác", Icon = "layers" }),
     Settings = Window:CreateTab({ Name = "Cài đặt", Icon = "settings" })
 }
@@ -9226,6 +9231,232 @@ Tabs.Settings:CreateToggle({
         end
     end
 })
+
+
+-------------------------------------------------------------------------------
+-- PVP tab: Player Card ESP (thẻ thông tin người chơi: tên + kỹ năng + vật phẩm)
+-------------------------------------------------------------------------------
+do
+    local CARD_NAME = "UZEXPvpCard"
+    local PURPLE = Color3.fromRGB(150, 70, 255)
+    local SKILL_COLORS = {
+        Color3.fromRGB(255, 205, 40), Color3.fromRGB(190, 190, 200),
+        Color3.fromRGB(255, 70, 70), Color3.fromRGB(255, 70, 110),
+    }
+    local ITEM_COLORS = { Color3.fromRGB(255, 205, 40), Color3.fromRGB(60, 170, 255),
+        Color3.fromRGB(70, 70, 80), Color3.fromRGB(70, 70, 80) }
+
+    local function makeSlot(parent, order, color)
+        local slot = Instance.new("ImageLabel")
+        slot.Name = "Slot" .. order
+        slot.LayoutOrder = order
+        slot.Size = UDim2.new(0, 34, 0, 34)
+        slot.BackgroundColor3 = Color3.fromRGB(18, 18, 24)
+        slot.BackgroundTransparency = 0.1
+        slot.BorderSizePixel = 0
+        slot.ScaleType = Enum.ScaleType.Fit
+        slot.Image = ""
+        slot.Parent = parent
+        local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(1, 0); c.Parent = slot
+        local s = Instance.new("UIStroke"); s.Name = "Ring"; s.Thickness = 2; s.Color = color; s.Parent = slot
+        local t = Instance.new("TextLabel")
+        t.Name = "Txt"; t.Size = UDim2.new(1, 0, 1, 0); t.BackgroundTransparency = 1
+        t.Font = Enum.Font.GothamBold; t.TextSize = 14; t.TextColor3 = Color3.new(1, 1, 1)
+        t.Text = ""; t.Parent = slot
+        return slot
+    end
+
+    local function makeRow(parent, y, colors)
+        local row = Instance.new("Frame")
+        row.Name = "Row" .. y
+        row.BackgroundTransparency = 1
+        row.Position = UDim2.new(0, 0, 0, y)
+        row.Size = UDim2.new(1, 0, 0, 38)
+        row.Parent = parent
+        local l = Instance.new("UIListLayout")
+        l.FillDirection = Enum.FillDirection.Horizontal
+        l.HorizontalAlignment = Enum.HorizontalAlignment.Center
+        l.VerticalAlignment = Enum.VerticalAlignment.Center
+        l.Padding = UDim.new(0, 8); l.Parent = row
+        for i = 1, 4 do makeSlot(row, i, colors[i]) end
+        return row
+    end
+
+    local function buildCard(head)
+        local gui = Instance.new("BillboardGui")
+        gui.Name = CARD_NAME
+        gui.Adornee = head
+        gui.Size = UDim2.new(0, 190, 0, 112)
+        gui.StudsOffset = Vector3.new(0, 4.2, 0)
+        gui.AlwaysOnTop = true
+        gui.MaxDistance = Config.PvpCardDistance or 500
+        local frame = Instance.new("Frame")
+        frame.Name = "Card"; frame.Size = UDim2.new(1, 0, 1, 0)
+        frame.BackgroundColor3 = Color3.fromRGB(12, 10, 20)
+        frame.BackgroundTransparency = 0.2
+        frame.BorderSizePixel = 0; frame.Parent = gui
+        local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 12); c.Parent = frame
+        local st = Instance.new("UIStroke"); st.Thickness = 1.6; st.Color = PURPLE; st.Parent = frame
+        local title = Instance.new("TextLabel")
+        title.Name = "Title"; title.BackgroundTransparency = 1
+        title.Position = UDim2.new(0, 0, 0, 6); title.Size = UDim2.new(1, 0, 0, 20)
+        title.Font = Enum.Font.GothamBold; title.TextSize = 15
+        title.TextColor3 = Color3.new(1, 1, 1); title.Text = ""; title.Parent = frame
+        local body = Instance.new("Frame")
+        body.Name = "Body"; body.BackgroundTransparency = 1
+        body.Position = UDim2.new(0, 0, 0, 30); body.Size = UDim2.new(1, 0, 1, -30)
+        body.Parent = frame
+        makeRow(body, 0, SKILL_COLORS)
+        makeRow(body, 40, ITEM_COLORS)
+        gui.Parent = head
+        return gui
+    end
+
+    local function iconOf(obj)
+        if not obj then return nil end
+        for _, attr in ipairs({ "Icon", "Image", "Thumbnail", "Texture" }) do
+            local v = obj:GetAttribute(attr)
+            if type(v) == "string" and v ~= "" then return v end
+            if type(v) == "number" then return "rbxassetid://" .. v end
+        end
+        if obj:IsA("Tool") and obj.TextureId ~= "" then return obj.TextureId end
+        local img = obj:FindFirstChildWhichIsA("ImageLabel", true)
+        if img and img.Image ~= "" then return img.Image end
+        return nil
+    end
+
+    local function fillSlot(slot, icon, fallbackText, dim, cdText)
+        slot.Image = icon or ""
+        if cdText then
+            slot.Txt.Text = cdText
+        else
+            slot.Txt.Text = (not icon) and (fallbackText or "") or ""
+        end
+        slot.Txt.TextStrokeTransparency = 0.2
+        slot.ImageTransparency = dim and 0.65 or 0
+        slot.BackgroundColor3 = dim and Color3.fromRGB(0, 0, 0) or Color3.fromRGB(18, 18, 24)
+    end
+
+    local function refreshCard(gui, player, char)
+        local card = gui:FindFirstChild("Card")
+        if not card then return end
+        card.Title.Text = player.DisplayName
+        gui.MaxDistance = Config.PvpCardDistance or 500
+
+        -- Hàng 1: kỹ năng (char.Skills)
+        local skillRow = card.Body:FindFirstChild("Row0")
+        skillRow.Visible = Config.PvpShowSkills ~= false
+        local skills = {}
+        local folder = char:FindFirstChild("Skills")
+        if folder then
+            for _, s in ipairs(folder:GetChildren()) do table.insert(skills, s) end
+            table.sort(skills, function(a, b)
+                return tostring(a:GetAttribute("Key") or a.Name) < tostring(b:GetAttribute("Key") or b.Name)
+            end)
+        end
+        for i = 1, 4 do
+            local s = skills[i]
+            local slot = skillRow["Slot" .. i]
+            if s then
+                local val = s:IsA("NumberValue") and s.Value or 0
+                local using = (tonumber(s:GetAttribute("UsingSkill")) or 0) > 0
+                local cdText
+                if val > 0 then
+                    cdText = (val >= 10) and tostring(math.ceil(val)) or string.format("%.1f", val)
+                end
+                fillSlot(slot, iconOf(s), tostring(s:GetAttribute("Key") or s.Name):sub(1, 2), val > 0, cdText)
+                -- viền xanh lá khi người chơi đang dùng skill
+                slot.Ring.Color = using and Color3.fromRGB(80, 255, 120) or SKILL_COLORS[i]
+            else
+                fillSlot(slot, nil, "", false)
+            end
+        end
+
+        -- Hàng 2: vật phẩm / tool đang có (Character + Backpack)
+        local itemRow = card.Body:FindFirstChild("Row40")
+        itemRow.Visible = Config.PvpShowItems ~= false
+        local tools = {}
+        for _, t in ipairs(char:GetChildren()) do if t:IsA("Tool") then table.insert(tools, t) end end
+        local bp = player:FindFirstChildOfClass("Backpack")
+        if bp then for _, t in ipairs(bp:GetChildren()) do if t:IsA("Tool") then table.insert(tools, t) end end end
+        for i = 1, 4 do
+            local t = tools[i]
+            local slot = itemRow["Slot" .. i]
+            if t then fillSlot(slot, iconOf(t), t.Name:sub(1, 2), false)
+            else fillSlot(slot, nil, "", false) end
+        end
+        card.Size = UDim2.new(1, 0, 1, 0)
+        gui.Size = UDim2.new(0, 190, 0, 30 + (skillRow.Visible and 40 or 0) + (itemRow.Visible and 40 or 0) + 6)
+        itemRow.Position = UDim2.new(0, 0, 0, skillRow.Visible and 40 or 0)
+    end
+
+    local clearPvpCards
+    function clearPvpCards()
+        for _, p in ipairs(Players:GetPlayers()) do
+            local ch = p.Character
+            local head = ch and ch:FindFirstChild("Head")
+            local g = head and head:FindFirstChild(CARD_NAME)
+            if g then g:Destroy() end
+        end
+    end
+
+    task.spawn(function()
+        while task.wait(0.1) do
+            if Config.PvpCardESP then
+                for _, p in ipairs(Players:GetPlayers()) do
+                    if p ~= LocalPlayer then
+                        pcall(function()
+                            local ch = p.Character
+                            local head = ch and ch:FindFirstChild("Head")
+                            local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+                            if not (head and hum) then return end
+                            local g = head:FindFirstChild(CARD_NAME)
+                            if hum.Health <= 0 then
+                                if g then g:Destroy() end
+                                return
+                            end
+                            if not g then g = buildCard(head) end
+                            refreshCard(g, p, ch)
+                        end)
+                    end
+                end
+            end
+        end
+    end)
+
+    Tabs.PVP:CreateSection("ESP")
+    Tabs.PVP:CreateToggle({
+        Flag = "PvpCardESP",
+        Name = "ESP thẻ người chơi",
+        CurrentValue = Config.PvpCardESP,
+        Callback = function(v)
+            Config.PvpCardESP = v
+            SaveConfig()
+            if not v then clearPvpCards() end
+        end
+    })
+    Tabs.PVP:CreateToggle({
+        Flag = "PvpShowSkills",
+        Name = "Hiện kỹ năng",
+        CurrentValue = Config.PvpShowSkills,
+        Callback = function(v) Config.PvpShowSkills = v; SaveConfig() end
+    })
+    Tabs.PVP:CreateToggle({
+        Flag = "PvpShowItems",
+        Name = "Hiện vật phẩm",
+        CurrentValue = Config.PvpShowItems,
+        Callback = function(v) Config.PvpShowItems = v; SaveConfig() end
+    })
+    Tabs.PVP:CreateSlider({
+        Flag = "PvpCardDistance",
+        Name = "Khoảng cách tối đa",
+        Range = { 50, 2000 },
+        Increment = 50,
+        Suffix = " studs",
+        CurrentValue = Config.PvpCardDistance,
+        Callback = function(v) Config.PvpCardDistance = v; SaveConfig() end
+    })
+end
 
 -------------------------------------------------------------------------------
 -- Upgrade tab
