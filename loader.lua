@@ -9487,6 +9487,14 @@ do
                 return norm(v)
             end
         end
+        for k, v in pairs(tbl) do
+            if type(k) == "string" and type(v) == "number" and v >= 1e7 then
+                local lk = k:lower()
+                if lk:find("asset", 1, true) or lk:find("decal", 1, true) or lk:find("imageid", 1, true) then
+                    return norm(v)
+                end
+            end
+        end
         for _, v in pairs(tbl) do
             if type(v) == "table" then
                 local r = deepIcon(v, depth + 1, seen)
@@ -9496,10 +9504,43 @@ do
         return nil
     end
 
+    -- mô tả ngắn 1 node (để log cấu trúc khi chưa tìm được hình)
+    local function describeNode(node)
+        local out = { node.ClassName }
+        local at = {}
+        for k, v in pairs(node:GetAttributes()) do if #at < 12 then at[#at + 1] = k .. "=" .. tostring(v) end end
+        out[#out + 1] = "attrs[" .. table.concat(at, ", ") .. "]"
+        local ds = {}
+        for _, d in ipairs(node:GetDescendants()) do
+            if #ds < 15 then
+                ds[#ds + 1] = d.ClassName .. ":" .. d.Name .. (d:IsA("ValueBase") and ("=" .. tostring(d.Value):sub(1, 40)) or "")
+            end
+        end
+        out[#out + 1] = "desc[" .. table.concat(ds, ", ") .. "]"
+        if node:IsA("ModuleScript") then
+            local data = GetModuleData(node)
+            local ks = {}
+            if data then
+                for k, v in pairs(data) do
+                    if #ks < 20 then
+                        local sv = (type(v) == "string" or type(v) == "number") and ("=" .. tostring(v):sub(1, 40)) or ""
+                        ks[#ks + 1] = tostring(k) .. ":" .. type(v) .. sv
+                    end
+                end
+            end
+            out[#out + 1] = "keys[" .. table.concat(ks, ", ") .. "]"
+        end
+        return table.concat(out, " | ")
+    end
+
     local function infoSkillNode(name)
         local info = ReplicatedStorage:FindFirstChild("Info")
-        local root = info and info:FindFirstChild("Skill")
-        return root, root and root:FindFirstChild(name)
+        for _, rn in ipairs({ "Skill", "SupportSkill" }) do
+            local root = info and info:FindFirstChild(rn)
+            local node = root and root:FindFirstChild(name)
+            if node then return root, node end
+        end
+        return info and info:FindFirstChild("Skill"), nil
     end
 
     -- Index skill giống index cá/mồi: đọc Info.Skill -> data.Image của từng skill 1 lần
@@ -9515,8 +9556,12 @@ do
     local function buildSkillInfoIndex()
         SkillInfo = {}
         local info = ReplicatedStorage:FindFirstChild("Info")
-        local root = info and info:FindFirstChild("Skill")
-        if not root then
+        local roots = {}
+        for _, rn in ipairs({ "Skill", "SupportSkill" }) do
+            local r = info and info:FindFirstChild(rn)
+            if r then roots[#roots + 1] = r end
+        end
+        if #roots == 0 then
             skillInfoBuilt = true
             print("[Uzex][PVP] Info.Skill not found")
             return
@@ -9526,6 +9571,7 @@ do
             local k = nrm(name)
             if k ~= "" and (icon or SkillInfo[k] == nil) then SkillInfo[k] = icon or false end
         end
+        for _, root in ipairs(roots) do
         if root:IsA("ModuleScript") then
             local data = GetModuleData(root)
             if data then
@@ -9567,6 +9613,17 @@ do
                 if firstData then for k, v in pairs(firstData) do if #keys < 20 then keys[#keys + 1] = tostring(k) .. ":" .. type(v) end end end
                 print("[Uzex][PVP] skill without image: " .. node.Name .. " (" .. node.ClassName .. ") keys[" .. table.concat(keys, ", ") .. "]")
             end
+        end
+        end -- for roots
+        -- Log cấu trúc Info.SupportSkill (Rage / Stun / Slam / Weaken...)
+        local ss = info and info:FindFirstChild("SupportSkill")
+        if ss then
+            local ks = {}
+            for _, c in ipairs(ss:GetChildren()) do if #ks < 15 then ks[#ks + 1] = c.ClassName .. ":" .. c.Name end end
+            print("[Uzex][PVP] Info.SupportSkill (" .. ss.ClassName .. ") children: " .. table.concat(ks, ", "))
+            local sample = ss:FindFirstChild("Rage") or ss:GetChildren()[1]
+            if sample then print("[Uzex][PVP] SupportSkill." .. sample.Name .. " | " .. describeNode(sample))
+            elseif ss:IsA("ModuleScript") then print("[Uzex][PVP] SupportSkill module | " .. describeNode(ss)) end
         end
         -- Quét toàn bộ ModuleScript trong ReplicatedStorage: module nào trùng tên skill
         -- (hoặc nằm trong thư mục trùng tên skill) cũng được dùng để lấy hình
