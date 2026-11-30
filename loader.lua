@@ -184,6 +184,11 @@ local EXTRA_EN_TRANSLATIONS = {
     ["Không đưa được cá cho Noro Derasu, tạm dừng 60 giây."] = "Could not give the fish to Noro Derasu, pausing for 60 seconds.",
     ["Tự chạy script"] = "Auto Execute",
     ["Tài nguyên"] = "Resources",
+    ["Chỉ được chọn tối đa 2 mục!"] = "You can only select 2 options!",
+    ["Hãy chọn đúng 2 mục nâng cấp!"] = "Please select exactly 2 options!",
+    ["Không tìm thấy The Shadow, dịch chuyển thất bại. Vẫn tiếp tục."] = "Could not find The Shadow, teleport failed. Continuing anyway.",
+    ["Nâng cấp thành công!"] = "Upgraded successfully!",
+    ["Đã dừng"] = "Stopped",
     ["Không tìm thấy chức năng tái sinh trong game này"] = "Rebirth feature not found in this game",
     ["Giao diện tiện ích"] = "Utility UI",
     ["Phím thu nhỏ giao diện"] = "UI Minimize Key",
@@ -211,6 +216,7 @@ end
 -- Pieces of messages that are built at runtime ("Đang vào server " .. id .. "..."):
 -- translated inside the text when the language is English. Longest piece first.
 local FRAGMENT_TRANSLATIONS = {
+    { "Nâng cấp thất bại: ", "Upgrade failed: " },
     { "Gửi cá cho Noro Derasu chưa thành công (", "Giving the fish to Noro Derasu was not successful (" },
     { "Đã dừng tự động chuyển server - ", "Auto hop stopped - " },
     { "! Đã dừng tự động chuyển server.", "! Auto hop stopped." },
@@ -9225,100 +9231,182 @@ Tabs.Settings:CreateToggle({
 -- Upgrade tab
 -------------------------------------------------------------------------------
 do
-    local remoteCache = {}
+    local UPGRADE_OPTIONS = { "Cash", "Level", "Crystal", "Ticket" }
+    local UPGRADE_NEEDED = { Cash = 5000000000, Level = 500, Crystal = 1000, Ticket = 200 }
 
-    local function FindRemote(patterns, skipPatterns)
-        local key = table.concat(patterns, "|")
-        local cached = remoteCache[key]
-        if cached and cached.Parent then return cached end
-        for _, root in ipairs({ Events, game:GetService("ReplicatedStorage") }) do
-            for _, d in ipairs(root:GetDescendants()) do
-                if d:IsA("RemoteEvent") or d:IsA("RemoteFunction") then
-                    local n = string.lower(d.Name)
-                    local skip = false
-                    for _, sp in ipairs(skipPatterns or {}) do
-                        if string.find(n, sp, 1, true) then skip = true end
-                    end
-                    if not skip then
-                        for _, pat in ipairs(patterns) do
-                            if string.find(n, pat, 1, true) then
-                                remoteCache[key] = d
-                                return d
-                            end
-                        end
-                    end
-                end
+    local upgradeState = { oldPosition = nil, teleported = false }
+
+    local function GetUpgradeRemote()
+        return Events:FindFirstChild("UpgradeCharacter")
+    end
+
+    local function NormalizeOptions(list)
+        local picked = {}
+        if type(list) ~= "table" then return picked end
+        for _, v in ipairs(list) do
+            if UPGRADE_NEEDED[v] and not table.find(picked, v) then
+                table.insert(picked, v)
             end
         end
-        return nil
+        -- more than 2 selected: keep the 2 most recent picks
+        while #picked > 2 do table.remove(picked, 1) end
+        return picked
     end
 
-    local function FireRemote(remote, ...)
-        local args = table.pack(...)
-        pcall(function()
-            if remote:IsA("RemoteFunction") then
-                remote:InvokeServer(table.unpack(args, 1, args.n))
-            else
-                remote:FireServer(table.unpack(args, 1, args.n))
-            end
-        end)
+    local function GetResource(name)
+        local node = PlayerData:FindFirstChild(name)
+        if name == "Level" and node and not node:IsA("ValueBase") then
+            node = node:FindFirstChild("Level")
+        end
+        if node and node:IsA("ValueBase") then
+            return tonumber(node.Value) or 0
+        end
+        return 0
     end
 
-    local aliases = {
-        cash = { "cash", "balance", "money", "coins" },
-        level = { "level", "lvl" },
-        crystal = { "crystal", "crystals", "gem", "gems" },
-        ticket = { "ticket", "tickets" },
-    }
+    local function CheckResources(option1, option2)
+        local need1, need2 = UPGRADE_NEEDED[option1], UPGRADE_NEEDED[option2]
+        if not need1 or not need2 then return false, "Invalid option" end
+        local val1, val2 = GetResource(option1), GetResource(option2)
+        if val1 >= need1 and val2 >= need2 then
+            return true, "Enough"
+        end
+        return false, string.format("Not enough: %s (%s/%s) | %s (%s/%s)",
+            option1, tostring(val1), tostring(need1), option2, tostring(val2), tostring(need2))
+    end
 
-    local function ReadResource(name)
-        local list = aliases[string.lower(name)] or { string.lower(name) }
-        local roots = { PlayerData, LocalPlayer:FindFirstChild("leaderstats"), LocalPlayer }
-        for _, root in ipairs(roots) do
+    local function RestorePosition()
+        if upgradeState.teleported and upgradeState.oldPosition then
+            local char = LocalPlayer.Character
+            local root = char and char:FindFirstChild("HumanoidRootPart")
             if root then
-                for _, child in ipairs(root:GetChildren()) do
-                    if child:IsA("ValueBase") then
-                        local n = string.lower(child.Name)
-                        for _, a in ipairs(list) do
-                            if n == a then return child.Value end
-                        end
-                    end
-                end
-                local attr = root:GetAttribute(name)
-                if attr ~= nil then return attr end
+                root.CFrame = CFrame.new(upgradeState.oldPosition)
             end
         end
-        return nil
+        upgradeState.oldPosition = nil
+        upgradeState.teleported = false
+    end
+
+    local function TeleportToShadow()
+        upgradeState.teleported = false
+        upgradeState.oldPosition = nil
+        local npc = workspace:FindFirstChild("NPC")
+        local func = npc and npc:FindFirstChild("Function")
+        local shadow = func and func:FindFirstChild("The Shadow")
+        if typeof(shadow) == "Instance" and shadow:IsA("Model") then
+            local hrp = shadow:FindFirstChild("HumanoidRootPart")
+            local char = LocalPlayer.Character
+            local root = char and char:FindFirstChild("HumanoidRootPart")
+            if hrp and root then
+                upgradeState.oldPosition = root.Position
+                root.CFrame = CFrame.new(hrp.Position + Vector3.new(0, 3, 0))
+                upgradeState.teleported = true
+                task.wait(0.3)
+            end
+        end
+        if not upgradeState.teleported then
+            pcall(function()
+                Library:Notify({
+                    Title = "Tự động tái sinh",
+                    Content = "Không tìm thấy The Shadow, dịch chuyển thất bại. Vẫn tiếp tục.",
+                    Type = "warning",
+                    Duration = 3,
+                })
+            end)
+        end
+    end
+
+    local function RunUpgradeOnce()
+        local options = NormalizeOptions(Config.UpgradeOptions)
+        if #options ~= 2 then
+            pcall(function()
+                Library:Notify({ Title = "Tự động tái sinh", Content = "Hãy chọn đúng 2 mục nâng cấp!", Type = "warning", Duration = 2 })
+            end)
+            task.wait(2)
+            return
+        end
+
+        local ok, msg = CheckResources(options[1], options[2])
+        if not ok then
+            if math.random(1, 5) == 1 then
+                pcall(function()
+                    Library:Notify({ Title = "Tự động tái sinh", Content = msg, Duration = 3 })
+                end)
+            end
+            return
+        end
+
+        local remote = GetUpgradeRemote()
+        if not remote then
+            pcall(function()
+                Library:Notify({ Title = "Tự động tái sinh", Content = "Không tìm thấy chức năng tái sinh trong game này", Type = "warning", Duration = 5 })
+            end)
+            task.wait(5)
+            return
+        end
+
+        if Config.UpgradeMethod == "Teleport" then
+            TeleportToShadow()
+        end
+
+        local success, result = pcall(function()
+            if remote:IsA("RemoteFunction") then
+                return remote:InvokeServer(table.clone(options))
+            end
+            remote:FireServer(table.clone(options))
+            return { ok = true }
+        end)
+
+        if success and type(result) == "table" and result.ok then
+            pcall(function()
+                Library:Notify({ Title = "Tự động tái sinh", Content = "Nâng cấp thành công!", Type = "success", Duration = 2 })
+            end)
+        else
+            local reason = (success and type(result) == "table" and result.msg) or "unknown error"
+            pcall(function()
+                Library:Notify({ Title = "Tự động tái sinh", Content = "Nâng cấp thất bại: " .. tostring(reason), Type = "error", Duration = 3 })
+            end)
+        end
+
+        RestorePosition()
     end
 
     Tabs.Upgrade:CreateSection("Nâng cấp nhân vật")
 
-    Tabs.Upgrade:CreateDropdown({
+    local upgradeOptionsDropdown
+    upgradeOptionsDropdown = Tabs.Upgrade:CreateDropdown({
         Flag = "UpgradeOptionsDropdown",
         Name = "Chọn 2 mục nâng cấp",
-        Options = { "Cash", "Level", "Crystal", "Ticket" },
-        CurrentOption = table.clone(type(Config.UpgradeOptions) == "table" and Config.UpgradeOptions or { "Cash", "Level" }),
+        Options = UPGRADE_OPTIONS,
+        CurrentOption = NormalizeOptions(type(Config.UpgradeOptions) == "table" and Config.UpgradeOptions or { "Cash", "Level" }),
         MultipleOptions = true,
         Callback = function(Value)
             if type(Value) ~= "table" then return end
-            local picked = {}
-            for i, v in ipairs(Value) do
-                if i <= 2 then table.insert(picked, v) end
-            end
+            local tooMany = #Value > 2
+            local picked = NormalizeOptions(Value)
             Config.UpgradeOptions = picked
             SaveConfig()
+            if tooMany then
+                pcall(function()
+                    Library:Notify({ Title = "Nâng cấp", Content = "Chỉ được chọn tối đa 2 mục!", Type = "warning", Duration = 2 })
+                end)
+                if upgradeOptionsDropdown then
+                    pcall(function() upgradeOptionsDropdown:Set(picked, true) end)
+                end
+            end
         end
     })
 
     Tabs.Upgrade:CreateDropdown({
         Flag = "UpgradeMethodDropdown",
         Name = "Phương thức nâng cấp",
-        Options = { "Instant" },
-        CurrentOption = "Instant",
+        Options = { "Instant", "Teleport" },
+        CurrentOption = (Config.UpgradeMethod == "Teleport") and "Teleport" or "Instant",
         MultipleOptions = false,
         AllowNone = false,
         Callback = function(Value)
-            Config.UpgradeMethod = "Instant"
+            if type(Value) == "table" then Value = Value[1] end
+            Config.UpgradeMethod = (Value == "Teleport") and "Teleport" or "Instant"
             SaveConfig()
         end
     })
@@ -9330,54 +9418,37 @@ do
         Callback = function(Value)
             Config.AutoRebirth = Value
             SaveConfig()
+            if not Value then
+                RestorePosition()
+                pcall(function()
+                    Library:Notify({ Title = "Tự động tái sinh", Content = "Đã dừng", Duration = 2 })
+                end)
+            end
         end
     })
 
     Tabs.Upgrade:CreateButton({
         Name = "Kiểm tra tài nguyên",
         Callback = function()
-            local parts = {}
-            for _, opt in ipairs({ "Cash", "Level", "Crystal", "Ticket" }) do
-                local v = ReadResource(opt)
-                table.insert(parts, opt .. ": " .. (v ~= nil and tostring(v) or "?"))
-            end
+            local cash, level = GetResource("Cash"), GetResource("Level")
+            local crystal, ticket = GetResource("Crystal"), GetResource("Ticket")
             pcall(function()
                 Library:Notify({
                     Title = "Tài nguyên",
-                    Content = #parts > 0 and table.concat(parts, "  |  ") or "No upgrade option selected",
-                    Duration = 5,
+                    Content = string.format("Cash: %.2fB | Level: %d | Crystal: %d | Ticket: %d", cash / 1e9, level, crystal, ticket),
+                    Duration = 4,
                 })
             end)
         end
     })
 
     task.spawn(function()
-        local warned = false
         while true do
-            task.wait(0.5)
             if Config.AutoRebirth then
-                local rebirth = FindRemote({ "rebirth" })
-                if rebirth then
-                    local upgrade = FindRemote({ "upgrade" }, { "skill" })
-                    if upgrade then
-                        for _, opt in ipairs(Config.UpgradeOptions or {}) do
-                            FireRemote(upgrade, opt)
-                        end
-                    end
-                    FireRemote(rebirth)
-                elseif not warned then
-                    warned = true
-                    pcall(function()
-                        Library:Notify({
-                            Title = "Tự động tái sinh",
-                            Content = "Không tìm thấy chức năng tái sinh trong game này",
-                            Type = "warning",
-                            Duration = 5,
-                        })
-                    end)
-                end
+                pcall(RunUpgradeOnce)
+                task.wait(2)
             else
-                warned = false
+                task.wait(0.5)
             end
         end
     end)
