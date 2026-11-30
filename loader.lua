@@ -4667,14 +4667,23 @@ do
                     task.wait(0.08)
                     if not (FishingGui and FishingGui.Visible) then break end
                 end
-                -- Cleanup: the minigame GUI can close while the line is still out, and Auto Cast
-                -- never casts while the "Fishing" attribute is true. Retract it so casting resumes
-                -- (the rod is never equipped here).
+                -- Cleanup: after a skip the game can be left with the line still out (the "Fishing"
+                -- attribute stays true) or with the minigame GUI still open. Auto Cast does not
+                -- cast in either state, so it would hang. Finish both here (the rod is never
+                -- equipped here).
                 pcall(function()
                     local char = LocalPlayer.Character
                     local t0 = os.clock()
-                    while char and char:GetAttribute("Fishing") and os.clock() - t0 < 2 do
-                        if char:GetAttribute("Retractable") then
+                    local lastFail = 0
+                    while os.clock() - t0 < 3 and myId == skipRequestId and Config.AutoSkipFish do
+                        local guiOpen = FishingGui and FishingGui.Visible
+                        local lineOut = char and char:GetAttribute("Fishing")
+                        if not guiOpen and not lineOut then break end
+                        if guiOpen and os.clock() - lastFail > 0.3 then
+                            lastFail = os.clock()
+                            pcall(function() minigame:FireServer(false, token) end)
+                        end
+                        if lineOut and char:GetAttribute("Retractable") then
                             local hrp = char:FindFirstChild("HumanoidRootPart")
                             if hrp then
                                 FishingEvent:FireServer(hrp.CFrame)
@@ -4683,6 +4692,19 @@ do
                             end
                         end
                         task.wait(0.05)
+                    end
+                    if myId == skipRequestId then
+                        local guiOpen = FishingGui and FishingGui.Visible
+                        local lineOut = char and char:GetAttribute("Fishing")
+                        if guiOpen or lineOut then
+                            print(string.format("[Uzex] skip cleanup: still gui=%s fishing=%s retractable=%s",
+                                tostring(guiOpen), tostring(lineOut), tostring(char and char:GetAttribute("Retractable"))))
+                        end
+                        -- the fish is abandoned: a minigame GUI that is still open would block
+                        -- every later cast, so close it
+                        if guiOpen then
+                            pcall(function() FishingGui.Visible = false end)
+                        end
                     end
                 end)
                 -- only the newest skip thread may clear the flag (an older thread must not
