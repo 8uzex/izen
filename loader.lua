@@ -9424,7 +9424,9 @@ do
         local found = false
         if #n >= 4 then
             for k, v in pairs(IconIndex) do
-                if #k >= 4 and (k:find(n, 1, true) or n:find(k, 1, true)) then found = v break end
+                local sh, lg = math.min(#k, #n), math.max(#k, #n)
+                -- chỉ khớp gần đúng khi đủ dài và đủ giống, tránh nhầm (vd "rage" trong "storage")
+                if sh >= 5 and sh / lg >= 0.6 and (k:find(n, 1, true) or n:find(k, 1, true)) then found = v break end
             end
         end
         fuzzyCache[n] = found
@@ -9589,6 +9591,42 @@ do
     end
     task.spawn(function() pcall(buildSkillInfoIndex) end)
 
+    -- Skill không nằm trong Info.Skill (vd skill thức tỉnh cần câu): tìm trong các module dữ liệu khác của Info
+    local infoMods
+    local function getInfoMods()
+        if infoMods then return infoMods end
+        infoMods = {}
+        local info = ReplicatedStorage:FindFirstChild("Info")
+        if not info then return infoMods end
+        for _, c in ipairs(info:GetChildren()) do
+            if c:IsA("ModuleScript") then
+                infoMods[#infoMods + 1] = c
+            elseif c.Name ~= "Inventory" and c.Name ~= "Skill" then
+                for _, d in ipairs(c:GetChildren()) do
+                    if d:IsA("ModuleScript") and #infoMods < 300 then infoMods[#infoMods + 1] = d end
+                end
+            end
+        end
+        return infoMods
+    end
+
+    local function findEntryInInfoMods(name)
+        local lname = tostring(name):lower()
+        for _, m in ipairs(getInfoMods()) do
+            local data = GetModuleData(m)
+            if data then
+                local e = data[name]
+                if e == nil then
+                    for k, v in pairs(data) do
+                        if type(k) == "string" and k:lower() == lname then e = v break end
+                    end
+                end
+                if type(e) == "table" then return e, m end
+            end
+        end
+        return nil, nil
+    end
+
     local infoIconCache = {}
     local function iconFromInfoSkill(name)
         local k0 = nrm(name)
@@ -9623,6 +9661,10 @@ do
                     if r then break end
                 end
             end
+        end
+        if not r then
+            local e = findEntryInInfoMods(name)
+            if e then r = deepIcon(e, 0, {}) end
         end
         if not r and root and root:IsA("ModuleScript") then
             local ok, data = pcall(require, root)
@@ -9701,7 +9743,11 @@ do
             else
                 local paths = {}
                 for _, m in ipairs(ModMap[nrm(sv.Name)] or {}) do paths[#paths + 1] = m:GetFullName() end
-                print("[Uzex][PVP] info.Skill has no entry for " .. sv.Name .. " | modules with that name[" .. table.concat(paths, ", ") .. "]")
+                local e, em = findEntryInInfoMods(sv.Name)
+                local ekeys = {}
+                if e then for k, v in pairs(e) do if #ekeys < 20 then ekeys[#ekeys + 1] = tostring(k) .. ":" .. type(v) end end end
+                print("[Uzex][PVP] info.Skill has no entry for " .. sv.Name .. " | modules with that name[" .. table.concat(paths, ", ")
+                    .. "] | found in[" .. (em and em:GetFullName() or "-") .. "] keys[" .. table.concat(ekeys, ", ") .. "]")
             end
         end
         if not loggedData[plr.UserId] then
@@ -9842,7 +9888,7 @@ do
     Tabs.PVP:CreateButton({
         Name = "Quét lại hình skill",
         Callback = function()
-            skillIconCache = {}; dataNameCache = {}; infoIconCache = {}
+            skillIconCache = {}; dataNameCache = {}; infoIconCache = {}; infoMods = nil
             task.spawn(function() pcall(buildSkillInfoIndex) end)
             task.spawn(function() pcall(buildIconIndex) end)
         end
