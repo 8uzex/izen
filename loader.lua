@@ -66,7 +66,7 @@ end)
 -------------------------------------------------------------------------------
 
 print(ProtectionConfig.HubName .. " Loaded Successfully!")
-print("[Uzex] build 2026-11-29-r8 (rod equip only by Auto Equip Rod / Boss modes)")
+print("[Uzex] build 2026-11-29-r9 (rod equip only by Auto Equip Rod / Boss modes)")
 
 
 -------------------------------------------------------------------------------
@@ -3355,14 +3355,12 @@ UzexFilter.LastToggle = 0
 -- The one place that puts the rod in hand. ToggleHotbar is a toggle: if two loops call it close
 -- together the rod is equipped and then unequipped again. This takes a lock, never toggles twice
 -- within 1.2s, and waits for the server to confirm before trying again.
-function UzexFilter.EquipRod(force)
+function UzexFilter.EquipRod(force, reason)
     if UzexFilter.HoldingRod() then return true end
     if UzexFilter.EquipLock then return false end
     if UzexFilter.Busy and not force then return false end
-    -- debug: show who asked for the rod (the caller's line) so an unwanted equip can be traced
-    pcall(function()
-        print("[Uzex] EquipRod called from: " .. tostring(debug.traceback("", 2)):gsub("\n", " | "))
-    end)
+    -- debug: say who asked for the rod, so an unwanted equip can be traced
+    print("[Uzex] EquipRod requested by: " .. tostring(reason or "unknown"))
     UzexFilter.EquipLock = true
     local ok = false
     for _ = 1, 3 do
@@ -3414,7 +3412,7 @@ function UzexFilter.Recycle()
             waitFor(false, 0.6)
         end
         -- 2) equip it again right away, retry until the rod is really in hand
-        UzexFilter.EquipRod(true)
+        UzexFilter.EquipRod(true, "Recycle (Tự động câu cá Boss)")
         -- 3) cast as soon as the old line is gone
         local char = LocalPlayer.Character
         local hrp = char and char:FindFirstChild("HumanoidRootPart")
@@ -4953,7 +4951,7 @@ task.spawn(function()
                 UzexFilter.NeedRod = false
             elseif now - (UzexFilter.LastEquip or 0) > 0.3 then
                 UzexFilter.LastEquip = now
-                task.spawn(UzexFilter.EquipRod)
+                task.spawn(UzexFilter.EquipRod, false, "NeedRod (Tự động câu cá Boss)")
             end
         end
         local secretFarmOn = UzexFilter.SecretFarmAllowed()
@@ -9872,7 +9870,7 @@ do
 
     local function EquipRodNow()
         lastRodEquip = os.clock()
-        task.spawn(UzexFilter.EquipRod)
+        task.spawn(UzexFilter.EquipRod, false, "Tự trang bị cần câu")
     end
 
     -- keeps the fishing rod in hand only when the "Tự trang bị cần câu" toggle is on
