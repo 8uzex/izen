@@ -127,7 +127,7 @@ local EN_TRANSLATIONS = {
     ["Tự động mua mồi"] = "Auto Buy Bait", ["Chế tạo mồi"] = "Craft Bait", ["Số lượng chế tạo"] = "Craft Amount",
     ["Tự động chế tạo mồi"] = "Auto Craft Bait", ["Chế tạo cần câu"] = "Craft Rod",
     ["Chọn cần câu"] = "Select Rod", ["Tự động chế tạo cần câu"] = "Auto Craft Rod",
-    ["ESP người chơi"] = "Player ESP", ["ESP thẻ người chơi"] = "Player Card ESP", ["Hiện kỹ năng"] = "Show Skills", ["Hiện vật phẩm"] = "Show Items", ["Khoảng cách tối đa"] = "Max Distance", ["Quét lại hình skill"] = "Rescan Skill Icons", ["Nâng cấp nhân vật"] = "Character Upgrade",
+    ["ESP người chơi"] = "Player ESP", ["ESP thẻ người chơi"] = "Player Card ESP", ["Hiện kỹ năng"] = "Show Skills", ["Hiện vật phẩm"] = "Show Items", ["Khoảng cách tối đa"] = "Max Distance", ["Quét lại hình skill"] = "Rescan Skill Icons", ["Sao chép thông tin skill"] = "Copy Skill Info", ["Nâng cấp nhân vật"] = "Character Upgrade",
     ["Chọn 2 mục nâng cấp"] = "Select 2 Upgrade Stats", ["Phương thức nâng cấp"] = "Upgrade Method",
     ["Tự động tái sinh"] = "Auto Rebirth", ["Kiểm tra tài nguyên"] = "Check Resources",
     ["Hiển thị"] = "Visuals", ["Chống AFK"] = "Anti-AFK", ["Chống quản trị viên"] = "Anti-Admin",
@@ -9240,11 +9240,13 @@ do
     local CARD_DISTANCE = 1000 -- studs (cố định, không hiện trong menu)
     local PURPLE = Color3.fromRGB(150, 70, 255)
     local KEYS = { "Z", "X", "C", "V", "R", "T" }
+    -- Màu viền theo ảnh mẫu: hàng trên vàng / xám / đỏ / hồng, hàng dưới vàng / xanh dương
     local KEY_COLORS = {
-        Z = Color3.fromRGB(255, 70, 110), X = Color3.fromRGB(255, 70, 70),
-        C = Color3.fromRGB(255, 205, 40), V = Color3.fromRGB(190, 190, 200),
-        R = Color3.fromRGB(60, 170, 255), T = Color3.fromRGB(170, 100, 255),
+        Z = Color3.fromRGB(255, 205, 40), X = Color3.fromRGB(190, 190, 200),
+        C = Color3.fromRGB(255, 60, 60), V = Color3.fromRGB(255, 70, 110),
+        R = Color3.fromRGB(255, 205, 40), T = Color3.fromRGB(60, 170, 255),
     }
+    local ROWS = { { "Z", "X", "C", "V" }, { "R", "T" } }
 
     local function makeSlot(parent, order, color)
         local slot = Instance.new("ImageLabel")
@@ -9270,14 +9272,14 @@ do
         local gui = Instance.new("BillboardGui")
         gui.Name = CARD_NAME
         gui.Adornee = head
-        gui.Size = UDim2.new(0, 150, 0, 120)
+        gui.Size = UDim2.new(0, 190, 0, 126)
         gui.StudsOffset = Vector3.new(0, 4.2, 0)
         gui.AlwaysOnTop = true
         gui.MaxDistance = CARD_DISTANCE
         local frame = Instance.new("Frame")
         frame.Name = "Card"; frame.Size = UDim2.new(1, 0, 1, 0)
         frame.BackgroundColor3 = Color3.fromRGB(12, 10, 20)
-        frame.BackgroundTransparency = 0.2
+        frame.BackgroundTransparency = 0.3
         frame.BorderSizePixel = 0; frame.Parent = gui
         local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 12); c.Parent = frame
         local st = Instance.new("UIStroke"); st.Thickness = 1.6; st.Color = PURPLE; st.Parent = frame
@@ -9286,22 +9288,33 @@ do
         title.Position = UDim2.new(0, 0, 0, 6); title.Size = UDim2.new(1, 0, 0, 20)
         title.Font = Enum.Font.GothamBold; title.TextSize = 15
         title.TextColor3 = Color3.new(1, 1, 1); title.Text = ""; title.Parent = frame
-        -- đúng 6 ô: Z X C V R T (2 hàng x 3 ô)
+        -- đúng 6 ô như ảnh mẫu: hàng trên Z X C V, hàng dưới R T (căn giữa)
         local grid = Instance.new("Frame")
         grid.Name = "Grid"; grid.BackgroundTransparency = 1
-        grid.Position = UDim2.new(0, 0, 0, 30); grid.Size = UDim2.new(1, 0, 1, -34)
+        grid.Position = UDim2.new(0, 0, 0, 32); grid.Size = UDim2.new(1, 0, 1, -36)
         grid.Parent = frame
-        local gl = Instance.new("UIGridLayout")
-        gl.CellSize = UDim2.new(0, 34, 0, 34)
-        gl.CellPadding = UDim2.new(0, 10, 0, 8)
-        gl.FillDirection = Enum.FillDirection.Horizontal
+        local gl = Instance.new("UIListLayout")
+        gl.FillDirection = Enum.FillDirection.Vertical
         gl.HorizontalAlignment = Enum.HorizontalAlignment.Center
         gl.VerticalAlignment = Enum.VerticalAlignment.Top
-        gl.SortOrder = Enum.SortOrder.LayoutOrder
-        gl.Parent = grid
-        for i, k in ipairs(KEYS) do
-            local slot = makeSlot(grid, i, KEY_COLORS[k])
-            slot.Name = "Slot" .. k
+        gl.Padding = UDim.new(0, 8); gl.Parent = grid
+        for r, keys in ipairs(ROWS) do
+            local row = Instance.new("Frame")
+            row.Name = "Row" .. r; row.LayoutOrder = r
+            row.BackgroundTransparency = 1
+            row.Size = UDim2.new(1, 0, 0, 36)
+            row.Parent = grid
+            local rl = Instance.new("UIListLayout")
+            rl.FillDirection = Enum.FillDirection.Horizontal
+            rl.HorizontalAlignment = Enum.HorizontalAlignment.Center
+            rl.VerticalAlignment = Enum.VerticalAlignment.Center
+            rl.Padding = UDim.new(0, 10); rl.SortOrder = Enum.SortOrder.LayoutOrder
+            rl.Parent = row
+            for i, k in ipairs(keys) do
+                local slot = makeSlot(row, i, KEY_COLORS[k])
+                slot.Name = "Slot" .. k
+                slot.Size = UDim2.new(0, 36, 0, 36)
+            end
         end
         gui.Parent = head
         return gui
@@ -9352,7 +9365,10 @@ do
     local function buildIconIndex()
         IconIndex, indexBuilt = {}, true
         local n = 0
-        for _, inst in ipairs(ReplicatedStorage:GetDescendants()) do
+        local all = ReplicatedStorage:GetDescendants()
+        local pg = LocalPlayer:FindFirstChild("PlayerGui")
+        if pg then for _, d in ipairs(pg:GetDescendants()) do all[#all + 1] = d end end
+        for _, inst in ipairs(all) do
             n = n + 1
             if n % 400 == 0 then task.wait() end
             local r = iconOf(inst)
@@ -9432,7 +9448,7 @@ do
             end
         end
         for _, k in ipairs(KEYS) do
-            local slot = card.Grid:FindFirstChild("Slot" .. k)
+            local slot = card.Grid:FindFirstChild("Slot" .. k, true)
             local sv = byKey[k]
             if slot then
                 if sv then
@@ -9486,6 +9502,51 @@ do
         end
     end)
 
+    -- Skill của chính mình: lấy hình từ nút skill trên màn hình rồi gán theo tên skill,
+    -- để người khác dùng cùng skill đó cũng có hình.
+    task.spawn(function()
+        while task.wait(2) do
+            pcall(function()
+                local ch = LocalPlayer.Character
+                local folder = ch and ch:FindFirstChild("Skills")
+                if not folder then return end
+                for _, sv in ipairs(folder:GetChildren()) do
+                    local key = tostring(sv:GetAttribute("Key") or sv.Name)
+                    local ic = localButtonIcon(key)
+                    if ic then
+                        IconIndex[sv.Name:lower()] = ic
+                        local sn = sv:GetAttribute("SkillName") or sv:GetAttribute("Name")
+                        if type(sn) == "string" then IconIndex[sn:lower()] = ic end
+                    end
+                end
+            end)
+        end
+    end)
+
+    local function dumpSkills()
+        local out = { "== PVP skill dump ==" }
+        for _, p in ipairs(Players:GetPlayers()) do
+            local ch = p.Character
+            local f = ch and ch:FindFirstChild("Skills")
+            out[#out + 1] = p.Name .. (f and ":" or ": (không có folder Skills)")
+            if f then
+                for _, sv in ipairs(f:GetChildren()) do
+                    local attrs, kids = {}, {}
+                    for k, v in pairs(sv:GetAttributes()) do attrs[#attrs + 1] = k .. "=" .. tostring(v) end
+                    for _, c in ipairs(sv:GetChildren()) do kids[#kids + 1] = c.ClassName .. ":" .. c.Name end
+                    local val = "-"
+                    if sv:IsA("ValueBase") then val = tostring(sv.Value) end
+                    out[#out + 1] = string.format("  %s (%s) value=%s attrs[%s] children[%s] icon=%s",
+                        sv.Name, sv.ClassName, val, table.concat(attrs, ", "), table.concat(kids, ", "),
+                        tostring(resolveSkillIcon(sv, ch)))
+                end
+            end
+        end
+        local text = table.concat(out, "\n")
+        print(text)
+        if type(setclipboard) == "function" then pcall(setclipboard, text) end
+    end
+
     Tabs.PVP:CreateSection("ESP")
     Tabs.PVP:CreateToggle({
         Flag = "PvpCardESP",
@@ -9496,6 +9557,10 @@ do
             SaveConfig()
             if not v then clearPvpCards() end
         end
+    })
+    Tabs.PVP:CreateButton({
+        Name = "Sao chép thông tin skill",
+        Callback = function() pcall(dumpSkills) end
     })
     Tabs.PVP:CreateButton({
         Name = "Quét lại hình skill",
