@@ -709,8 +709,6 @@ end
 --   "rbxassetid://ID"  -> ảnh đã upload lên Roblox
 --   "ten_file.png"     -> file ảnh trong thư mục workspace của executor
 --   false              -> tắt nền ảnh
-local BG_FILE = "uzex_bg_v1.jpg"
-local BG_B64 = ""
 
 local function LoadBackground(src)
     if type(src) == "string" and src ~= "" then
@@ -2808,9 +2806,6 @@ function IsSkillOnCooldown(char, key)
     return false
 end
 
-local function IsSkillConfirmedUsed(char, key)
-    return IsSkillOnCooldown(char, key)
-end
 
 function IsSkillKeyReady(char, key)
     if not IsSkillSlotAvailable(char, key) then
@@ -3521,11 +3516,7 @@ local function GetBossFarmCFrame(wantSecret)
 end
 
 local lastBossActionTick = 0
-local lastBossNotifyKey = ""
-local lastBossNotifyTick = 0
 
-local function NotifyBoss(title, content, key, cooldown)
-end
 
 function GetButtonLabelText(obj)
     if not obj then return "" end
@@ -3611,51 +3602,6 @@ function FindBossMenuFrame()
     return nil
 end
 
-local function GetBossRequirementSummary(bossFrame, bossName)
-    local missing = {}
-    local rodVal = PlayerData and PlayerData:FindFirstChild("FishingRod")
-    local curRodName = rodVal and rodVal.Value or ""
-    if curRodName == "" then
-        table.insert(missing, "No Fishing Rod equipped")
-    end
-
-    local char = LocalPlayer.Character
-    local stats = char and char:FindFirstChild("Stats")
-    local inv = Info:FindFirstChild("Inventory")
-    if inv and bossName then
-        local bossMod = inv:FindFirstChild(bossName)
-        local bossData = GetModuleData(bossMod)
-        local rodMod = curRodName ~= "" and inv:FindFirstChild(curRodName) or nil
-        local rodData = GetModuleData(rodMod)
-        if bossData and tonumber(bossData.Power) and rodData and tonumber(rodData.Power) then
-            local rodBonus = stats and stats:FindFirstChild("RodPower") and tonumber(stats.RodPower.Value) or 0
-            local fishBonus = stats and stats:FindFirstChild("FishPower") and tonumber(stats.FishPower.Value) or 0
-            local playerPower = tonumber(rodData.Power) + rodBonus
-            local bossEffPower = math.max(1, tonumber(bossData.Power) - fishBonus + 4)
-            if (playerPower / bossEffPower) <= 0.5 then
-                table.insert(missing, string.format("Low Power (%d/%d)", math.floor(playerPower), math.floor(bossEffPower)))
-            end
-        end
-    end
-
-    if bossFrame then
-        for _, desc in ipairs(bossFrame:GetDescendants()) do
-            if desc:IsA("TextLabel") and desc.Visible then
-                local txt = desc.Text or ""
-                local cur, req = string.match(txt, "^%s*(%d+)%s*/%s*(%d+)%s*$")
-                if cur and req then
-                    local nCur = tonumber(cur)
-                    local nReq = tonumber(req)
-                    if nCur and nReq and nCur < nReq then
-                        table.insert(missing, cur .. "/" .. req)
-                    end
-                end
-            end
-        end
-    end
-
-    return missing
-end
 
 local bossSummoned = false
 local bossSummonTick = 0
@@ -3881,11 +3827,7 @@ local function MonitorBossMinigame()
 
     trackingBossFight = true
     task.spawn(function()
-        local progBar = FishingGui and FishingGui:FindFirstChild("ProgressionBar")
-        local fNameLbl = progBar and progBar:FindFirstChild("FishName")
-        local fName = (fNameLbl and fNameLbl.Text ~= "" and fNameLbl.Text) or "Boss"
         local hpObj = fishObj:FindFirstChild(LocalPlayer.UserId .. "_PlayerHealth")
-        local maxFishHp = tonumber(fishObj:GetAttribute("MaxHealth")) or 100
 
         local lastScale = 0.5
         local lastHp = hpObj and hpObj.Value or 100
@@ -4864,7 +4806,6 @@ task.spawn(function()
     local lastSkillTry = 0
     local skillSeqIndex = 1
     local pendingSkillKey = nil
-    local wasMinigameActive = false
     local fightAllowed = false
     local fightStart = nil
     local cancelStage = 0
@@ -6607,30 +6548,6 @@ local function TeleportToIsland(islandName)
     end
 end
 
-local function TeleportUnderIslandWater(islandName)
-    if not islandName or islandName == "" then return end
-    if not IslandTargets[islandName] then
-        GetIslandList()
-    end
-    local targetPart = IslandTargets[islandName]
-    if not targetPart then return end
-    local char = LocalPlayer.Character or cachedChar
-    local hrp = (char and char:FindFirstChild("HumanoidRootPart")) or cachedHrp
-    if not hrp then return end
-    local waterY = -25
-    local ocean = workspace:FindFirstChild("Ocean")
-    if ocean then
-        for _, child in ipairs(ocean:GetChildren()) do
-            if child.Name == "Water" and child:IsA("BasePart") then
-                local topY = child.Position.Y + (child.Size.Y * 0.5)
-                waterY = topY - 12
-                break
-            end
-        end
-    end
-    local targetPos = Vector3.new(targetPart.Position.X, math.min(waterY, targetPart.Position.Y - 15), targetPart.Position.Z)
-    hrp.CFrame = CFrame.new(targetPos)
-end
 
 local NPCTargets = {}
 
@@ -7223,7 +7140,6 @@ local Tabs = {
 do
     local bootAt = os.clock()
     local hopping = false
-    local lastHop = 0
     local HOP_FILE = "UZEXHub/server-hop-visited.json"
 
     local function Notify(title, content, duration)
@@ -7332,21 +7248,6 @@ do
         ["Vermilion Birdblood"] = function() return BloodlineActive("vermilion") end,
         ["Black Tortoise Bloodline"] = function() return BloodlineActive("tortoise") end,
     }
-    local ConfigKey = {
-        ["God Spirit"] = "AutoHopGodSpirit",
-        ["Maoshan"] = "AutoHopMaoshan",
-        ["Taoist"] = "AutoHopTaoist",
-        ["Vermilion Birdblood"] = "AutoHopVermilion",
-        ["Black Tortoise Bloodline"] = "AutoHopTortoise",
-    }
-    local FlagName = {
-        ["God Spirit"] = "AutoHopGodSpiritToggle",
-        ["Maoshan"] = "AutoHopMaoshanToggle",
-        ["Taoist"] = "AutoHopTaoistToggle",
-        ["Vermilion Birdblood"] = "AutoHopVermilionToggle",
-        ["Black Tortoise Bloodline"] = "AutoHopTortoiseToggle",
-    }
-    local Order = { "God Spirit", "Maoshan", "Taoist", "Vermilion Birdblood", "Black Tortoise Bloodline" }
 
     ---------------------------------------------------------------------------
     -- hop to a fresh public server (never the same one twice within the hour)
@@ -7372,51 +7273,6 @@ do
         end)
     end
 
-    local function HopServer()
-        local placeId = game.PlaceId
-        local visited = LoadVisited()
-        local seen = {}
-        for _, id in ipairs(visited.ids) do seen[tostring(id)] = true end
-        local requestFn = (syn and syn.request) or (http and http.request) or http_request or (fluxus and fluxus.request) or request
-        local cursor = ""
-        for _ = 1, 8 do
-            local url = "https://games.roblox.com/v1/games/" .. tostring(placeId) .. "/servers/Public?sortOrder=Asc&limit=100"
-            if cursor ~= "" then url = url .. "&cursor=" .. cursor end
-            local raw
-            if requestFn then
-                local ok, res = pcall(requestFn, { Url = url, Method = "GET" })
-                raw = ok and res and res.Body or nil
-            else
-                local ok, res = pcall(game.HttpGet, game, url)
-                raw = ok and res or nil
-            end
-            local data
-            if raw then pcall(function() data = HttpService:JSONDecode(raw) end) end
-            if type(data) ~= "table" or type(data.data) ~= "table" then
-                task.wait(1)
-            else
-                for _, server in ipairs(data.data) do
-                    local id = tostring(server.id)
-                    if id ~= game.JobId and not seen[id]
-                        and (tonumber(server.playing) or 0) < (tonumber(server.maxPlayers) or 0) then
-                        table.insert(visited.ids, id)
-                        SaveVisited(visited)
-                        pcall(function()
-                            TeleportService:TeleportToPlaceInstance(placeId, id, LocalPlayer)
-                        end)
-                        task.wait(4)
-                        return true
-                    end
-                end
-                if data.nextPageCursor and data.nextPageCursor ~= "" then
-                    cursor = data.nextPageCursor
-                else
-                    break
-                end
-            end
-        end
-        return false
-    end
 
     ---------------------------------------------------------------------------
     -- UI
@@ -7483,9 +7339,6 @@ do
         return sources
     end
 
-    local function NormWeather(text)
-        return (string.lower(tostring(text or "")):gsub("[^%a]", ""))
-    end
 
     local weatherNames = GetWeatherList()
 
@@ -7529,19 +7382,6 @@ do
     end
 
     -- true only when EVERY weather source that has a value shows the chosen weather
-    local function WeatherMatches(sources, target)
-        local want = CanonicalWeather(target)
-        if #want < 3 then return false end
-        local any = false
-        for _, source in ipairs(sources) do
-            local have = CanonicalWeather(source)
-            if have ~= "" then
-                any = true
-                if have ~= want then return false end
-            end
-        end
-        return any
-    end
 
     ---------------------------------------------------------------------------
     -- List Server Hop: servers whose event was CONFIRMED by a player standing in
@@ -7942,32 +7782,7 @@ LanguageDropdownObj = Tabs.Settings:CreateDropdown({
 
 local FlyToggleObj, NoclipToggleObj
 
-local lastFlyToggleTime = 0
-local function toggleFly()
-    local now = tick()
-    if now - lastFlyToggleTime < 0.25 then return end
-    lastFlyToggleTime = now
-    if FlyToggleObj then
-        FlyToggleObj:Set(not Config.FlyEnabled)
-    else
-        Config.FlyEnabled = not Config.FlyEnabled
-        SaveConfig()
-        if Config.FlyEnabled then startFly() else stopFly() end
-    end
-end
 
-local lastNoclipToggleTime = 0
-local function toggleNoclip()
-    local now = tick()
-    if now - lastNoclipToggleTime < 0.25 then return end
-    lastNoclipToggleTime = now
-    if NoclipToggleObj then
-        NoclipToggleObj:Set(not Config.NoclipEnabled)
-    else
-        Config.NoclipEnabled = not Config.NoclipEnabled
-        SaveConfig()
-    end
-end
 
 Tabs.Main:CreateSection("Bán cá")
 
@@ -9410,9 +9225,6 @@ do
                 end
             end
         end
-        local count = 0
-        for _ in pairs(IconIndex) do count = count + 1 end
-        print("[Uzex][PVP] icon index: " .. count .. " entries")
     end
     task.spawn(function() pcall(buildIconIndex) end)
 
@@ -9487,14 +9299,6 @@ do
                 return norm(v)
             end
         end
-        for k, v in pairs(tbl) do
-            if type(k) == "string" and type(v) == "number" and v >= 1e7 then
-                local lk = k:lower()
-                if lk:find("asset", 1, true) or lk:find("decal", 1, true) or lk:find("imageid", 1, true) then
-                    return norm(v)
-                end
-            end
-        end
         for _, v in pairs(tbl) do
             if type(v) == "table" then
                 local r = deepIcon(v, depth + 1, seen)
@@ -9502,35 +9306,6 @@ do
             end
         end
         return nil
-    end
-
-    -- mô tả ngắn 1 node (để log cấu trúc khi chưa tìm được hình)
-    local function describeNode(node)
-        local out = { node.ClassName }
-        local at = {}
-        for k, v in pairs(node:GetAttributes()) do if #at < 12 then at[#at + 1] = k .. "=" .. tostring(v) end end
-        out[#out + 1] = "attrs[" .. table.concat(at, ", ") .. "]"
-        local ds = {}
-        for _, d in ipairs(node:GetDescendants()) do
-            if #ds < 15 then
-                ds[#ds + 1] = d.ClassName .. ":" .. d.Name .. (d:IsA("ValueBase") and ("=" .. tostring(d.Value):sub(1, 40)) or "")
-            end
-        end
-        out[#out + 1] = "desc[" .. table.concat(ds, ", ") .. "]"
-        if node:IsA("ModuleScript") then
-            local data = GetModuleData(node)
-            local ks = {}
-            if data then
-                for k, v in pairs(data) do
-                    if #ks < 20 then
-                        local sv = (type(v) == "string" or type(v) == "number") and ("=" .. tostring(v):sub(1, 40)) or ""
-                        ks[#ks + 1] = tostring(k) .. ":" .. type(v) .. sv
-                    end
-                end
-            end
-            out[#out + 1] = "keys[" .. table.concat(ks, ", ") .. "]"
-        end
-        return table.concat(out, " | ")
     end
 
     local function infoSkillNode(name)
@@ -9563,10 +9338,8 @@ do
         end
         if #roots == 0 then
             skillInfoBuilt = true
-            print("[Uzex][PVP] Info.Skill not found")
             return
         end
-        local total, withImg, shown = 0, 0, 0
         local function register(name, icon)
             local k = nrm(name)
             if k ~= "" and (icon or SkillInfo[k] == nil) then SkillInfo[k] = icon or false end
@@ -9577,54 +9350,32 @@ do
             if data then
                 for k, v in pairs(data) do
                     if type(v) == "table" then
-                        total = total + 1
-                        local ic = deepIcon(v, 0, {})
-                        if ic then withImg = withImg + 1 end
-                        register(k, ic)
+                        register(k, deepIcon(v, 0, {}))
                     end
                 end
             end
         end
         for _, node in ipairs(root:GetChildren()) do
-            total = total + 1
             local icon = iconOf(node) or iconFromChildren(node)
             local mods = {}
             if node:IsA("ModuleScript") then mods[1] = node end
             for _, d in ipairs(node:GetDescendants()) do
                 if d:IsA("ModuleScript") and not skipModule(d) then mods[#mods + 1] = d end
             end
-            local aliases, firstData = {}, nil
+            local aliases = {}
             for _, m in ipairs(mods) do
                 local data = GetModuleData(m)
                 if data then
-                    firstData = firstData or data
                     icon = icon or deepIcon(data, 0, {})
                     for _, f in ipairs({ "Name", "DisplayName", "SkillName" }) do
                         if type(data[f]) == "string" then aliases[#aliases + 1] = data[f] end
                     end
                 end
             end
-            if icon then withImg = withImg + 1 end
             register(node.Name, icon)
             for _, a in ipairs(aliases) do register(a, icon) end
-            if not icon and shown < 3 then
-                shown = shown + 1
-                local keys = {}
-                if firstData then for k, v in pairs(firstData) do if #keys < 20 then keys[#keys + 1] = tostring(k) .. ":" .. type(v) end end end
-                print("[Uzex][PVP] skill without image: " .. node.Name .. " (" .. node.ClassName .. ") keys[" .. table.concat(keys, ", ") .. "]")
-            end
         end
         end -- for roots
-        -- Log cấu trúc Info.SupportSkill (Rage / Stun / Slam / Weaken...)
-        local ss = info and info:FindFirstChild("SupportSkill")
-        if ss then
-            local ks = {}
-            for _, c in ipairs(ss:GetChildren()) do if #ks < 15 then ks[#ks + 1] = c.ClassName .. ":" .. c.Name end end
-            print("[Uzex][PVP] Info.SupportSkill (" .. ss.ClassName .. ") children: " .. table.concat(ks, ", "))
-            local sample = ss:FindFirstChild("Rage") or ss:GetChildren()[1]
-            if sample then print("[Uzex][PVP] SupportSkill." .. sample.Name .. " | " .. describeNode(sample))
-            elseif ss:IsA("ModuleScript") then print("[Uzex][PVP] SupportSkill module | " .. describeNode(ss)) end
-        end
         -- Quét toàn bộ ModuleScript trong ReplicatedStorage: module nào trùng tên skill
         -- (hoặc nằm trong thư mục trùng tên skill) cũng được dùng để lấy hình
         ModMap = {}
@@ -9642,11 +9393,7 @@ do
                 end
             end
         end
-        local kids = {}
-        if info then for _, c in ipairs(info:GetChildren()) do kids[#kids + 1] = c.Name end end
         skillInfoBuilt = true
-        print("[Uzex][PVP] Info children: " .. table.concat(kids, ", "))
-        print(string.format("[Uzex][PVP] skill index: %d skills, %d with image", total, withImg))
     end
     task.spawn(function() pcall(buildSkillInfoIndex) end)
 
@@ -9739,6 +9486,7 @@ do
     -- Tìm sâu (chạy nền, 1 lần / skill): skill không có trong Info.Skill (vd Rage, skill thức tỉnh)
     -- -> quét object trùng tên + mọi ModuleScript trong ReplicatedStorage (khóa trùng tên hoặc Name = tên skill)
     local deepSearching, deepDone = {}, {}
+    local genericIcons, deepIconOwner = {}, {} -- hình dùng chung cho nhiều skill = hình mặc định, bỏ
     local skillIconCache = {}
     local NAME_FIELDS = { "Name", "DisplayName", "SkillName", "Skill" }
     local function findEntryDeep(tbl, lname, depth, seen)
@@ -9766,16 +9514,23 @@ do
         return nil
     end
 
+    local function modPool()
+        local pool = ReplicatedStorage:GetDescendants()
+        for _, r in ipairs({ game:GetService("StarterPlayer"), LocalPlayer:FindFirstChild("PlayerScripts") }) do
+            if r then for _, d in ipairs(r:GetDescendants()) do pool[#pool + 1] = d end end
+        end
+        return pool
+    end
+
     local function deepSearchIcon(name)
         local lname = nrm(name)
         if #lname <= 2 or deepSearching[lname] or deepDone[lname] then return end
         deepSearching[lname] = true
         task.spawn(function()
-            local found, where
+            local found
             pcall(function()
                 local n = 0
-                local roots = { ReplicatedStorage, game:GetService("StarterGui"), game:GetService("ReplicatedFirst"),
-                    game:GetService("StarterPack"), LocalPlayer:FindFirstChild("PlayerGui") }
+                local roots = { ReplicatedStorage, game:GetService("ReplicatedFirst"), game:GetService("StarterPack") }
                 -- 1) object trùng tên skill ở bất kỳ đâu
                 for _, root in ipairs(roots) do
                     for _, d in ipairs(root:GetDescendants()) do
@@ -9789,7 +9544,7 @@ do
                             else
                                 r = iconOf(d) or iconFromChildren(d)
                             end
-                            if r then found, where = r, d:GetFullName() break end
+                            if r then found = r break end
                         end
                     end
                     if found then break end
@@ -9797,14 +9552,14 @@ do
                 -- 2) bảng dữ liệu trong mọi ModuleScript của ReplicatedStorage
                 if not found then
                     local m = 0
-                    for _, d in ipairs(ReplicatedStorage:GetDescendants()) do
+                    for _, d in ipairs(modPool()) do
                         if d:IsA("ModuleScript") and not skipModule(d) then
                             m = m + 1
                             if m % 8 == 0 then task.wait() end
                             local data = GetModuleData(d)
                             if data then
                                 local r = findEntryDeep(data, lname, 0, {})
-                                if r then found, where = r, d:GetFullName() break end
+                                if r then found = r break end
                             end
                         end
                     end
@@ -9813,13 +9568,73 @@ do
             deepSearching[lname] = nil
             deepDone[lname] = true
             if found then
+                if genericIcons[found] then
+                    found = nil
+                elseif deepIconOwner[found] and deepIconOwner[found] ~= lname then
+                    genericIcons[found] = true
+                    for k, v in pairs(IconIndex) do if v == found then IconIndex[k] = nil end end
+                    fuzzyCache = {}; skillIconCache = {}; infoIconCache = {}
+                    found = nil
+                else
+                    deepIconOwner[found] = lname
+                end
+            end
+            if found then
                 IconIndex[lname] = found
                 fuzzyCache = {}; skillIconCache = {}; infoIconCache = {}
-                print("[Uzex][PVP] deep search found icon for " .. tostring(name) .. " in " .. tostring(where))
-            else
-                print("[Uzex][PVP] deep search: no icon anywhere for " .. tostring(name) .. " (ô sẽ hiện tên skill)")
             end
         end)
+    end
+
+    -- Skill đang trang bị thật của từng người: ReplicatedStorage.Data[UserId].Hotbar
+    -- (char.Skills chỉ có tên chung như Rage nên không phản ánh skill riêng của mỗi người)
+    local hbCache = {}
+    local function keyFromName(n)
+        n = tostring(n):upper()
+        n = n:gsub("^SKILL[_ ]?", "")
+        n = n:gsub("^SLOT[_ ]?", "")
+        if KEY_COLORS[n] then return n end
+        local i = tonumber(n)
+        if i and KEYS[i] then return KEYS[i] end
+        return nil
+    end
+
+    local function hotbarNames(plr)
+        if not skillInfoBuilt then return nil end
+        local hit = hbCache[plr.UserId]
+        if hit and os.clock() - hit.t < 2 then return hit.map end
+        local map
+        local data = DataFolder:FindFirstChild(tostring(plr.UserId))
+        local hb = data and data:FindFirstChild("Hotbar")
+        if hb then
+            map = {}
+            local seq = {}
+            local function known(v) return type(v) == "string" and v ~= "" and SkillInfo[nrm(v)] ~= nil end
+            local function consider(label, parentLabel, val)
+                if not known(val) then return end
+                local k = keyFromName(label) or (parentLabel and keyFromName(parentLabel))
+                if k then
+                    if not map[k] then map[k] = val end
+                else
+                    seq[#seq + 1] = val
+                end
+            end
+            for an, av in pairs(hb:GetAttributes()) do consider(an, nil, av) end
+            for _, d in ipairs(hb:GetDescendants()) do
+                if d:IsA("StringValue") then consider(d.Name, d.Parent and d.Parent.Name, d.Value) end
+                if d:IsA("ValueBase") and known(d.Name) then
+                    local k = keyFromName(tostring(d.Value))
+                    if k and not map[k] then map[k] = d.Name end
+                end
+                for an, av in pairs(d:GetAttributes()) do consider(an, d.Name, av) end
+            end
+            if next(map) == nil and #seq > 0 and #seq <= #KEYS then
+                for i, nm in ipairs(seq) do map[KEYS[i]] = nm end
+            end
+            if next(map) == nil then map = nil end
+        end
+        hbCache[plr.UserId] = { t = os.clock(), map = map }
+        return map
     end
 
     local function resolveSkillIcon(sv, ownerChar, plr)
@@ -9850,79 +9665,10 @@ do
                 if type(v) == "string" then r = lookupByName(v) if r then break end end
             end
         end
+        if r and genericIcons[r] then r = nil end
         if not r then deepSearchIcon(sv.Name) end
         skillIconCache[cacheKey] = { icon = r, t = os.clock() }
         return r
-    end
-
-    -- Ghi log (1 lần / skill) những skill chưa tìm được hình để dễ chỉnh cho khớp
-    local loggedMissing, loggedData = {}, {}
-    local function logMissing(sv, plr)
-        local lk = plr.UserId .. "|" .. sv.Name .. "|" .. tostring(sv:GetAttribute("Key"))
-        if not loggedMissing[lk] then
-            loggedMissing[lk] = true
-            local attrs, kids = {}, {}
-            for k, v in pairs(sv:GetAttributes()) do attrs[#attrs + 1] = k .. "=" .. tostring(v) end
-            for _, c in ipairs(sv:GetChildren()) do kids[#kids + 1] = c.ClassName .. ":" .. c.Name end
-            print(string.format("[Uzex][PVP] no icon | %s | %s (%s) | attrs[%s] | children[%s]",
-                plr.Name, sv.Name, sv.ClassName, table.concat(attrs, ", "), table.concat(kids, ", ")))
-        end
-        if not loggedMissing["info|" .. sv.Name] then
-            loggedMissing["info|" .. sv.Name] = true
-            local root, node = infoSkillNode(sv.Name)
-            if node then
-                local attrs, kids = {}, {}
-                for k, v in pairs(node:GetAttributes()) do attrs[#attrs + 1] = k .. "=" .. tostring(v) end
-                for _, c in ipairs(node:GetDescendants()) do
-                    if #kids < 25 then kids[#kids + 1] = c.ClassName .. ":" .. c.Name end
-                end
-                local keys = {}
-                if node:IsA("ModuleScript") then
-                    local ok, data = pcall(require, node)
-                    if ok and type(data) == "table" then
-                        for k, v in pairs(data) do if #keys < 25 then keys[#keys + 1] = tostring(k) .. ":" .. type(v) end end
-                    end
-                end
-                print(string.format("[Uzex][PVP] info.Skill.%s | %s | attrs[%s] | desc[%s] | keys[%s]",
-                    sv.Name, node.ClassName, table.concat(attrs, ", "), table.concat(kids, ", "), table.concat(keys, ", ")))
-            else
-                local paths = {}
-                for _, m in ipairs(ModMap[nrm(sv.Name)] or {}) do paths[#paths + 1] = m:GetFullName() end
-                local e, em = findEntryInInfoMods(sv.Name)
-                local ekeys = {}
-                if e then for k, v in pairs(e) do if #ekeys < 20 then ekeys[#ekeys + 1] = tostring(k) .. ":" .. type(v) end end end
-                print("[Uzex][PVP] info.Skill has no entry for " .. sv.Name .. " | modules with that name[" .. table.concat(paths, ", ")
-                    .. "] | found in[" .. (em and em:GetFullName() or "-") .. "] keys[" .. table.concat(ekeys, ", ") .. "]")
-            end
-        end
-        if not loggedData[plr.UserId] then
-            loggedData[plr.UserId] = true
-            local data = DataFolder:FindFirstChild(tostring(plr.UserId))
-            if data then
-                local top, found = {}, {}
-                for _, c in ipairs(data:GetChildren()) do top[#top + 1] = c.Name end
-                for _, d in ipairs(data:GetDescendants()) do
-                    local par = d.Parent and d.Parent.Name:lower() or ""
-                    if #found < 25 and d:IsA("ValueBase") and (par:find("skill", 1, true) or par:find("equip", 1, true)) then
-                        found[#found + 1] = d.Parent.Name .. "." .. d.Name .. "=" .. tostring(d.Value)
-                    end
-                end
-                print("[Uzex][PVP] skill-ish of " .. plr.Name .. ": " .. (#found > 0 and table.concat(found, " ; ") or "(none)"))
-                local hb = data:FindFirstChild("Hotbar") or data:FindFirstChild("RodAwaken")
-                for _, nm in ipairs({ "Hotbar", "RodAwaken" }) do
-                    local node = data:FindFirstChild(nm)
-                    if node then
-                        local items = {}
-                        for _, d in ipairs(node:GetDescendants()) do
-                            if #items < 12 then
-                                items[#items + 1] = d.Name .. (d:IsA("ValueBase") and ("=" .. tostring(d.Value)) or "")
-                            end
-                        end
-                        print("[Uzex][PVP] data." .. nm .. ": " .. table.concat(items, " ; "))
-                    end
-                end
-            end
-        end
     end
 
     local function fillSlot(slot, icon, fallbackText, dim, cdText)
@@ -9952,11 +9698,25 @@ do
                 if KEY_COLORS[k] and not byKey[k] then byKey[k] = sv end
             end
         end
+        local hbMap = hotbarNames(player)
         for _, k in ipairs(KEYS) do
             local slot = card.Grid:FindFirstChild("Slot" .. k, true)
             local sv = byKey[k]
+            local hbName = hbMap and hbMap[k]
             if slot then
-                if sv then
+                if hbName then
+                    -- skill thật của người này (từ Hotbar): hình theo đúng tên, không dùng hình đoán
+                    local val = (sv and sv:IsA("NumberValue")) and sv.Value or 0
+                    local using = sv and (tonumber(sv:GetAttribute("UsingSkill")) or 0) > 0
+                    local cdText
+                    if val > 0 then
+                        cdText = (val >= 10) and tostring(math.ceil(val)) or string.format("%.1f", val)
+                    end
+                    local ic = iconFromInfoSkill(hbName) or lookupByName(hbName)
+                    if ic and genericIcons[ic] then ic = nil end
+                    fillSlot(slot, ic, hbName, val > 0, cdText)
+                    slot.Ring.Color = using and Color3.fromRGB(80, 255, 120) or KEY_COLORS[k]
+                elseif sv then
                     local val = sv:IsA("NumberValue") and sv.Value or 0
                     local using = (tonumber(sv:GetAttribute("UsingSkill")) or 0) > 0
                     local cdText
@@ -9964,7 +9724,6 @@ do
                         cdText = (val >= 10) and tostring(math.ceil(val)) or string.format("%.1f", val)
                     end
                     local ic = resolveSkillIcon(sv, char, player)
-                    if not ic then pcall(logMissing, sv, player) end
                     fillSlot(slot, ic, sv.Name, val > 0, cdText)
                     slot.Ring.Color = using and Color3.fromRGB(80, 255, 120) or KEY_COLORS[k]
                 else
@@ -10046,7 +9805,7 @@ do
         Name = "Quét lại hình skill",
         Callback = function()
             skillIconCache = {}; dataNameCache = {}; infoIconCache = {}; infoMods = nil
-            deepSearching = {}; deepDone = {}
+            deepSearching = {}; deepDone = {}; hbCache = {}
             task.spawn(function() pcall(buildSkillInfoIndex) end)
             task.spawn(function() pcall(buildIconIndex) end)
         end
