@@ -9500,6 +9500,7 @@ do
 
     -- Index skill giống index cá/mồi: đọc Info.Skill -> data.Image của từng skill 1 lần
     local SkillInfo, skillInfoBuilt = {}, false
+    local ModMap = {} -- [tên chuẩn hóa] = { ModuleScript trong ReplicatedStorage trùng tên skill / tên thư mục cha }
     local SKIP_MOD = { "vfx", "effect", "anim", "sound", "handler", "client", "server", "hitbox" }
     local function skipModule(m)
         local n = m.Name:lower()
@@ -9563,7 +9564,27 @@ do
                 print("[Uzex][PVP] skill without image: " .. node.Name .. " (" .. node.ClassName .. ") keys[" .. table.concat(keys, ", ") .. "]")
             end
         end
+        -- Quét toàn bộ ModuleScript trong ReplicatedStorage: module nào trùng tên skill
+        -- (hoặc nằm trong thư mục trùng tên skill) cũng được dùng để lấy hình
+        ModMap = {}
+        local n = 0
+        for _, d in ipairs(ReplicatedStorage:GetDescendants()) do
+            n = n + 1
+            if n % 400 == 0 then task.wait() end
+            if d:IsA("ModuleScript") and not skipModule(d) then
+                for _, nm in ipairs({ d.Name, d.Parent and d.Parent.Name or "" }) do
+                    local k = nrm(nm)
+                    if #k > 2 and not GENERIC[k] then
+                        ModMap[k] = ModMap[k] or {}
+                        if #ModMap[k] < 6 then table.insert(ModMap[k], d) end
+                    end
+                end
+            end
+        end
+        local kids = {}
+        if info then for _, c in ipairs(info:GetChildren()) do kids[#kids + 1] = c.Name end end
         skillInfoBuilt = true
+        print("[Uzex][PVP] Info children: " .. table.concat(kids, ", "))
         print(string.format("[Uzex][PVP] skill index: %d skills, %d with image", total, withImg))
     end
     task.spawn(function() pcall(buildSkillInfoIndex) end)
@@ -9590,6 +9611,16 @@ do
                         r = deepIcon(data, 0, {})
                         if r then break end
                     end
+                end
+            end
+        end
+        if not r then
+            for _, m in ipairs(ModMap[k0] or {}) do
+                local data = GetModuleData(m)
+                if data then
+                    local entry = data[name]
+                    r = deepIcon(type(entry) == "table" and entry or data, 0, {})
+                    if r then break end
                 end
             end
         end
@@ -9668,7 +9699,9 @@ do
                 print(string.format("[Uzex][PVP] info.Skill.%s | %s | attrs[%s] | desc[%s] | keys[%s]",
                     sv.Name, node.ClassName, table.concat(attrs, ", "), table.concat(kids, ", "), table.concat(keys, ", ")))
             else
-                print("[Uzex][PVP] info.Skill has no entry for " .. sv.Name .. " (root=" .. tostring(root) .. ")")
+                local paths = {}
+                for _, m in ipairs(ModMap[nrm(sv.Name)] or {}) do paths[#paths + 1] = m:GetFullName() end
+                print("[Uzex][PVP] info.Skill has no entry for " .. sv.Name .. " | modules with that name[" .. table.concat(paths, ", ") .. "]")
             end
         end
         if not loggedData[plr.UserId] then
