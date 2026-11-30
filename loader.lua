@@ -9500,6 +9500,36 @@ do
         return r
     end
 
+    -- Ghi log (1 lần / skill) những skill chưa tìm được hình để dễ chỉnh cho khớp
+    local loggedMissing, loggedData = {}, {}
+    local function logMissing(sv, plr)
+        local lk = plr.UserId .. "|" .. sv.Name .. "|" .. tostring(sv:GetAttribute("Key"))
+        if not loggedMissing[lk] then
+            loggedMissing[lk] = true
+            local attrs, kids = {}, {}
+            for k, v in pairs(sv:GetAttributes()) do attrs[#attrs + 1] = k .. "=" .. tostring(v) end
+            for _, c in ipairs(sv:GetChildren()) do kids[#kids + 1] = c.ClassName .. ":" .. c.Name end
+            print(string.format("[Uzex][PVP] no icon | %s | %s (%s) | attrs[%s] | children[%s]",
+                plr.Name, sv.Name, sv.ClassName, table.concat(attrs, ", "), table.concat(kids, ", ")))
+        end
+        if not loggedData[plr.UserId] then
+            loggedData[plr.UserId] = true
+            local data = DataFolder:FindFirstChild(tostring(plr.UserId))
+            if data then
+                local top, found = {}, {}
+                for _, c in ipairs(data:GetChildren()) do top[#top + 1] = c.Name end
+                for _, d in ipairs(data:GetDescendants()) do
+                    local par = d.Parent and d.Parent.Name:lower() or ""
+                    if #found < 25 and d:IsA("ValueBase") and (par:find("skill", 1, true) or par:find("equip", 1, true)) then
+                        found[#found + 1] = d.Parent.Name .. "." .. d.Name .. "=" .. tostring(d.Value)
+                    end
+                end
+                print("[Uzex][PVP] data of " .. plr.Name .. " | top[" .. table.concat(top, ", ")
+                    .. "] | skill-ish[" .. table.concat(found, ", ") .. "]")
+            end
+        end
+    end
+
     local function fillSlot(slot, icon, fallbackText, dim, cdText)
         slot.Image = icon or ""
         if cdText then
@@ -9538,7 +9568,9 @@ do
                     if val > 0 then
                         cdText = (val >= 10) and tostring(math.ceil(val)) or string.format("%.1f", val)
                     end
-                    fillSlot(slot, resolveSkillIcon(sv, char, player), k, val > 0, cdText)
+                    local ic = resolveSkillIcon(sv, char, player)
+                    if not ic then pcall(logMissing, sv, player) end
+                    fillSlot(slot, ic, k, val > 0, cdText)
                     slot.Ring.Color = using and Color3.fromRGB(80, 255, 120) or KEY_COLORS[k]
                 else
                     fillSlot(slot, nil, k, true, nil) -- không có skill ở phím này
