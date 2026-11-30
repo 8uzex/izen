@@ -2094,7 +2094,7 @@ local Config = {
     SelectedNPC = "",
     SelectedPlayer = "",
     ESPEnabled = false,
-    PvpCardESP = false,
+    PvpCardESP = true,
     PvpShowSkills = true,
     PvpShowItems = true,
     AntiAFK = true,
@@ -9048,27 +9048,28 @@ Tabs.Settings:CreateToggle({
 
 
 -------------------------------------------------------------------------------
--- PVP tab: Player Card ESP (thẻ thông tin người chơi: tên + kỹ năng + vật phẩm)
+-- PVP tab: Player Card ESP (giao diện 6 ô tròn · dữ liệu theo NNVN Skills ESP)
+--   Z X C V = Data[UserId].FishingRodInventory[<cần đang cầm>].Skill
+--   R T     = Data[UserId].PVP.SupportR / SupportT
 -------------------------------------------------------------------------------
 do
     local CARD_NAME = "UZEXPvpCard"
-    local CARD_DISTANCE = 1000 -- studs (cố định, không hiện trong menu)
-    local PURPLE = Color3.fromRGB(150, 70, 255)
+    local CARD_DISTANCE = 1000 -- studs
+    local PURPLE = Color3.fromRGB(255, 255, 255) -- viền thẻ: trắng
     local KEYS = { "Z", "X", "C", "V", "R", "T" }
-    -- Màu viền theo ảnh mẫu: hàng trên vàng / xám / đỏ / hồng, hàng dưới vàng / xanh dương
-    local KEY_COLORS = {
-        Z = Color3.fromRGB(255, 205, 40), X = Color3.fromRGB(190, 190, 200),
-        C = Color3.fromRGB(255, 60, 60), V = Color3.fromRGB(255, 70, 110),
-        R = Color3.fromRGB(255, 205, 40), T = Color3.fromRGB(60, 170, 255),
-    }
+    local WHITE = Color3.fromRGB(255, 255, 255)
+    local KEY_COLORS = { Z = WHITE, X = WHITE, C = WHITE, V = WHITE, R = WHITE, T = WHITE }
     local ROWS = { { "Z", "X", "C", "V" }, { "R", "T" } }
 
+    ---------------------------------------------------------------------------
+    -- Giao diện (giữ nguyên): thẻ tím + 6 ô tròn
+    ---------------------------------------------------------------------------
     local function makeSlot(parent, order, color)
         local slot = Instance.new("ImageLabel")
         slot.Name = "Slot" .. order
         slot.LayoutOrder = order
         slot.Size = UDim2.new(0, 34, 0, 34)
-        slot.BackgroundColor3 = Color3.fromRGB(18, 18, 24)
+        slot.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
         slot.BackgroundTransparency = 0.1
         slot.BorderSizePixel = 0
         slot.ScaleType = Enum.ScaleType.Fit
@@ -9095,7 +9096,7 @@ do
         gui.MaxDistance = CARD_DISTANCE
         local frame = Instance.new("Frame")
         frame.Name = "Card"; frame.Size = UDim2.new(1, 0, 1, 0)
-        frame.BackgroundColor3 = Color3.fromRGB(12, 10, 20)
+        frame.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
         frame.BackgroundTransparency = 0.3
         frame.BorderSizePixel = 0; frame.Parent = gui
         local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 12); c.Parent = frame
@@ -9105,7 +9106,6 @@ do
         title.Position = UDim2.new(0, 0, 0, 6); title.Size = UDim2.new(1, 0, 0, 20)
         title.Font = Enum.Font.GothamBold; title.TextSize = 15
         title.TextColor3 = Color3.new(1, 1, 1); title.Text = ""; title.Parent = frame
-        -- đúng 6 ô như ảnh mẫu: hàng trên Z X C V, hàng dưới R T (căn giữa)
         local grid = Instance.new("Frame")
         grid.Name = "Grid"; grid.BackgroundTransparency = 1
         grid.Position = UDim2.new(0, 0, 0, 32); grid.Size = UDim2.new(1, 0, 1, -36)
@@ -9137,587 +9137,83 @@ do
         return gui
     end
 
-    local function norm(v)
-        if type(v) == "number" and v > 0 then return "rbxassetid://" .. math.floor(v) end
-        if type(v) == "string" and v ~= "" then
-            if v:match("^%d+$") then return "rbxassetid://" .. v end
-            return v
+    ---------------------------------------------------------------------------
+    -- Dữ liệu skill (theo message: NNVN Skills ESP)
+    ---------------------------------------------------------------------------
+    local function getSkills(userId)
+        local data = ReplicatedStorage:FindFirstChild("Data")
+        local playerData = data and data:FindFirstChild(tostring(userId))
+        if not playerData then return {} end
+
+        local skills = {}
+
+        local pvpFolder = playerData:FindFirstChild("PVP")
+        if pvpFolder then
+            local rVal = pvpFolder:FindFirstChild("SupportR")
+            if rVal and rVal:IsA("ValueBase") then skills.R = tostring(rVal.Value or "") end
+            local tVal = pvpFolder:FindFirstChild("SupportT")
+            if tVal and tVal:IsA("ValueBase") then skills.T = tostring(tVal.Value or "") end
         end
-        return nil
+
+        local rodValue = playerData:FindFirstChild("FishingRod")
+        local rodName = rodValue and tostring(rodValue.Value or "") or ""
+        if rodName == "" then return skills end
+
+        local inv = playerData:FindFirstChild("FishingRodInventory")
+        local rodFolder = inv and inv:FindFirstChild(rodName)
+        local skillFolder = rodFolder and rodFolder:FindFirstChild("Skill")
+        if not skillFolder then return skills end
+
+        for _, child in ipairs(skillFolder:GetChildren()) do
+            if child:IsA("StringValue") then
+                skills[child.Name:upper()] = tostring(child.Value or "")
+            end
+        end
+        return skills
     end
 
-    -- chuẩn hóa tên: chữ thường, bỏ khoảng trắng / ký tự đặc biệt ("Fire Ball_2" -> "fireball2")
-    local function nrm(str) return (tostring(str):lower():gsub("[^%w]", "")) end
-
-    local ICON_WORDS = { "icon", "image", "thumb", "texture", "img", "logo", "picture", "sprite" }
-    local function isIconName(n)
-        n = tostring(n):lower()
-        for _, w in ipairs(ICON_WORDS) do if n:find(w, 1, true) then return true end end
-        return false
-    end
-    local function looksLikeAsset(v)
-        return type(v) == "string" and (v:find("rbxassetid://", 1, true) or v:find("rbxasset://", 1, true)
-            or v:find("roblox.com/asset", 1, true)) ~= nil
-    end
-
-    local function iconOf(obj)
-        if not obj then return nil end
-        local ok, attrs = pcall(obj.GetAttributes, obj)
-        if ok and attrs then
-            for k, v in pairs(attrs) do
-                if type(v) == "string" and (looksLikeAsset(v) or (isIconName(k) and v ~= "")) then return norm(v) end
-                if type(v) == "number" and isIconName(k) and v > 0 then return norm(v) end
+    -- Cooldown: đọc từ Character.Skills (NumberValue theo phím, Value = số giây còn lại)
+    local function getCooldowns(char)
+        local cds = {}
+        local folder = char and char:FindFirstChild("Skills")
+        if not folder then return cds end
+        for _, sv in ipairs(folder:GetChildren()) do
+            if sv:IsA("NumberValue") then
+                local k = tostring(sv:GetAttribute("Key") or sv.Name):upper()
+                if KEY_COLORS[k] and cds[k] == nil then cds[k] = sv.Value end
             end
         end
-        if obj:IsA("Tool") and obj.TextureId ~= "" then return obj.TextureId end
-        if obj:IsA("ImageLabel") or obj:IsA("ImageButton") then return norm(obj.Image) end
-        if obj:IsA("Decal") or obj:IsA("Texture") then return norm(obj.Texture) end
-        if obj:IsA("StringValue") then
-            if looksLikeAsset(obj.Value) or isIconName(obj.Name) then return norm(obj.Value) end
-        elseif obj:IsA("IntValue") or obj:IsA("NumberValue") then
-            if isIconName(obj.Name) then return norm(obj.Value) end
-        end
-        return nil
+        return cds
     end
 
-    local function iconFromChildren(obj)
-        for _, d in ipairs(obj:GetDescendants()) do
-            local n = d.Name:lower()
-            if not (n:find("lock") or n == "cd" or n:find("cooldown") or n:find("bg") or n:find("background")) then
-                local r = iconOf(d)
-                if r then return r end
-            end
-        end
-        return nil
-    end
-
-    -- Bảng tra icon theo tên skill (quét ReplicatedStorage + PlayerGui, 1 lần, không gây lag)
-    local IconIndex, indexBuilt = {}, false
-    local fuzzyCache = {}
-    local GENERIC = { icon = true, image = true, frame = true, button = true, skill = true, skills = true,
-        imagelabel = true, imagebutton = true, background = true, bg = true, texture = true, decal = true }
-
-    local function buildIconIndex()
-        IconIndex, indexBuilt, fuzzyCache = {}, true, {}
-        local n = 0
-        local all = ReplicatedStorage:GetDescendants()
-        local pg = LocalPlayer:FindFirstChild("PlayerGui")
-        if pg then for _, d in ipairs(pg:GetDescendants()) do all[#all + 1] = d end end
-        for _, inst in ipairs(all) do
-            n = n + 1
-            if n % 400 == 0 then task.wait() end
-            local r = iconOf(inst)
-            if r then
-                local isImg = inst:IsA("ImageLabel") or inst:IsA("ImageButton") or inst:IsA("Decal")
-                    or inst:IsA("Texture") or inst:IsA("StringValue") or inst:IsA("IntValue") or inst:IsA("NumberValue")
-                local named = (isImg and inst.Parent and inst.Parent ~= ReplicatedStorage) and inst.Parent or inst
-                local k = nrm(named.Name)
-                if k ~= "" and not GENERIC[k] and IconIndex[k] == nil then IconIndex[k] = r end
-                -- thêm cả tên ông nội (vd: Skills > Fireball > Frame > Icon)
-                local gp = named.Parent
-                if isImg and gp and gp ~= ReplicatedStorage then
-                    local k2 = nrm(gp.Name)
-                    if k2 ~= "" and not GENERIC[k2] and IconIndex[k2] == nil then IconIndex[k2] = r end
-                end
-                if isImg then
-                    local k3 = nrm(inst.Name)
-                    if k3 ~= "" and not GENERIC[k3] and not isIconName(k3) and IconIndex[k3] == nil then IconIndex[k3] = r end
-                end
-            end
-        end
-    end
-    task.spawn(function() pcall(buildIconIndex) end)
-
-    -- tra icon theo tên: khớp chính xác, nếu không thì khớp gần đúng (chứa nhau)
-    local function lookupByName(name)
-        local n = nrm(name)
-        if #n <= 2 then return nil end
-        if IconIndex[n] then return IconIndex[n] end
-        local c = fuzzyCache[n]
-        if c ~= nil then return c or nil end
-        local found = false
-        if #n >= 4 then
-            for k, v in pairs(IconIndex) do
-                local sh, lg = math.min(#k, #n), math.max(#k, #n)
-                -- chỉ khớp gần đúng khi đủ dài và đủ giống, tránh nhầm (vd "rage" trong "storage")
-                if sh >= 5 and sh / lg >= 0.6 and (k:find(n, 1, true) or n:find(k, 1, true)) then found = v break end
-            end
-        end
-        fuzzyCache[n] = found
-        return found or nil
-    end
-
-    local function localButtonIcon(key)
-        local frame = SkillBtnFrame
-        if not frame or key == "" then return nil end
-        local btn = frame:FindFirstChild(key)
-        if not btn then
-            for _, c in ipairs(frame:GetChildren()) do
-                if tostring(c:GetAttribute("Key") or "") == key then btn = c break end
-            end
-        end
-        if not btn then return nil end
-        return iconOf(btn) or iconFromChildren(btn)
-    end
-
-    -- Tên skill đang trang bị của người chơi khác, đọc từ ReplicatedStorage.Data[UserId]
-    local dataNameCache = {}
-    local function skillNameFromData(plr, key)
-        local ck = plr.UserId .. "|" .. key
-        local hit = dataNameCache[ck]
-        if hit and (hit.name or os.clock() - hit.t < 4) then return hit.name end
-        local name
-        local data = DataFolder:FindFirstChild(tostring(plr.UserId))
-        if data then
-            for _, d in ipairs(data:GetDescendants()) do
-                if d:IsA("StringValue") and d.Value ~= "" and d.Name:upper() == key then
-                    local par = d.Parent and d.Parent.Name:lower() or ""
-                    if par:find("skill", 1, true) or par:find("equip", 1, true)
-                        or par:find("hotbar", 1, true) or par:find("slot", 1, true) then
-                        name = d.Value break
-                    end
-                end
-            end
-        end
-        dataNameCache[ck] = { name = name, t = os.clock() }
-        return name
-    end
-
-    -- Game lưu skill ở ReplicatedStorage.Info.Skill.<Tên skill>: đọc hình từ đó
-    -- (thuộc tính, object con, hoặc bảng dữ liệu của ModuleScript nếu có)
-    local function deepIcon(tbl, depth, seen)
-        if type(tbl) ~= "table" or depth > 3 or seen[tbl] then return nil end
-        seen[tbl] = true
-        for k, v in pairs(tbl) do
-            if type(k) == "string" and isIconName(k) and (type(v) == "number" or type(v) == "string") and v ~= "" then
-                return norm(v)
-            end
-        end
-        for k, v in pairs(tbl) do
-            if type(v) == "string" and looksLikeAsset(v) and type(k) == "string" and not k:lower():find("anim")
-                and not k:lower():find("sound") then
-                return norm(v)
-            end
-        end
-        for _, v in pairs(tbl) do
-            if type(v) == "table" then
-                local r = deepIcon(v, depth + 1, seen)
-                if r then return r end
-            end
-        end
-        return nil
-    end
-
-    local function infoSkillNode(name)
-        local info = ReplicatedStorage:FindFirstChild("Info")
-        for _, rn in ipairs({ "Skill", "SupportSkill" }) do
-            local root = info and info:FindFirstChild(rn)
-            local node = root and root:FindFirstChild(name)
-            if node then return root, node end
-        end
-        return info and info:FindFirstChild("Skill"), nil
-    end
-
-    -- Index skill giống index cá/mồi: đọc Info.Skill -> data.Image của từng skill 1 lần
-    local SkillInfo, skillInfoBuilt = {}, false
-    local ModMap = {} -- [tên chuẩn hóa] = { ModuleScript trong ReplicatedStorage trùng tên skill / tên thư mục cha }
-    local SKIP_MOD = { "vfx", "effect", "anim", "sound", "handler", "client", "server", "hitbox" }
-    local function skipModule(m)
-        local n = m.Name:lower()
-        for _, w in ipairs(SKIP_MOD) do if n:find(w, 1, true) then return true end end
-        return false
-    end
-
-    local function buildSkillInfoIndex()
-        SkillInfo = {}
-        local info = ReplicatedStorage:FindFirstChild("Info")
-        local roots = {}
-        for _, rn in ipairs({ "Skill", "SupportSkill" }) do
-            local r = info and info:FindFirstChild(rn)
-            if r then roots[#roots + 1] = r end
-        end
-        if #roots == 0 then
-            skillInfoBuilt = true
-            return
-        end
-        local function register(name, icon)
-            local k = nrm(name)
-            if k ~= "" and (icon or SkillInfo[k] == nil) then SkillInfo[k] = icon or false end
-        end
-        for _, root in ipairs(roots) do
-        if root:IsA("ModuleScript") then
-            local data = GetModuleData(root)
-            if data then
-                for k, v in pairs(data) do
-                    if type(v) == "table" then
-                        register(k, deepIcon(v, 0, {}))
-                    end
-                end
-            end
-        end
-        for _, node in ipairs(root:GetChildren()) do
-            local icon = iconOf(node) or iconFromChildren(node)
-            local mods = {}
-            if node:IsA("ModuleScript") then mods[1] = node end
-            for _, d in ipairs(node:GetDescendants()) do
-                if d:IsA("ModuleScript") and not skipModule(d) then mods[#mods + 1] = d end
-            end
-            local aliases = {}
-            for _, m in ipairs(mods) do
-                local data = GetModuleData(m)
-                if data then
-                    icon = icon or deepIcon(data, 0, {})
-                    for _, f in ipairs({ "Name", "DisplayName", "SkillName" }) do
-                        if type(data[f]) == "string" then aliases[#aliases + 1] = data[f] end
-                    end
-                end
-            end
-            register(node.Name, icon)
-            for _, a in ipairs(aliases) do register(a, icon) end
-        end
-        end -- for roots
-        -- Quét toàn bộ ModuleScript trong ReplicatedStorage: module nào trùng tên skill
-        -- (hoặc nằm trong thư mục trùng tên skill) cũng được dùng để lấy hình
-        ModMap = {}
-        local n = 0
-        for _, d in ipairs(ReplicatedStorage:GetDescendants()) do
-            n = n + 1
-            if n % 400 == 0 then task.wait() end
-            if d:IsA("ModuleScript") and not skipModule(d) then
-                for _, nm in ipairs({ d.Name, d.Parent and d.Parent.Name or "" }) do
-                    local k = nrm(nm)
-                    if #k > 2 and not GENERIC[k] then
-                        ModMap[k] = ModMap[k] or {}
-                        if #ModMap[k] < 6 then table.insert(ModMap[k], d) end
-                    end
-                end
-            end
-        end
-        skillInfoBuilt = true
-    end
-    task.spawn(function() pcall(buildSkillInfoIndex) end)
-
-    -- Skill không nằm trong Info.Skill (vd skill thức tỉnh cần câu): tìm trong các module dữ liệu khác của Info
-    local infoMods
-    local function getInfoMods()
-        if infoMods then return infoMods end
-        infoMods = {}
-        local info = ReplicatedStorage:FindFirstChild("Info")
-        if not info then return infoMods end
-        for _, c in ipairs(info:GetChildren()) do
-            if c:IsA("ModuleScript") then
-                infoMods[#infoMods + 1] = c
-            elseif c.Name ~= "Inventory" and c.Name ~= "Skill" then
-                for _, d in ipairs(c:GetChildren()) do
-                    if d:IsA("ModuleScript") and #infoMods < 300 then infoMods[#infoMods + 1] = d end
-                end
-            end
-        end
-        return infoMods
-    end
-
-    local function findEntryInInfoMods(name)
-        local lname = tostring(name):lower()
-        for _, m in ipairs(getInfoMods()) do
-            local data = GetModuleData(m)
-            if data then
-                local e = data[name]
-                if e == nil then
-                    for k, v in pairs(data) do
-                        if type(k) == "string" and k:lower() == lname then e = v break end
-                    end
-                end
-                if type(e) == "table" then return e, m end
-            end
-        end
-        return nil, nil
-    end
-
-    local infoIconCache = {}
-    local function iconFromInfoSkill(name)
-        local k0 = nrm(name)
-        if SkillInfo[k0] then return SkillInfo[k0] end
-        local c = infoIconCache[name]
-        if c ~= nil then return c or nil end
-        local root, node = infoSkillNode(name)
-        local r
-        if node then
-            r = iconOf(node) or iconFromChildren(node)
-            if not r then
-                local mods = {}
-                if node:IsA("ModuleScript") then mods[1] = node end
-                for _, d in ipairs(node:GetDescendants()) do
-                    if d:IsA("ModuleScript") then mods[#mods + 1] = d end
-                end
-                for _, m in ipairs(mods) do
-                    local ok, data = pcall(require, m)
-                    if ok and type(data) == "table" then
-                        r = deepIcon(data, 0, {})
-                        if r then break end
-                    end
-                end
-            end
-        end
-        if not r then
-            for _, m in ipairs(ModMap[k0] or {}) do
-                local data = GetModuleData(m)
-                if data then
-                    local entry = data[name]
-                    r = deepIcon(type(entry) == "table" and entry or data, 0, {})
-                    if r then break end
-                end
-            end
-        end
-        if not r then
-            local e = findEntryInInfoMods(name)
-            if e then r = deepIcon(e, 0, {}) end
-        end
-        if not r and root and root:IsA("ModuleScript") then
-            local ok, data = pcall(require, root)
-            if ok and type(data) == "table" then
-                local entry = data[name]
-                r = deepIcon(type(entry) == "table" and entry or data, 0, {})
-            end
-        end
-        if r or skillInfoBuilt then infoIconCache[name] = r or false end
-        return r
-    end
-
-    -- Tìm sâu (chạy nền, 1 lần / skill): skill không có trong Info.Skill (vd Rage, skill thức tỉnh)
-    -- -> quét object trùng tên + mọi ModuleScript trong ReplicatedStorage (khóa trùng tên hoặc Name = tên skill)
-    local deepSearching, deepDone = {}, {}
-    local genericIcons, deepIconOwner = {}, {} -- hình dùng chung cho nhiều skill = hình mặc định, bỏ
-    local skillIconCache = {}
-    local NAME_FIELDS = { "Name", "DisplayName", "SkillName", "Skill" }
-    local function findEntryDeep(tbl, lname, depth, seen)
-        if type(tbl) ~= "table" or depth > 6 or seen[tbl] then return nil end
-        seen[tbl] = true
-        for _, f in ipairs(NAME_FIELDS) do
-            local v = rawget(tbl, f)
-            if type(v) == "string" and nrm(v) == lname then
-                local ic = deepIcon(tbl, 0, {})
-                if ic then return ic end
-            end
-        end
-        for k, v in pairs(tbl) do
-            if type(k) == "string" and type(v) == "table" and nrm(k) == lname then
-                local ic = deepIcon(v, 0, {})
-                if ic then return ic end
-            end
-        end
-        for _, v in pairs(tbl) do
-            if type(v) == "table" then
-                local r = findEntryDeep(v, lname, depth + 1, seen)
-                if r then return r end
-            end
-        end
-        return nil
-    end
-
-    local function modPool()
-        local pool = ReplicatedStorage:GetDescendants()
-        for _, r in ipairs({ game:GetService("StarterPlayer"), LocalPlayer:FindFirstChild("PlayerScripts") }) do
-            if r then for _, d in ipairs(r:GetDescendants()) do pool[#pool + 1] = d end end
-        end
-        return pool
-    end
-
-    local function deepSearchIcon(name)
-        local lname = nrm(name)
-        if #lname <= 2 or deepSearching[lname] or deepDone[lname] then return end
-        deepSearching[lname] = true
-        task.spawn(function()
-            local found
-            pcall(function()
-                local n = 0
-                local roots = { ReplicatedStorage, game:GetService("ReplicatedFirst"), game:GetService("StarterPack") }
-                -- 1) object trùng tên skill ở bất kỳ đâu
-                for _, root in ipairs(roots) do
-                    for _, d in ipairs(root:GetDescendants()) do
-                        n = n + 1
-                        if n % 300 == 0 then task.wait() end
-                        if nrm(d.Name) == lname then
-                            local r
-                            if d:IsA("ModuleScript") then
-                                local data = GetModuleData(d)
-                                if data then r = deepIcon(data, 0, {}) end
-                            else
-                                r = iconOf(d) or iconFromChildren(d)
-                            end
-                            if r then found = r break end
-                        end
-                    end
-                    if found then break end
-                end
-                -- 2) bảng dữ liệu trong mọi ModuleScript của ReplicatedStorage
-                if not found then
-                    local m = 0
-                    for _, d in ipairs(modPool()) do
-                        if d:IsA("ModuleScript") and not skipModule(d) then
-                            m = m + 1
-                            if m % 8 == 0 then task.wait() end
-                            local data = GetModuleData(d)
-                            if data then
-                                local r = findEntryDeep(data, lname, 0, {})
-                                if r then found = r break end
-                            end
-                        end
-                    end
-                end
-            end)
-            deepSearching[lname] = nil
-            deepDone[lname] = true
-            if found then
-                if genericIcons[found] then
-                    found = nil
-                elseif deepIconOwner[found] and deepIconOwner[found] ~= lname then
-                    genericIcons[found] = true
-                    for k, v in pairs(IconIndex) do if v == found then IconIndex[k] = nil end end
-                    fuzzyCache = {}; skillIconCache = {}; infoIconCache = {}
-                    found = nil
-                else
-                    deepIconOwner[found] = lname
-                end
-            end
-            if found then
-                IconIndex[lname] = found
-                fuzzyCache = {}; skillIconCache = {}; infoIconCache = {}
-            end
-        end)
-    end
-
-    -- Skill của từng người chơi (theo module NNVN Skills ESP):
-    --   Z X C V = Data[UserId].FishingRodInventory[<cần đang cầm>].Skill (StringValue tên Z / X / C / V)
-    --   R T     = Data[UserId].PVP.SupportR / SupportT
-    local ldCache = {}
-    local function loadoutNames(plr)
-        local hit = ldCache[plr.UserId]
-        if hit and os.clock() - hit.t < 1.5 then return hit.map end
-        local map = {}
-        local data = DataFolder:FindFirstChild(tostring(plr.UserId))
-        if data then
-            local rod = data:FindFirstChild("FishingRod")
-            local inv = data:FindFirstChild("FishingRodInventory")
-            local rodFolder = rod and inv and inv:FindFirstChild(tostring(rod.Value))
-            local sf = rodFolder and rodFolder:FindFirstChild("Skill")
-            if sf then
-                for _, c in ipairs(sf:GetChildren()) do
-                    local k = c.Name:upper()
-                    if c:IsA("StringValue") and c.Value ~= "" and KEY_COLORS[k] then map[k] = c.Value end
-                end
-            end
-            local pvp = data:FindFirstChild("PVP")
-            for _, k in ipairs({ "R", "T" }) do
-                local v = pvp and pvp:FindFirstChild("Support" .. k)
-                if v and v:IsA("ValueBase") and tostring(v.Value) ~= "" then map[k] = tostring(v.Value) end
-            end
-        end
-        if next(map) == nil then map = nil end
-        ldCache[plr.UserId] = { t = os.clock(), map = map }
-        return map
-    end
-
-    local function resolveSkillIcon(sv, ownerChar, plr)
-        local key = tostring(sv:GetAttribute("Key") or sv.Name):upper()
-        local isOwn = ownerChar == LocalPlayer.Character
-        local cacheKey = (plr and plr.UserId or 0) .. "|" .. sv.Name .. "|" .. key
-        local c = skillIconCache[cacheKey]
-        if c then
-            if c.icon then return c.icon end
-            if os.clock() - c.t < 2.5 then return nil end -- thử lại sau vài giây
-        end
-        local r = iconOf(sv) or iconFromChildren(sv)
-        if not r then
-            for _, an in ipairs({ "SkillName", "Name", "Skill", "SkillId", "Id", "DisplayName" }) do
-                local v = sv:GetAttribute(an)
-                if type(v) == "string" then r = lookupByName(v) if r then break end end
-            end
-        end
-        r = r or iconFromInfoSkill(sv.Name) or lookupByName(sv.Name)
-        if not r and isOwn then r = localButtonIcon(key) end
-        if not r and plr then
-            local nm = skillNameFromData(plr, key)
-            if nm then r = lookupByName(nm) end
-        end
-        if not r and ownerChar then
-            for _, an in ipairs({ key, "Skill" .. key, "Skill_" .. key }) do
-                local v = ownerChar:GetAttribute(an)
-                if type(v) == "string" then r = lookupByName(v) if r then break end end
-            end
-        end
-        if r and genericIcons[r] then r = nil end
-        if not r then deepSearchIcon(sv.Name) end
-        skillIconCache[cacheKey] = { icon = r, t = os.clock() }
-        return r
-    end
-
-    local function fillSlot(slot, icon, fallbackText, dim, cdText)
-        slot.Image = icon or ""
-        if cdText then
-            slot.Txt.Text = cdText
+    local function fillSlot(slot, key, name, cd)
+        local has = name and name ~= ""
+        local onCd = has and cd and cd > 0
+        slot.Image = ""
+        if onCd then
+            slot.Txt.Text = (cd >= 10) and tostring(math.ceil(cd)) or string.format("%.1f", cd)
         else
-            slot.Txt.Text = (not icon) and (fallbackText or "") or ""
+            slot.Txt.Text = has and name or key
         end
         slot.Txt.TextStrokeTransparency = 0.2
-        slot.ImageTransparency = dim and 0.65 or 0
-        slot.BackgroundColor3 = dim and Color3.fromRGB(0, 0, 0) or Color3.fromRGB(18, 18, 24)
+        slot.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+        slot.Txt.TextTransparency = has and 0 or 0.5
+        slot.Ring.Color = (has and not onCd) and WHITE or Color3.fromRGB(110, 110, 110)
     end
 
     local function refreshCard(gui, player, char)
         local card = gui:FindFirstChild("Card")
         if not card then return end
         card.Title.Text = player.DisplayName
-        gui.MaxDistance = CARD_DISTANCE
-
-        -- Gom skill theo phím (Key attribute hoặc tên): chỉ Z X C V R T
-        local byKey = {}
-        local folder = char:FindFirstChild("Skills")
-        if folder then
-            for _, sv in ipairs(folder:GetChildren()) do
-                local k = tostring(sv:GetAttribute("Key") or sv.Name):upper()
-                if KEY_COLORS[k] and not byKey[k] then byKey[k] = sv end
-            end
-        end
-        local ldMap = loadoutNames(player)
+        local skills = getSkills(player.UserId)
+        local cds = getCooldowns(char)
         for _, k in ipairs(KEYS) do
             local slot = card.Grid:FindFirstChild("Slot" .. k, true)
-            local sv = byKey[k]
-            local ldName = ldMap and ldMap[k]
-            if slot then
-                if ldName then
-                    -- skill thật của người này (từ dữ liệu cần câu / PVP): hình theo đúng tên, không dùng hình đoán
-                    -- cooldown / đang dùng: lấy từ char.Skills cùng phím
-                    local cv = sv
-                    local val = (cv and cv:IsA("NumberValue")) and cv.Value or 0
-                    local using = cv and (tonumber(cv:GetAttribute("UsingSkill")) or 0) > 0
-                    local cdText
-                    if val > 0 then
-                        cdText = (val >= 10) and tostring(math.ceil(val)) or string.format("%.1f", val)
-                    end
-                    local ic = iconFromInfoSkill(ldName) or lookupByName(ldName)
-                    if ic and genericIcons[ic] then ic = nil end
-                    fillSlot(slot, ic, ldName, val > 0, cdText)
-                    slot.Ring.Color = using and Color3.fromRGB(80, 255, 120) or KEY_COLORS[k]
-                elseif sv and not ldMap then
-                    local val = sv:IsA("NumberValue") and sv.Value or 0
-                    local using = (tonumber(sv:GetAttribute("UsingSkill")) or 0) > 0
-                    local cdText
-                    if val > 0 then
-                        cdText = (val >= 10) and tostring(math.ceil(val)) or string.format("%.1f", val)
-                    end
-                    local ic = resolveSkillIcon(sv, char, player)
-                    fillSlot(slot, ic, sv.Name, val > 0, cdText)
-                    slot.Ring.Color = using and Color3.fromRGB(80, 255, 120) or KEY_COLORS[k]
-                else
-                    fillSlot(slot, nil, k, true, nil) -- không có skill ở phím này
-                    slot.Ring.Color = KEY_COLORS[k]
-                end
-            end
+            if slot then fillSlot(slot, k, skills[k], cds[k]) end
         end
     end
 
-    local clearPvpCards
-    function clearPvpCards()
+    local function clearPvpCards()
         for _, p in ipairs(Players:GetPlayers()) do
             local ch = p.Character
             local head = ch and ch:FindFirstChild("Head")
@@ -9733,42 +9229,15 @@ do
                     if p ~= LocalPlayer then
                         pcall(function()
                             local ch = p.Character
-                            local head = ch and ch:FindFirstChild("Head")
-                            local hum = ch and ch:FindFirstChildOfClass("Humanoid")
-                            if not (head and hum) then return end
+                            local head = ch and (ch:FindFirstChild("Head") or ch:FindFirstChild("HumanoidRootPart"))
+                            if not head then return end
                             local g = head:FindFirstChild(CARD_NAME)
-                            if hum.Health <= 0 then
-                                if g then g:Destroy() end
-                                return
-                            end
                             if not g then g = buildCard(head) end
                             refreshCard(g, p, ch)
                         end)
                     end
                 end
             end
-        end
-    end)
-
-    -- Skill của chính mình: lấy hình từ nút skill trên màn hình rồi gán theo tên skill,
-    -- để người khác dùng cùng skill đó cũng có hình.
-    task.spawn(function()
-        while task.wait(2) do
-            pcall(function()
-                local ch = LocalPlayer.Character
-                local folder = ch and ch:FindFirstChild("Skills")
-                if not folder then return end
-                for _, sv in ipairs(folder:GetChildren()) do
-                    local key = tostring(sv:GetAttribute("Key") or sv.Name)
-                    local ic = localButtonIcon(key)
-                    if ic then
-                        local nk = nrm(sv.Name)
-                        if #nk > 2 and IconIndex[nk] ~= ic then IconIndex[nk] = ic; fuzzyCache = {} end
-                        local sn = sv:GetAttribute("SkillName") or sv:GetAttribute("Name")
-                        if type(sn) == "string" and #nrm(sn) > 2 then IconIndex[nrm(sn)] = ic end
-                    end
-                end
-            end)
         end
     end)
 
@@ -9781,15 +9250,6 @@ do
             Config.PvpCardESP = v
             SaveConfig()
             if not v then clearPvpCards() end
-        end
-    })
-    Tabs.PVP:CreateButton({
-        Name = "Quét lại hình skill",
-        Callback = function()
-            skillIconCache = {}; dataNameCache = {}; infoIconCache = {}; infoMods = nil
-            deepSearching = {}; deepDone = {}; ldCache = {}
-            task.spawn(function() pcall(buildSkillInfoIndex) end)
-            task.spawn(function() pcall(buildIconIndex) end)
         end
     })
 end
