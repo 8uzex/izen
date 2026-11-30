@@ -127,7 +127,7 @@ local EN_TRANSLATIONS = {
     ["Tự động mua mồi"] = "Auto Buy Bait", ["Chế tạo mồi"] = "Craft Bait", ["Số lượng chế tạo"] = "Craft Amount",
     ["Tự động chế tạo mồi"] = "Auto Craft Bait", ["Chế tạo cần câu"] = "Craft Rod",
     ["Chọn cần câu"] = "Select Rod", ["Tự động chế tạo cần câu"] = "Auto Craft Rod",
-    ["ESP người chơi"] = "Player ESP", ["ESP thẻ người chơi"] = "Player Card ESP", ["Hiện kỹ năng"] = "Show Skills", ["Hiện vật phẩm"] = "Show Items", ["Khoảng cách tối đa"] = "Max Distance", ["Quét lại hình skill"] = "Rescan Skill Icons", ["Nâng cấp nhân vật"] = "Character Upgrade",
+    ["ESP người chơi"] = "Player ESP", ["ESP skill"] = "Skill ESP", ["Hiện kỹ năng"] = "Show Skills", ["Hiện vật phẩm"] = "Show Items", ["Khoảng cách tối đa"] = "Max Distance", ["Quét lại hình skill"] = "Rescan Skill Icons", ["Nâng cấp nhân vật"] = "Character Upgrade",
     ["Chọn 2 mục nâng cấp"] = "Select 2 Upgrade Stats", ["Phương thức nâng cấp"] = "Upgrade Method",
     ["Tự động tái sinh"] = "Auto Rebirth", ["Kiểm tra tài nguyên"] = "Check Resources",
     ["Hiển thị"] = "Visuals", ["Chống AFK"] = "Anti-AFK", ["Chống quản trị viên"] = "Anti-Admin",
@@ -9415,19 +9415,12 @@ do
     Tabs.PVP:CreateSection("ESP")
     Tabs.PVP:CreateToggle({
         Flag = "PvpCardESP",
-        Name = "ESP thẻ người chơi",
+        Name = "ESP skill",
         CurrentValue = Config.PvpCardESP,
         Callback = function(v)
             Config.PvpCardESP = v
             SaveConfig()
             if not v then clearPvpCards() end
-        end
-    })
-    Tabs.PVP:CreateButton({
-        Name = "Quét lại hình skill",
-        Callback = function()
-            iconCache = {}
-            task.spawn(function() pcall(buildIconIndex) end)
         end
     })
 end
