@@ -9467,6 +9467,71 @@ do
         return name
     end
 
+    -- Game lưu skill ở ReplicatedStorage.Info.Skill.<Tên skill>: đọc hình từ đó
+    -- (thuộc tính, object con, hoặc bảng dữ liệu của ModuleScript nếu có)
+    local function deepIcon(tbl, depth, seen)
+        if type(tbl) ~= "table" or depth > 3 or seen[tbl] then return nil end
+        seen[tbl] = true
+        for k, v in pairs(tbl) do
+            if type(k) == "string" and isIconName(k) and (type(v) == "number" or type(v) == "string") and v ~= "" then
+                return norm(v)
+            end
+        end
+        for k, v in pairs(tbl) do
+            if type(v) == "string" and looksLikeAsset(v) and type(k) == "string" and not k:lower():find("anim")
+                and not k:lower():find("sound") then
+                return norm(v)
+            end
+        end
+        for _, v in pairs(tbl) do
+            if type(v) == "table" then
+                local r = deepIcon(v, depth + 1, seen)
+                if r then return r end
+            end
+        end
+        return nil
+    end
+
+    local function infoSkillNode(name)
+        local info = ReplicatedStorage:FindFirstChild("Info")
+        local root = info and info:FindFirstChild("Skill")
+        return root, root and root:FindFirstChild(name)
+    end
+
+    local infoIconCache = {}
+    local function iconFromInfoSkill(name)
+        local c = infoIconCache[name]
+        if c ~= nil then return c or nil end
+        local root, node = infoSkillNode(name)
+        local r
+        if node then
+            r = iconOf(node) or iconFromChildren(node)
+            if not r then
+                local mods = {}
+                if node:IsA("ModuleScript") then mods[1] = node end
+                for _, d in ipairs(node:GetDescendants()) do
+                    if d:IsA("ModuleScript") then mods[#mods + 1] = d end
+                end
+                for _, m in ipairs(mods) do
+                    local ok, data = pcall(require, m)
+                    if ok and type(data) == "table" then
+                        r = deepIcon(data, 0, {})
+                        if r then break end
+                    end
+                end
+            end
+        end
+        if not r and root and root:IsA("ModuleScript") then
+            local ok, data = pcall(require, root)
+            if ok and type(data) == "table" then
+                local entry = data[name]
+                r = deepIcon(type(entry) == "table" and entry or data, 0, {})
+            end
+        end
+        infoIconCache[name] = r or false
+        return r
+    end
+
     local skillIconCache = {}
     local function resolveSkillIcon(sv, ownerChar, plr)
         local key = tostring(sv:GetAttribute("Key") or sv.Name):upper()
@@ -9484,7 +9549,7 @@ do
                 if type(v) == "string" then r = lookupByName(v) if r then break end end
             end
         end
-        r = r or lookupByName(sv.Name)
+        r = r or lookupByName(sv.Name) or iconFromInfoSkill(sv.Name)
         if not r and isOwn then r = localButtonIcon(key) end
         if not r and plr then
             local nm = skillNameFromData(plr, key)
@@ -9511,6 +9576,28 @@ do
             for _, c in ipairs(sv:GetChildren()) do kids[#kids + 1] = c.ClassName .. ":" .. c.Name end
             print(string.format("[Uzex][PVP] no icon | %s | %s (%s) | attrs[%s] | children[%s]",
                 plr.Name, sv.Name, sv.ClassName, table.concat(attrs, ", "), table.concat(kids, ", ")))
+        end
+        if not loggedMissing["info|" .. sv.Name] then
+            loggedMissing["info|" .. sv.Name] = true
+            local root, node = infoSkillNode(sv.Name)
+            if node then
+                local attrs, kids = {}, {}
+                for k, v in pairs(node:GetAttributes()) do attrs[#attrs + 1] = k .. "=" .. tostring(v) end
+                for _, c in ipairs(node:GetDescendants()) do
+                    if #kids < 25 then kids[#kids + 1] = c.ClassName .. ":" .. c.Name end
+                end
+                local keys = {}
+                if node:IsA("ModuleScript") then
+                    local ok, data = pcall(require, node)
+                    if ok and type(data) == "table" then
+                        for k, v in pairs(data) do if #keys < 25 then keys[#keys + 1] = tostring(k) .. ":" .. type(v) end end
+                    end
+                end
+                print(string.format("[Uzex][PVP] info.Skill.%s | %s | attrs[%s] | desc[%s] | keys[%s]",
+                    sv.Name, node.ClassName, table.concat(attrs, ", "), table.concat(kids, ", "), table.concat(keys, ", ")))
+            else
+                print("[Uzex][PVP] info.Skill has no entry for " .. sv.Name .. " (root=" .. tostring(root) .. ")")
+            end
         end
         if not loggedData[plr.UserId] then
             loggedData[plr.UserId] = true
@@ -9650,7 +9737,7 @@ do
     Tabs.PVP:CreateButton({
         Name = "Quét lại hình skill",
         Callback = function()
-            skillIconCache = {}; dataNameCache = {}
+            skillIconCache = {}; dataNameCache = {}; infoIconCache = {}
             task.spawn(function() pcall(buildIconIndex) end)
         end
     })
