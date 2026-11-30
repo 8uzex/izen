@@ -9172,6 +9172,173 @@ do
         return skills
     end
 
+    ---------------------------------------------------------------------------
+    -- Hình skill: tìm theo tên skill
+    --   1) ReplicatedStorage.Info.Skill / Info.SupportSkill.<tên> (thuộc tính, object con, ModuleScript)
+    --   2) Bảng tra tên -> hình quét 1 lần trong ReplicatedStorage + PlayerGui
+    --   3) Hình trên nút skill của chính mình (gán theo tên để người khác dùng chung)
+    ---------------------------------------------------------------------------
+    local function nrm(str) return (tostring(str):lower():gsub("[^%w]", "")) end
+
+    local function norm(v)
+        if type(v) == "number" and v > 0 then return "rbxassetid://" .. math.floor(v) end
+        if type(v) == "string" and v ~= "" then
+            if v:match("^%d+$") then return "rbxassetid://" .. v end
+            return v
+        end
+        return nil
+    end
+
+    local ICON_WORDS = { "icon", "image", "thumb", "texture", "img", "logo", "picture", "sprite" }
+    local function isIconName(n)
+        n = tostring(n):lower()
+        for _, w in ipairs(ICON_WORDS) do if n:find(w, 1, true) then return true end end
+        return false
+    end
+    local function looksLikeAsset(v)
+        return type(v) == "string" and (v:find("rbxassetid://", 1, true) or v:find("rbxasset://", 1, true)
+            or v:find("roblox.com/asset", 1, true)) ~= nil
+    end
+
+    local function iconOf(obj)
+        if not obj then return nil end
+        local ok, attrs = pcall(obj.GetAttributes, obj)
+        if ok and attrs then
+            for k, v in pairs(attrs) do
+                if type(v) == "string" and (looksLikeAsset(v) or (isIconName(k) and v ~= "")) then return norm(v) end
+                if type(v) == "number" and isIconName(k) and v > 0 then return norm(v) end
+            end
+        end
+        if obj:IsA("ImageLabel") or obj:IsA("ImageButton") then return norm(obj.Image) end
+        if obj:IsA("Decal") or obj:IsA("Texture") then return norm(obj.Texture) end
+        if obj:IsA("StringValue") and (looksLikeAsset(obj.Value) or isIconName(obj.Name)) then return norm(obj.Value) end
+        if (obj:IsA("IntValue") or obj:IsA("NumberValue")) and isIconName(obj.Name) then return norm(obj.Value) end
+        return nil
+    end
+
+    local function iconFromChildren(obj)
+        for _, d in ipairs(obj:GetDescendants()) do
+            local n = d.Name:lower()
+            if not (n:find("lock") or n == "cd" or n:find("cooldown") or n:find("bg") or n:find("background")) then
+                local r = iconOf(d)
+                if r then return r end
+            end
+        end
+        return nil
+    end
+
+    local function deepIcon(tbl, depth, seen)
+        if type(tbl) ~= "table" or depth > 3 or seen[tbl] then return nil end
+        seen[tbl] = true
+        for k, v in pairs(tbl) do
+            if type(k) == "string" and isIconName(k) and (type(v) == "number" or type(v) == "string") and v ~= "" then
+                return norm(v)
+            end
+        end
+        for k, v in pairs(tbl) do
+            if type(k) == "string" and looksLikeAsset(v) and not k:lower():find("anim") and not k:lower():find("sound") then
+                return norm(v)
+            end
+        end
+        for _, v in pairs(tbl) do
+            if type(v) == "table" then
+                local r = deepIcon(v, depth + 1, seen)
+                if r then return r end
+            end
+        end
+        return nil
+    end
+
+    local function iconFromInfo(name)
+        local info = ReplicatedStorage:FindFirstChild("Info")
+        if not info then return nil end
+        for _, rn in ipairs({ "Skill", "SupportSkill" }) do
+            local root = info:FindFirstChild(rn)
+            if root then
+                local node = root:FindFirstChild(name)
+                if node then
+                    local r = iconOf(node) or iconFromChildren(node)
+                    if not r and node:IsA("ModuleScript") then
+                        local data = GetModuleData(node)
+                        if data then r = deepIcon(data, 0, {}) end
+                    end
+                    if r then return r end
+                end
+                if root:IsA("ModuleScript") then
+                    local data = GetModuleData(root)
+                    local entry = data and data[name]
+                    if type(entry) == "table" then
+                        local r = deepIcon(entry, 0, {})
+                        if r then return r end
+                    end
+                end
+            end
+        end
+        return nil
+    end
+
+    -- Bảng tra tên -> hình (quét 1 lần, chạy nền, nhường khung hình để không lag)
+    local IconIndex = {}
+    local GENERIC = { icon = true, image = true, frame = true, button = true, skill = true, skills = true,
+        imagelabel = true, imagebutton = true, background = true, bg = true, texture = true, decal = true }
+    local function buildIconIndex()
+        local idx = {}
+        local all = ReplicatedStorage:GetDescendants()
+        local pg = LocalPlayer:FindFirstChild("PlayerGui")
+        if pg then for _, d in ipairs(pg:GetDescendants()) do all[#all + 1] = d end end
+        for i, inst in ipairs(all) do
+            if i % 400 == 0 then task.wait() end
+            local r = iconOf(inst)
+            if r then
+                local named = (inst.Parent and inst.Parent ~= ReplicatedStorage) and inst.Parent or inst
+                for _, nm in ipairs({ named.Name, named.Parent and named.Parent.Name or "" }) do
+                    local k = nrm(nm)
+                    if #k > 2 and not GENERIC[k] and idx[k] == nil then idx[k] = r end
+                end
+            end
+        end
+        for k, v in pairs(IconIndex) do idx[k] = v end -- giữ hình đã học từ nút skill
+        IconIndex = idx
+    end
+    task.spawn(function() pcall(buildIconIndex) end)
+
+    local iconCache = {}
+    local function skillIcon(name)
+        if not name or name == "" then return nil end
+        local c = iconCache[name]
+        if c and (c.icon or os.clock() - c.t < 3) then return c.icon end
+        local r = iconFromInfo(name) or IconIndex[nrm(name)]
+        iconCache[name] = { icon = r, t = os.clock() }
+        return r
+    end
+
+    -- Học hình từ nút skill trên màn hình của chính mình
+    task.spawn(function()
+        while task.wait(2) do
+            pcall(function()
+                local frame = SkillBtnFrame
+                local mine = getSkills(LocalPlayer.UserId)
+                if not frame then return end
+                for key, name in pairs(mine) do
+                    if name ~= "" then
+                        local btn = frame:FindFirstChild(key)
+                        if not btn then
+                            for _, c in ipairs(frame:GetChildren()) do
+                                if tostring(c:GetAttribute("Key") or "") == key then btn = c break end
+                            end
+                        end
+                        local ic = btn and (iconOf(btn) or iconFromChildren(btn))
+                        local k = nrm(name)
+                        if ic and #k > 2 and IconIndex[k] ~= ic then
+                            IconIndex[k] = ic
+                            iconCache[name] = nil
+                        end
+                    end
+                end
+            end)
+        end
+    end)
+
     -- Cooldown: đọc từ Character.Skills (NumberValue theo phím, Value = số giây còn lại)
     local function getCooldowns(char)
         local cds = {}
@@ -9189,9 +9356,13 @@ do
     local function fillSlot(slot, key, name, cd)
         local has = name and name ~= ""
         local onCd = has and cd and cd > 0
-        slot.Image = ""
+        local icon = has and skillIcon(name) or nil
+        slot.Image = icon or ""
+        slot.ImageTransparency = onCd and 0.65 or 0
         if onCd then
             slot.Txt.Text = (cd >= 10) and tostring(math.ceil(cd)) or string.format("%.1f", cd)
+        elseif icon then
+            slot.Txt.Text = "" -- có hình thì không cần chữ
         else
             slot.Txt.Text = has and name or key
         end
@@ -9250,6 +9421,13 @@ do
             Config.PvpCardESP = v
             SaveConfig()
             if not v then clearPvpCards() end
+        end
+    })
+    Tabs.PVP:CreateButton({
+        Name = "Quét lại hình skill",
+        Callback = function()
+            iconCache = {}
+            task.spawn(function() pcall(buildIconIndex) end)
         end
     })
 end
