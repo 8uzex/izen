@@ -9586,54 +9586,34 @@ do
         end)
     end
 
-    -- Skill đang trang bị thật của từng người: ReplicatedStorage.Data[UserId].Hotbar
-    -- (char.Skills chỉ có tên chung như Rage nên không phản ánh skill riêng của mỗi người)
-    local hbCache = {}
-    local function keyFromName(n)
-        n = tostring(n):upper()
-        n = n:gsub("^SKILL[_ ]?", "")
-        n = n:gsub("^SLOT[_ ]?", "")
-        if KEY_COLORS[n] then return n end
-        local i = tonumber(n)
-        if i and KEYS[i] then return KEYS[i] end
-        return nil
-    end
-
-    local function hotbarNames(plr)
-        if not skillInfoBuilt then return nil end
-        local hit = hbCache[plr.UserId]
-        if hit and os.clock() - hit.t < 2 then return hit.map end
-        local map
+    -- Skill của từng người chơi (theo module NNVN Skills ESP):
+    --   Z X C V = Data[UserId].FishingRodInventory[<cần đang cầm>].Skill (StringValue tên Z / X / C / V)
+    --   R T     = Data[UserId].PVP.SupportR / SupportT
+    local ldCache = {}
+    local function loadoutNames(plr)
+        local hit = ldCache[plr.UserId]
+        if hit and os.clock() - hit.t < 1.5 then return hit.map end
+        local map = {}
         local data = DataFolder:FindFirstChild(tostring(plr.UserId))
-        local hb = data and data:FindFirstChild("Hotbar")
-        if hb then
-            map = {}
-            local seq = {}
-            local function known(v) return type(v) == "string" and v ~= "" and SkillInfo[nrm(v)] ~= nil end
-            local function consider(label, parentLabel, val)
-                if not known(val) then return end
-                local k = keyFromName(label) or (parentLabel and keyFromName(parentLabel))
-                if k then
-                    if not map[k] then map[k] = val end
-                else
-                    seq[#seq + 1] = val
+        if data then
+            local rod = data:FindFirstChild("FishingRod")
+            local inv = data:FindFirstChild("FishingRodInventory")
+            local rodFolder = rod and inv and inv:FindFirstChild(tostring(rod.Value))
+            local sf = rodFolder and rodFolder:FindFirstChild("Skill")
+            if sf then
+                for _, c in ipairs(sf:GetChildren()) do
+                    local k = c.Name:upper()
+                    if c:IsA("StringValue") and c.Value ~= "" and KEY_COLORS[k] then map[k] = c.Value end
                 end
             end
-            for an, av in pairs(hb:GetAttributes()) do consider(an, nil, av) end
-            for _, d in ipairs(hb:GetDescendants()) do
-                if d:IsA("StringValue") then consider(d.Name, d.Parent and d.Parent.Name, d.Value) end
-                if d:IsA("ValueBase") and known(d.Name) then
-                    local k = keyFromName(tostring(d.Value))
-                    if k and not map[k] then map[k] = d.Name end
-                end
-                for an, av in pairs(d:GetAttributes()) do consider(an, d.Name, av) end
+            local pvp = data:FindFirstChild("PVP")
+            for _, k in ipairs({ "R", "T" }) do
+                local v = pvp and pvp:FindFirstChild("Support" .. k)
+                if v and v:IsA("ValueBase") and tostring(v.Value) ~= "" then map[k] = tostring(v.Value) end
             end
-            if next(map) == nil and #seq > 0 and #seq <= #KEYS then
-                for i, nm in ipairs(seq) do map[KEYS[i]] = nm end
-            end
-            if next(map) == nil then map = nil end
         end
-        hbCache[plr.UserId] = { t = os.clock(), map = map }
+        if next(map) == nil then map = nil end
+        ldCache[plr.UserId] = { t = os.clock(), map = map }
         return map
     end
 
@@ -9698,25 +9678,27 @@ do
                 if KEY_COLORS[k] and not byKey[k] then byKey[k] = sv end
             end
         end
-        local hbMap = hotbarNames(player)
+        local ldMap = loadoutNames(player)
         for _, k in ipairs(KEYS) do
             local slot = card.Grid:FindFirstChild("Slot" .. k, true)
             local sv = byKey[k]
-            local hbName = hbMap and hbMap[k]
+            local ldName = ldMap and ldMap[k]
             if slot then
-                if hbName then
-                    -- skill thật của người này (từ Hotbar): hình theo đúng tên, không dùng hình đoán
-                    local val = (sv and sv:IsA("NumberValue")) and sv.Value or 0
-                    local using = sv and (tonumber(sv:GetAttribute("UsingSkill")) or 0) > 0
+                if ldName then
+                    -- skill thật của người này (từ dữ liệu cần câu / PVP): hình theo đúng tên, không dùng hình đoán
+                    -- cooldown / đang dùng: lấy từ char.Skills cùng phím
+                    local cv = sv
+                    local val = (cv and cv:IsA("NumberValue")) and cv.Value or 0
+                    local using = cv and (tonumber(cv:GetAttribute("UsingSkill")) or 0) > 0
                     local cdText
                     if val > 0 then
                         cdText = (val >= 10) and tostring(math.ceil(val)) or string.format("%.1f", val)
                     end
-                    local ic = iconFromInfoSkill(hbName) or lookupByName(hbName)
+                    local ic = iconFromInfoSkill(ldName) or lookupByName(ldName)
                     if ic and genericIcons[ic] then ic = nil end
-                    fillSlot(slot, ic, hbName, val > 0, cdText)
+                    fillSlot(slot, ic, ldName, val > 0, cdText)
                     slot.Ring.Color = using and Color3.fromRGB(80, 255, 120) or KEY_COLORS[k]
-                elseif sv then
+                elseif sv and not ldMap then
                     local val = sv:IsA("NumberValue") and sv.Value or 0
                     local using = (tonumber(sv:GetAttribute("UsingSkill")) or 0) > 0
                     local cdText
@@ -9805,7 +9787,7 @@ do
         Name = "Quét lại hình skill",
         Callback = function()
             skillIconCache = {}; dataNameCache = {}; infoIconCache = {}; infoMods = nil
-            deepSearching = {}; deepDone = {}; hbCache = {}
+            deepSearching = {}; deepDone = {}; ldCache = {}
             task.spawn(function() pcall(buildSkillInfoIndex) end)
             task.spawn(function() pcall(buildIconIndex) end)
         end
