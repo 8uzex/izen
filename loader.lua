@@ -9262,9 +9262,11 @@ do
         local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(1, 0); c.Parent = slot
         local s = Instance.new("UIStroke"); s.Name = "Ring"; s.Thickness = 2; s.Color = color; s.Parent = slot
         local t = Instance.new("TextLabel")
-        t.Name = "Txt"; t.Size = UDim2.new(1, 0, 1, 0); t.BackgroundTransparency = 1
+        t.Name = "Txt"; t.Size = UDim2.new(0.84, 0, 0.5, 0); t.Position = UDim2.new(0.08, 0, 0.25, 0)
+        t.BackgroundTransparency = 1
         t.Font = Enum.Font.GothamBold; t.TextSize = 14; t.TextColor3 = Color3.new(1, 1, 1)
-        t.Text = ""; t.Parent = slot
+        t.TextScaled = true; t.Text = ""; t.Parent = slot
+        local tc = Instance.new("UITextSizeConstraint"); tc.MaxTextSize = 14; tc.MinTextSize = 5; tc.Parent = t
         return slot
     end
 
@@ -9677,7 +9679,92 @@ do
         return r
     end
 
+    -- Tìm sâu (chạy nền, 1 lần / skill): skill không có trong Info.Skill (vd Rage, skill thức tỉnh)
+    -- -> quét object trùng tên + mọi ModuleScript trong ReplicatedStorage (khóa trùng tên hoặc Name = tên skill)
+    local deepSearching, deepDone = {}, {}
     local skillIconCache = {}
+    local NAME_FIELDS = { "Name", "DisplayName", "SkillName", "Skill" }
+    local function findEntryDeep(tbl, lname, depth, seen)
+        if type(tbl) ~= "table" or depth > 6 or seen[tbl] then return nil end
+        seen[tbl] = true
+        for _, f in ipairs(NAME_FIELDS) do
+            local v = rawget(tbl, f)
+            if type(v) == "string" and nrm(v) == lname then
+                local ic = deepIcon(tbl, 0, {})
+                if ic then return ic end
+            end
+        end
+        for k, v in pairs(tbl) do
+            if type(k) == "string" and type(v) == "table" and nrm(k) == lname then
+                local ic = deepIcon(v, 0, {})
+                if ic then return ic end
+            end
+        end
+        for _, v in pairs(tbl) do
+            if type(v) == "table" then
+                local r = findEntryDeep(v, lname, depth + 1, seen)
+                if r then return r end
+            end
+        end
+        return nil
+    end
+
+    local function deepSearchIcon(name)
+        local lname = nrm(name)
+        if #lname <= 2 or deepSearching[lname] or deepDone[lname] then return end
+        deepSearching[lname] = true
+        task.spawn(function()
+            local found, where
+            pcall(function()
+                local n = 0
+                local roots = { ReplicatedStorage, game:GetService("StarterGui"), game:GetService("ReplicatedFirst"),
+                    game:GetService("StarterPack"), LocalPlayer:FindFirstChild("PlayerGui") }
+                -- 1) object trùng tên skill ở bất kỳ đâu
+                for _, root in ipairs(roots) do
+                    for _, d in ipairs(root:GetDescendants()) do
+                        n = n + 1
+                        if n % 300 == 0 then task.wait() end
+                        if nrm(d.Name) == lname then
+                            local r
+                            if d:IsA("ModuleScript") then
+                                local data = GetModuleData(d)
+                                if data then r = deepIcon(data, 0, {}) end
+                            else
+                                r = iconOf(d) or iconFromChildren(d)
+                            end
+                            if r then found, where = r, d:GetFullName() break end
+                        end
+                    end
+                    if found then break end
+                end
+                -- 2) bảng dữ liệu trong mọi ModuleScript của ReplicatedStorage
+                if not found then
+                    local m = 0
+                    for _, d in ipairs(ReplicatedStorage:GetDescendants()) do
+                        if d:IsA("ModuleScript") and not skipModule(d) then
+                            m = m + 1
+                            if m % 8 == 0 then task.wait() end
+                            local data = GetModuleData(d)
+                            if data then
+                                local r = findEntryDeep(data, lname, 0, {})
+                                if r then found, where = r, d:GetFullName() break end
+                            end
+                        end
+                    end
+                end
+            end)
+            deepSearching[lname] = nil
+            deepDone[lname] = true
+            if found then
+                IconIndex[lname] = found
+                fuzzyCache = {}; skillIconCache = {}; infoIconCache = {}
+                print("[Uzex][PVP] deep search found icon for " .. tostring(name) .. " in " .. tostring(where))
+            else
+                print("[Uzex][PVP] deep search: no icon anywhere for " .. tostring(name) .. " (ô sẽ hiện tên skill)")
+            end
+        end)
+    end
+
     local function resolveSkillIcon(sv, ownerChar, plr)
         local key = tostring(sv:GetAttribute("Key") or sv.Name):upper()
         local isOwn = ownerChar == LocalPlayer.Character
@@ -9706,6 +9793,7 @@ do
                 if type(v) == "string" then r = lookupByName(v) if r then break end end
             end
         end
+        if not r then deepSearchIcon(sv.Name) end
         skillIconCache[cacheKey] = { icon = r, t = os.clock() }
         return r
     end
@@ -9808,7 +9896,7 @@ do
                     end
                     local ic = resolveSkillIcon(sv, char, player)
                     if not ic then pcall(logMissing, sv, player) end
-                    fillSlot(slot, ic, k, val > 0, cdText)
+                    fillSlot(slot, ic, sv.Name, val > 0, cdText)
                     slot.Ring.Color = using and Color3.fromRGB(80, 255, 120) or KEY_COLORS[k]
                 else
                     fillSlot(slot, nil, k, true, nil) -- không có skill ở phím này
@@ -9889,6 +9977,7 @@ do
         Name = "Quét lại hình skill",
         Callback = function()
             skillIconCache = {}; dataNameCache = {}; infoIconCache = {}; infoMods = nil
+            deepSearching = {}; deepDone = {}
             task.spawn(function() pcall(buildSkillInfoIndex) end)
             task.spawn(function() pcall(buildIconIndex) end)
         end
