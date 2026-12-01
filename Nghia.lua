@@ -421,12 +421,21 @@ local function LockBar(ctx)
     local barPosConn = nil
     local boundBar = nil
 
+    -- ScreenGui dùng .Enabled, GuiObject dùng .Visible (đọc nhầm sẽ báo lỗi)
+    local function guiShown(g)
+        if not g then return false end
+        if g:IsA("ScreenGui") then return g.Enabled end
+        if g:IsA("GuiObject") then return g.Visible end
+        return false
+    end
+
     local function LockFishingBar()
         if isLockingBar then return end
         if UzexFilter.Skip or UzexFilter.SkippingFish then return end
         if UzexFilter.SecretFarmAllowed() then return end
-        if not ctx.getFishingGui() or not ctx.getFishingGui().Visible or not ctx.getFishingBar() then return end
         if not (Config.AutoReel or Config.AutoMiniGame or Config.AutoBoss or Config.AutoSecretBoss) then return end
+        local gui, bar = ctx.getFishingGui(), ctx.getFishingBar()
+        if not gui or not bar or not bar.Parent or not guiShown(gui) then return end
         isLockingBar = true
         local char = ctx.getChar()
         if char and (tonumber(char:GetAttribute("GuildPower")) or 0) < 99999999 then
@@ -442,21 +451,24 @@ local function LockBar(ctx)
             end)
         end
         pcall(function()
-            ctx.getFishingBar():TweenPosition(CENTER_BAR_POS, Enum.EasingDirection.InOut, Enum.EasingStyle.Linear, 0, true)
-            ctx.getFishingBar().Position = CENTER_BAR_POS
+            bar:TweenPosition(CENTER_BAR_POS, Enum.EasingDirection.InOut, Enum.EasingStyle.Linear, 0, true)
+            bar.Position = CENTER_BAR_POS
         end)
         isLockingBar = false
     end
 
     local function BindFishingBarLock()
-        if ctx.getFishingBar() and ctx.getFishingBar() ~= boundBar then
+        local bar = ctx.getFishingBar()
+        if bar and bar ~= boundBar then
             if barPosConn then
                 pcall(function() barPosConn:Disconnect() end)
                 barPosConn = nil
             end
-            boundBar = ctx.getFishingBar()
-            barPosConn = ctx.getFishingBar():GetPropertyChangedSignal("Position"):Connect(function()
-                if not isLockingBar and ctx.getFishingBar().Position.X.Scale ~= 0.5 then
+            boundBar = bar
+            barPosConn = bar:GetPropertyChangedSignal("Position"):Connect(function()
+                -- dùng bar đã bind, KHÔNG gọi getFishingBar() (có thể trả nil -> lỗi, thanh không khóa nữa)
+                if isLockingBar or not bar.Parent then return end
+                if math.abs(bar.Position.X.Scale - 0.5) > 0.001 then
                     LockFishingBar()
                 end
             end)
@@ -962,7 +974,7 @@ local function StandaloneCtx()
     local Players = game:GetService("Players")
     local HttpService = game:GetService("HttpService")
     local CFG = "UZEXHub/HeavyweighFishingConfig.json"
-    local DEFAULTS = { AutoExecute = false, AutoReel = false, PvpCardESP = false }
+    local DEFAULTS = { AutoExecute = false, AutoReel = false, AutoMiniGame = false, AutoBoss = false, AutoSecretBoss = false, PvpCardESP = false }
     local Config = {}
     local function resetConfig()
         for k in pairs(Config) do Config[k] = nil end
@@ -1001,32 +1013,58 @@ local function StandaloneCtx()
     -- Dò GUI câu cá theo tên (đoán): gui = tên chứa fishing/reel/catch đang hiện,
     -- bar = con có tên chứa "bar". Nếu sai, bấm nút debug để xem tên thật.
     local cache = { t = 0 }
+    -- Hiện thật sự = chính nó và mọi cha đều hiện (Visible / Enabled)
+    local function isShown(d)
+        while d do
+            if d:IsA("GuiObject") then
+                if not d.Visible then return false end
+            elseif d:IsA("LayerCollector") then
+                return d.Enabled
+            end
+            d = d.Parent
+        end
+        return false
+    end
+    local function isBarName(d)
+        if not d:IsA("GuiObject") then return false end
+        local n = d.Name:lower()
+        return n:find("bar") ~= nil
+            and not (n:find("bg") or n:find("background") or n:find("progress") or n:find("fill"))
+    end
+    local function findBar(root)
+        if isBarName(root) and isShown(root) then return root end
+        for _, d in ipairs(root:GetDescendants()) do
+            if isBarName(d) and isShown(d) then return d end
+        end
+    end
     local function scan()
-        if os.clock() - cache.t < 1 then return end
+        -- thanh cũ còn dùng được thì giữ, khỏi quét lại cả PlayerGui
+        if cache.bar and cache.bar.Parent and isShown(cache.bar) then return end
+        if os.clock() - cache.t < 0.5 then return end
         cache.t = os.clock()
         cache.gui, cache.bar = nil, nil
         local pg = LP:FindFirstChild("PlayerGui")
         if not pg then return end
         for _, d in ipairs(pg:GetDescendants()) do
-            if d:IsA("GuiObject") and d.Visible then
+            if d:IsA("GuiObject") or d:IsA("ScreenGui") then
                 local n = d.Name:lower()
-                if (n:find("fishing") or n:find("reel") or n:find("catch")) and #d:GetChildren() > 0 then
-                    cache.gui = d
-                    break
-                end
-            end
-        end
-        if cache.gui then
-            for _, d in ipairs(cache.gui:GetDescendants()) do
-                if d:IsA("GuiObject") then
-                    local n = d.Name:lower()
-                    if n:find("bar") and not (n:find("bg") or n:find("background") or n:find("progress") or n:find("fill")) then
-                        cache.bar = d
+                if (n:find("fishing") or n:find("reel") or n:find("catch")) and isShown(d) then
+                    local bar = findBar(d)
+                    if bar then
+                        cache.gui, cache.bar = d, bar
                         break
                     end
                 end
             end
         end
+    end
+    local function realFishing()
+        local pg = LP:FindFirstChild("PlayerGui")
+        local main = pg and pg:FindFirstChild("MainGui")
+        local fg = main and main:FindFirstChild("Fishing")
+        local bf = fg and fg:FindFirstChild("BarFrame")
+        local bar = bf and bf:FindFirstChild("Bar")
+        if fg and bar then return fg, bar end
     end
     return {
         Config = Config,
@@ -1041,8 +1079,20 @@ local function StandaloneCtx()
         UzexFilter = { Skip = false, SkippingFish = false, SecretFarmAllowed = function() return false end },
         getChar = function() return LP.Character end,
         -- Các hàm dưới phụ thuộc giao diện game, script chính cần cấp lại:
-        getFishingGui = function() scan() return cache.gui end,
-        getFishingBar = function() scan() return cache.bar end,
+        -- Đường dẫn thật của game (lấy từ loader.lua): MainGui.Fishing.BarFrame.Bar
+        -- Không thấy thì mới quay về dò theo tên.
+        getFishingGui = function()
+            local g = realFishing()
+            if g then return g end
+            scan()
+            return cache.gui
+        end,
+        getFishingBar = function()
+            local g, bar = realFishing()
+            if bar then return bar end
+            scan()
+            return cache.bar
+        end,
         Debug = function()
             local pg = LP:FindFirstChild("PlayerGui")
             if not pg then return end
@@ -1057,7 +1107,10 @@ local function StandaloneCtx()
                 end
             end
         end,
-        getStats = function() return nil end,
+        getStats = function()
+            local c = LP.Character
+            return c and c:FindFirstChild("Stats")
+        end,
         getSkillBtnFrame = function() return nil end,
     }
 end
