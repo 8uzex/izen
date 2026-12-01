@@ -879,7 +879,26 @@ local function Mount(ctx)
     local win = ctx.Library:CreateWindow({ Name = "UZEX Hub" })
     local tabMain = win:CreateTab("Chính")
     local tabPvp = win:CreateTab("PVP")
+    local tabCfg = win:CreateTab("Cấu hình")
     local ui = { Window = win }
+
+    -- Ghi nhớ các toggle để "Tải lại"/"Đặt lại" cập nhật được giao diện
+    local FLAG_KEY = { AutoExecuteToggle = "AutoExecute", AutoReelToggle = "AutoReel", PvpCardESP = "PvpCardESP" }
+    local toggles = {}
+    local function track(tab)
+        local orig = tab.CreateToggle
+        tab.CreateToggle = function(self, o)
+            local api = orig(self, o)
+            if o and o.Flag then toggles[o.Flag] = api end
+            return api
+        end
+    end
+    track(tabMain); track(tabPvp)
+    local function applyToggles()
+        for flag, key in pairs(FLAG_KEY) do
+            if toggles[flag] then toggles[flag]:Set(ctx.Config[key] == true) end
+        end
+    end
 
     local function try(name, fn)
         local ok, err = pcall(fn)
@@ -898,11 +917,39 @@ local function Mount(ctx)
     try("Khóa thanh bắt cá", function()
         ui.LockBar = LockBar(ctx)
         ui.LockBar.CreateUI(tabMain)
+        -- LockBar chỉ định nghĩa hàm Bind/Lock, phải có vòng lặp gọi chúng
+        task.spawn(function()
+            while task.wait(0.05) do
+                local c = ctx.Config
+                if c.AutoReel or c.AutoMiniGame or c.AutoBoss or c.AutoSecretBoss then
+                    pcall(ui.LockBar.Bind)
+                    pcall(ui.LockBar.Lock)
+                end
+            end
+        end)
+        if ctx.Debug then
+            tabMain:CreateButton({ Name = "In GUI câu cá (debug, F9)", Callback = ctx.Debug })
+        end
     end)
     try("ESP skill", function()
         ctx.Tab = tabPvp
         ui.EspSkill = EspSkill(ctx)
     end)
+    if ctx.SaveConfigNow then
+        tabCfg:CreateSection("Lưu cấu hình")
+        tabCfg:CreateButton({ Name = "Lưu ngay", Callback = function()
+            local ok = ctx.SaveConfigNow()
+            ctx.Library:Notify({ Title = "Cấu hình", Content = ok and "Đã lưu." or "Không ghi được file.", Duration = 3 })
+        end })
+        tabCfg:CreateButton({ Name = "Tải lại từ file", Callback = function()
+            ctx.LoadConfig(); applyToggles()
+            ctx.Library:Notify({ Title = "Cấu hình", Content = "Đã tải lại.", Duration = 3 })
+        end })
+        tabCfg:CreateButton({ Name = "Đặt lại mặc định", Callback = function()
+            ctx.ResetConfig(); applyToggles(); ctx.SaveConfigNow()
+            ctx.Library:Notify({ Title = "Cấu hình", Content = "Đã đặt lại mặc định.", Duration = 3 })
+        end })
+    end
     return ui
 end
 
@@ -915,22 +962,78 @@ local function StandaloneCtx()
     local Players = game:GetService("Players")
     local HttpService = game:GetService("HttpService")
     local CFG = "UZEXHub/HeavyweighFishingConfig.json"
+    local DEFAULTS = { AutoExecute = false, AutoReel = false, PvpCardESP = false }
     local Config = {}
-    pcall(function()
-        if isfile and isfile(CFG) then
-            local d = HttpService:JSONDecode(readfile(CFG))
-            if type(d) == "table" then Config = d end
-        end
-    end)
+    local function resetConfig()
+        for k in pairs(Config) do Config[k] = nil end
+        for k, v in pairs(DEFAULTS) do Config[k] = v end
+    end
+    local function loadConfig()
+        resetConfig()
+        local ok = pcall(function()
+            if isfile and isfile(CFG) then
+                local d = HttpService:JSONDecode(readfile(CFG))
+                if type(d) == "table" then
+                    for k, v in pairs(d) do Config[k] = v end
+                end
+            end
+        end)
+        return ok
+    end
+    local function writeConfig()
+        return pcall(function()
+            if makefolder and isfolder and not isfolder("UZEXHub") then makefolder("UZEXHub") end
+            writefile(CFG, HttpService:JSONEncode(Config))
+        end)
+    end
+    loadConfig()
+    -- Gộp nhiều lần bật/tắt liên tiếp thành 1 lần ghi file
+    local saveQueued = false
+    local function saveConfig()
+        if saveQueued then return end
+        saveQueued = true
+        task.delay(0.3, function()
+            saveQueued = false
+            writeConfig()
+        end)
+    end
     local LP = Players.LocalPlayer
+    -- Dò GUI câu cá theo tên (đoán): gui = tên chứa fishing/reel/catch đang hiện,
+    -- bar = con có tên chứa "bar". Nếu sai, bấm nút debug để xem tên thật.
+    local cache = { t = 0 }
+    local function scan()
+        if os.clock() - cache.t < 1 then return end
+        cache.t = os.clock()
+        cache.gui, cache.bar = nil, nil
+        local pg = LP:FindFirstChild("PlayerGui")
+        if not pg then return end
+        for _, d in ipairs(pg:GetDescendants()) do
+            if d:IsA("GuiObject") and d.Visible then
+                local n = d.Name:lower()
+                if (n:find("fishing") or n:find("reel") or n:find("catch")) and #d:GetChildren() > 0 then
+                    cache.gui = d
+                    break
+                end
+            end
+        end
+        if cache.gui then
+            for _, d in ipairs(cache.gui:GetDescendants()) do
+                if d:IsA("GuiObject") then
+                    local n = d.Name:lower()
+                    if n:find("bar") and not (n:find("bg") or n:find("background") or n:find("progress") or n:find("fill")) then
+                        cache.bar = d
+                        break
+                    end
+                end
+            end
+        end
+    end
     return {
         Config = Config,
-        SaveConfig = function()
-            pcall(function()
-                if makefolder and isfolder and not isfolder("UZEXHub") then makefolder("UZEXHub") end
-                writefile(CFG, HttpService:JSONEncode(Config))
-            end)
-        end,
+        SaveConfig = saveConfig,
+        SaveConfigNow = writeConfig,
+        LoadConfig = loadConfig,
+        ResetConfig = resetConfig,
         Players = Players,
         LocalPlayer = LP,
         ReplicatedStorage = game:GetService("ReplicatedStorage"),
@@ -938,8 +1041,22 @@ local function StandaloneCtx()
         UzexFilter = { Skip = false, SkippingFish = false, SecretFarmAllowed = function() return false end },
         getChar = function() return LP.Character end,
         -- Các hàm dưới phụ thuộc giao diện game, script chính cần cấp lại:
-        getFishingGui = function() return nil end,
-        getFishingBar = function() return nil end,
+        getFishingGui = function() scan() return cache.gui end,
+        getFishingBar = function() scan() return cache.bar end,
+        Debug = function()
+            local pg = LP:FindFirstChild("PlayerGui")
+            if not pg then return end
+            print("[UZEX] ---- GUI ứng viên ----")
+            for _, d in ipairs(pg:GetDescendants()) do
+                if d:IsA("GuiObject") then
+                    local n = d.Name:lower()
+                    if n:find("fish") or n:find("reel") or n:find("catch") or n:find("bar") then
+                        print(d:GetFullName(), d.ClassName, "Visible=" .. tostring(d.Visible),
+                            "Pos=" .. tostring(d.Position))
+                    end
+                end
+            end
+        end,
         getStats = function() return nil end,
         getSkillBtnFrame = function() return nil end,
     }
