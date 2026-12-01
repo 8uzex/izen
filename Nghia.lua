@@ -1,3 +1,283 @@
+-- UzexUI nhúng sẵn (không cần readfile)
+local UzexUI = (function()
+-- UzexUI: thư viện UI đơn giản, mượt (tween, kéo thả, ẩn/hiện bằng RightShift)
+-- API: Library:CreateWindow({Name}) -> win:CreateTab(name) -> tab:CreateSection / CreateToggle / CreateButton
+--      Library:Notify({Title, Content, Duration})
+
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local Players = game:GetService("Players")
+
+local Library = { Flags = {} }
+
+local T = {
+    Bg = Color3.fromRGB(20, 20, 26),
+    Side = Color3.fromRGB(26, 26, 34),
+    Item = Color3.fromRGB(34, 34, 44),
+    ItemHover = Color3.fromRGB(42, 42, 54),
+    Accent = Color3.fromRGB(108, 120, 255),
+    Off = Color3.fromRGB(62, 62, 78),
+    Text = Color3.fromRGB(236, 236, 246),
+    Sub = Color3.fromRGB(140, 140, 162),
+}
+
+local function tween(obj, props, t)
+    TweenService:Create(obj, TweenInfo.new(t or 0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), props):Play()
+end
+
+local function new(class, props, children)
+    local o = Instance.new(class)
+    for k, v in pairs(props or {}) do o[k] = v end
+    for _, c in ipairs(children or {}) do c.Parent = o end
+    return o
+end
+
+local function corner(r) return new("UICorner", { CornerRadius = UDim.new(0, r) }) end
+local function pad(p) return new("UIPadding", {
+    PaddingTop = UDim.new(0, p), PaddingBottom = UDim.new(0, p),
+    PaddingLeft = UDim.new(0, p), PaddingRight = UDim.new(0, p),
+}) end
+
+local function getParent()
+    local ok, hui = pcall(function() return gethui and gethui() end)
+    if ok and hui then return hui end
+    return Players.LocalPlayer:WaitForChild("PlayerGui")
+end
+
+local gui = new("ScreenGui", {
+    Name = "UzexUI", ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+})
+gui.Parent = getParent()
+
+-- Thông báo ---------------------------------------------------------------
+local notifyHolder = new("Frame", {
+    Parent = gui, BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 1),
+    Position = UDim2.new(1, -16, 1, -16), Size = UDim2.new(0, 220, 1, -32),
+}, {
+    new("UIListLayout", {
+        VerticalAlignment = Enum.VerticalAlignment.Bottom,
+        Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder,
+    }),
+})
+
+function Library:Notify(opts)
+    opts = opts or {}
+    local slot = new("Frame", { Parent = notifyHolder, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 62) })
+    local card = new("Frame", {
+        Parent = slot, BackgroundColor3 = T.Side, Size = UDim2.new(1, 0, 1, 0),
+        Position = UDim2.new(1, 280, 0, 0),
+    }, {
+        corner(10), pad(10),
+        new("UIStroke", { Color = T.Accent, Transparency = 0.5, Thickness = 1 }),
+        new("TextLabel", {
+            Name = "Title", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 18),
+            Font = Enum.Font.GothamBold, TextSize = 14, TextColor3 = T.Text,
+            TextXAlignment = Enum.TextXAlignment.Left, Text = opts.Title or "Thông báo",
+        }),
+        new("TextLabel", {
+            Name = "Body", BackgroundTransparency = 1, Position = UDim2.new(0, 0, 0, 20),
+            Size = UDim2.new(1, 0, 1, -20), Font = Enum.Font.Gotham, TextSize = 12,
+            TextColor3 = T.Sub, TextXAlignment = Enum.TextXAlignment.Left,
+            TextYAlignment = Enum.TextYAlignment.Top, TextWrapped = true, Text = opts.Content or "",
+        }),
+    })
+    tween(card, { Position = UDim2.new(0, 0, 0, 0) }, 0.3)
+    task.delay(opts.Duration or 4, function()
+        tween(card, { Position = UDim2.new(1, 280, 0, 0) }, 0.3)
+        task.wait(0.35)
+        slot:Destroy()
+    end)
+end
+
+-- Cửa sổ ------------------------------------------------------------------
+function Library:CreateWindow(opts)
+    opts = opts or {}
+    local win = {}
+    local tabs, activeTab = {}, nil
+
+    local main = new("Frame", {
+        Parent = gui, BackgroundColor3 = T.Bg, AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.new(0.5, 0, 0.5, 0), Size = UDim2.new(0, 400, 0, 250),
+        ClipsDescendants = true,
+    }, {
+        corner(12),
+        new("UIStroke", { Color = Color3.fromRGB(255, 255, 255), Transparency = 0.92 }),
+    })
+    local scale = new("UIScale", { Parent = main, Scale = 0.85 })
+    tween(scale, { Scale = 1 }, 0.3)
+
+    local bar = new("Frame", { Parent = main, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 40) }, {
+        new("TextLabel", {
+            BackgroundTransparency = 1, Position = UDim2.new(0, 16, 0, 0), Size = UDim2.new(1, -32, 1, 0),
+            Font = Enum.Font.GothamBold, TextSize = 15, TextColor3 = T.Text,
+            TextXAlignment = Enum.TextXAlignment.Left, Text = opts.Name or "Uzex Hub",
+        }),
+    })
+
+    local side = new("Frame", {
+        Parent = main, BackgroundColor3 = T.Side, Position = UDim2.new(0, 8, 0, 44),
+        Size = UDim2.new(0, 92, 1, -52),
+    }, {
+        corner(10), pad(6),
+        new("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }),
+    })
+
+    local pages = new("Frame", {
+        Parent = main, BackgroundTransparency = 1, Position = UDim2.new(0, 108, 0, 44),
+        Size = UDim2.new(1, -116, 1, -52),
+    })
+
+    -- Kéo thả
+    local dragging, dragStart, startPos
+    bar.InputBegan:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+            dragging, dragStart, startPos = true, i.Position, main.Position
+            i.Changed:Connect(function()
+                if i.UserInputState == Enum.UserInputState.End then dragging = false end
+            end)
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(i)
+        if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
+            local d = i.Position - dragStart
+            main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+        end
+    end)
+
+    -- Ẩn/hiện: nút tròn nổi (điện thoại) + RightShift (PC)
+    local shown = true
+    local function setShown(v)
+        shown = v
+        if shown then
+            main.Visible = true
+            tween(scale, { Scale = 1 }, 0.25)
+        else
+            tween(scale, { Scale = 0.85 }, 0.2)
+            task.delay(0.2, function() if not shown then main.Visible = false end end)
+        end
+    end
+    UserInputService.InputBegan:Connect(function(i, gp)
+        if not gp and i.KeyCode == Enum.KeyCode.RightShift then setShown(not shown) end
+    end)
+    local fab = new("TextButton", {
+        Parent = gui, BackgroundColor3 = T.Accent, Size = UDim2.new(0, 44, 0, 44),
+        Position = UDim2.new(0, 12, 0.5, -22), AutoButtonColor = false,
+        Font = Enum.Font.GothamBold, TextSize = 16, TextColor3 = Color3.new(1, 1, 1), Text = "U",
+    }, { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+    fab.MouseButton1Click:Connect(function() setShown(not shown) end)
+
+    local function selectTab(tab)
+        if activeTab == tab then return end
+        if activeTab then
+            activeTab.page.Visible = false
+            tween(activeTab.btn, { BackgroundTransparency = 1, TextColor3 = T.Sub })
+        end
+        activeTab = tab
+        tab.page.Visible = true
+        tween(tab.btn, { BackgroundTransparency = 0, TextColor3 = T.Text })
+    end
+
+    function win:CreateTab(name)
+        local tab = {}
+        local btn = new("TextButton", {
+            Parent = side, BackgroundColor3 = T.Item, BackgroundTransparency = 1,
+            Size = UDim2.new(1, 0, 0, 36), AutoButtonColor = false, Font = Enum.Font.GothamMedium,
+            TextSize = 12, TextColor3 = T.Sub, Text = name, LayoutOrder = #tabs + 1,
+        }, { corner(8) })
+        local page = new("ScrollingFrame", {
+            Parent = pages, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 1, 0), Visible = false,
+            BorderSizePixel = 0, ScrollBarThickness = 3, ScrollBarImageColor3 = T.Accent,
+            AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(0, 0, 0, 0),
+        }, {
+            new("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }),
+            new("UIPadding", { PaddingRight = UDim.new(0, 6) }),
+        })
+        tab.btn, tab.page = btn, page
+        tabs[#tabs + 1] = tab
+        btn.MouseButton1Click:Connect(function() selectTab(tab) end)
+        if #tabs == 1 then selectTab(tab) end
+
+        local order = 0
+        local function nextOrder() order += 1 return order end
+
+        function tab:CreateSection(text)
+            new("TextLabel", {
+                Parent = page, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 22),
+                Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = T.Sub,
+                TextXAlignment = Enum.TextXAlignment.Left, Text = string.upper(text or ""),
+                LayoutOrder = nextOrder(),
+            })
+        end
+
+        local function row(height)
+            local r = new("TextButton", {
+                Parent = page, BackgroundColor3 = T.Item, Size = UDim2.new(1, 0, 0, height or 44),
+                AutoButtonColor = false, Text = "", LayoutOrder = nextOrder(),
+            }, { corner(8) })
+            r.MouseEnter:Connect(function() tween(r, { BackgroundColor3 = T.ItemHover }, 0.12) end)
+            r.MouseLeave:Connect(function() tween(r, { BackgroundColor3 = T.Item }, 0.12) end)
+            return r
+        end
+
+        local function label(parent, text)
+            return new("TextLabel", {
+                Parent = parent, BackgroundTransparency = 1, Position = UDim2.new(0, 12, 0, 0),
+                Size = UDim2.new(1, -70, 1, 0), Font = Enum.Font.GothamMedium, TextSize = 13,
+                TextColor3 = T.Text, TextXAlignment = Enum.TextXAlignment.Left, Text = text or "",
+            })
+        end
+
+        function tab:CreateToggle(o)
+            local r = row(44)
+            label(r, o.Name)
+            local track = new("Frame", {
+                Parent = r, BackgroundColor3 = T.Off, AnchorPoint = Vector2.new(1, 0.5),
+                Position = UDim2.new(1, -12, 0.5, 0), Size = UDim2.new(0, 40, 0, 22),
+            }, { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+            local knob = new("Frame", {
+                Parent = track, BackgroundColor3 = Color3.new(1, 1, 1), AnchorPoint = Vector2.new(0, 0.5),
+                Position = UDim2.new(0, 3, 0.5, 0), Size = UDim2.new(0, 16, 0, 16),
+            }, { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+
+            local api = { Value = o.CurrentValue == true }
+            local function render(animate)
+                local t = animate and 0.18 or 0
+                tween(track, { BackgroundColor3 = api.Value and T.Accent or T.Off }, t)
+                tween(knob, { Position = api.Value and UDim2.new(1, -19, 0.5, 0) or UDim2.new(0, 3, 0.5, 0) }, t)
+            end
+            function api:Set(v, silent)
+                api.Value = v and true or false
+                if o.Flag then Library.Flags[o.Flag] = api.Value end
+                render(true)
+                if not silent and o.Callback then task.spawn(pcall, o.Callback, api.Value) end
+            end
+            if o.Flag then Library.Flags[o.Flag] = api.Value end
+            render(false)
+            r.MouseButton1Click:Connect(function() api:Set(not api.Value) end)
+            return api
+        end
+
+        function tab:CreateButton(o)
+            local r = row(44)
+            label(r, o.Name)
+            r.MouseButton1Click:Connect(function()
+                tween(r, { BackgroundColor3 = T.Accent }, 0.08)
+                task.delay(0.12, function() tween(r, { BackgroundColor3 = T.ItemHover }, 0.2) end)
+                if o.Callback then task.spawn(pcall, o.Callback) end
+            end)
+        end
+
+        return tab
+    end
+
+    function win:Destroy() gui:Destroy() end
+    return win
+end
+
+return Library
+
+end)()
+
 -- UZEX Hub: Features.lua (gộp Auto Execute + Khóa thanh bắt cá + ESP skill)
 -- Trả về bảng { AutoExecute = fn, LockBar = fn, EspSkill = fn }, mỗi fn nhận ctx và trả về api.
 -------------------------------------------------------------------------------
@@ -592,26 +872,85 @@ end
 
 -------------------------------------------------------------------------------
 -- Mount: dựng cửa sổ UzexUI và gắn 3 module vào (Chính + PVP)
--- Dùng: local ui = Features.Mount({Config=..., SaveConfig=..., LocalPlayer=..., Players=...,
---                                  ReplicatedStorage=..., GetModuleData=..., UzexFilter=..., get...=...})
+-- Mỗi module bọc pcall: lỗi ở module nào thì chỉ module đó mất, menu vẫn hiện.
 -------------------------------------------------------------------------------
-local UI_PATH = "UZEXHub/UzexUI.lua" -- đổi cho khớp tên file UI của bạn
-
 local function Mount(ctx)
-    ctx.Library = ctx.Library or loadstring(readfile(UI_PATH))()
+    ctx.Library = ctx.Library or UzexUI
     local win = ctx.Library:CreateWindow({ Name = "UZEX Hub" })
     local tabMain = win:CreateTab("Chính")
     local tabPvp = win:CreateTab("PVP")
-
     local ui = { Window = win }
-    ui.AutoExecute = AutoExecute(ctx)
-    ui.AutoExecute.CreateUI(tabMain)
-    ui.LockBar = LockBar(ctx)
-    ui.LockBar.CreateUI(tabMain)
 
-    ctx.Tab = tabPvp -- EspSkill tự tạo toggle trong ctx.Tab
-    ui.EspSkill = EspSkill(ctx)
+    local function try(name, fn)
+        local ok, err = pcall(fn)
+        if not ok then
+            warn("[UZEX] " .. name .. ": " .. tostring(err))
+            pcall(function()
+                ctx.Library:Notify({ Title = name, Content = tostring(err), Duration = 6 })
+            end)
+        end
+    end
+
+    try("Tự chạy script", function()
+        ui.AutoExecute = AutoExecute(ctx)
+        ui.AutoExecute.CreateUI(tabMain)
+    end)
+    try("Khóa thanh bắt cá", function()
+        ui.LockBar = LockBar(ctx)
+        ui.LockBar.CreateUI(tabMain)
+    end)
+    try("ESP skill", function()
+        ctx.Tab = tabPvp
+        ui.EspSkill = EspSkill(ctx)
+    end)
     return ui
 end
 
-return { AutoExecute = AutoExecute, LockBar = LockBar, EspSkill = EspSkill, Mount = Mount }
+-------------------------------------------------------------------------------
+-- Chạy độc lập: tự dựng ctx tối thiểu để menu hiện ngay khi bạn execute file.
+-- Nếu script chính của bạn tự gọi Features.Mount(ctx) thì đặt trước:
+--   getgenv().UZEX_NO_AUTOUI = true
+-------------------------------------------------------------------------------
+local function StandaloneCtx()
+    local Players = game:GetService("Players")
+    local HttpService = game:GetService("HttpService")
+    local CFG = "UZEXHub/HeavyweighFishingConfig.json"
+    local Config = {}
+    pcall(function()
+        if isfile and isfile(CFG) then
+            local d = HttpService:JSONDecode(readfile(CFG))
+            if type(d) == "table" then Config = d end
+        end
+    end)
+    local LP = Players.LocalPlayer
+    return {
+        Config = Config,
+        SaveConfig = function()
+            pcall(function()
+                if makefolder and isfolder and not isfolder("UZEXHub") then makefolder("UZEXHub") end
+                writefile(CFG, HttpService:JSONEncode(Config))
+            end)
+        end,
+        Players = Players,
+        LocalPlayer = LP,
+        ReplicatedStorage = game:GetService("ReplicatedStorage"),
+        GetModuleData = function(m) local ok, r = pcall(require, m) return ok and r or nil end,
+        UzexFilter = { Skip = false, SkippingFish = false, SecretFarmAllowed = function() return false end },
+        getChar = function() return LP.Character end,
+        -- Các hàm dưới phụ thuộc giao diện game, script chính cần cấp lại:
+        getFishingGui = function() return nil end,
+        getFishingBar = function() return nil end,
+        getStats = function() return nil end,
+        getSkillBtnFrame = function() return nil end,
+    }
+end
+
+local env = (getgenv and getgenv()) or _G
+if not env.UZEX_NO_AUTOUI then
+    task.spawn(function()
+        local ok, err = pcall(function() Mount(StandaloneCtx()) end)
+        if not ok then warn("[UZEX] Mount: " .. tostring(err)) end
+    end)
+end
+
+return { AutoExecute = AutoExecute, LockBar = LockBar, EspSkill = EspSkill, Mount = Mount, UI = UzexUI }
