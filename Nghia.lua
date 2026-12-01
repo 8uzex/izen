@@ -527,13 +527,13 @@ local function EspSkill(ctx)
         slot.LayoutOrder = order
         slot.Size = UDim2.new(0, 34, 0, 34)
         slot.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-        slot.BackgroundTransparency = 0.1
+        slot.BackgroundTransparency = 0.55
         slot.BorderSizePixel = 0
         slot.ScaleType = Enum.ScaleType.Fit
         slot.Image = ""
         slot.Parent = parent
         local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(1, 0); c.Parent = slot
-        local s = Instance.new("UIStroke"); s.Name = "Ring"; s.Thickness = 2; s.Color = color; s.Parent = slot
+        local s = Instance.new("UIStroke"); s.Name = "Ring"; s.Thickness = 2; s.Color = color; s.Transparency = 0.35; s.Parent = slot
         local t = Instance.new("TextLabel")
         t.Name = "Txt"; t.Size = UDim2.new(0.84, 0, 0.5, 0); t.Position = UDim2.new(0.08, 0, 0.25, 0)
         t.BackgroundTransparency = 1
@@ -547,25 +547,25 @@ local function EspSkill(ctx)
         local gui = Instance.new("BillboardGui")
         gui.Name = CARD_NAME
         gui.Adornee = head
-        gui.Size = UDim2.new(0, 190, 0, 126)
+        gui.Size = UDim2.new(0, 190, 0, 160)
         gui.StudsOffset = Vector3.new(0, 4.2, 0)
         gui.AlwaysOnTop = true
         gui.MaxDistance = CARD_DISTANCE
         local frame = Instance.new("Frame")
         frame.Name = "Card"; frame.Size = UDim2.new(1, 0, 1, 0)
         frame.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-        frame.BackgroundTransparency = 0.3
+        frame.BackgroundTransparency = 0.65
         frame.BorderSizePixel = 0; frame.Parent = gui
         local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 12); c.Parent = frame
-        local st = Instance.new("UIStroke"); st.Thickness = 1.6; st.Color = PURPLE; st.Parent = frame
+        local st = Instance.new("UIStroke"); st.Thickness = 1.6; st.Color = PURPLE; st.Transparency = 0.5; st.Parent = frame
         local title = Instance.new("TextLabel")
         title.Name = "Title"; title.BackgroundTransparency = 1
         title.Position = UDim2.new(0, 0, 0, 6); title.Size = UDim2.new(1, 0, 0, 20)
         title.Font = Enum.Font.GothamBold; title.TextSize = 15
-        title.TextColor3 = Color3.new(1, 1, 1); title.Text = ""; title.Parent = frame
+        title.TextColor3 = Color3.new(1, 1, 1); title.TextStrokeTransparency = 0.4; title.Text = ""; title.Parent = frame
         local grid = Instance.new("Frame")
         grid.Name = "Grid"; grid.BackgroundTransparency = 1
-        grid.Position = UDim2.new(0, 0, 0, 32); grid.Size = UDim2.new(1, 0, 1, -36)
+        grid.Position = UDim2.new(0, 0, 0, 32); grid.Size = UDim2.new(1, 0, 0, 84)
         grid.Parent = frame
         local gl = Instance.new("UIListLayout")
         gl.FillDirection = Enum.FillDirection.Vertical
@@ -590,6 +590,13 @@ local function EspSkill(ctx)
                 slot.Size = UDim2.new(0, 36, 0, 36)
             end
         end
+        local status = Instance.new("TextLabel")
+        status.Name = "Status"; status.BackgroundTransparency = 1
+        status.Position = UDim2.new(0, 4, 0, 118); status.Size = UDim2.new(1, -8, 0, 38)
+        status.TextWrapped = true; status.TextYAlignment = Enum.TextYAlignment.Top
+        status.Font = Enum.Font.GothamBold; status.TextSize = 12
+        status.RichText = true; status.TextColor3 = Color3.new(1, 1, 1)
+        status.TextStrokeTransparency = 0.2; status.Text = ""; status.Parent = frame
         gui.Parent = head
         return gui
     end
@@ -823,16 +830,142 @@ local function EspSkill(ctx)
         else
             slot.Txt.Text = has and name or key
         end
-        slot.Txt.TextStrokeTransparency = 0.2
+        slot.Txt.TextStrokeTransparency = 0
         slot.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
         slot.Txt.TextTransparency = has and 0 or 0.5
         slot.Ring.Color = (has and not onCd) and WHITE or Color3.fromRGB(110, 110, 110)
+    end
+
+    ---------------------------------------------------------------------------
+    -- Hiệu ứng dính người chơi, đọc từ dữ liệu game (replicate lên client):
+    --   Cấm chiêu: Character attribute "SkillLocked" (cùng key loader.lua đang dùng)
+    --   Đốt máu : chưa biết key thật -> quét attribute / Stats / con trực tiếp của
+    --             Character có tên chứa burn, ignit, flame, bleed, scorch
+    --             (bỏ tên chứa resist, immun, reduc, chance, mult, bonus, power, boost).
+    --   Giảm dame: quét tên chứa reduc, weaken, dmgdown, debuff... (DOWN_NAMES).
+    --   Nếu không hiện, bấm nút debug ở dưới để xem tên thật rồi thêm vào BURN_NAMES.
+    ---------------------------------------------------------------------------
+    local BURN_NAMES = { "burn", "ignit", "flame", "bleed", "scorch" }
+    local BURN_SKIP = { "resist", "immun", "reduc", "chance", "mult", "bonus", "power", "boost" }
+    local function hasAny(name, list)
+        for _, w in ipairs(list) do
+            if name:find(w, 1, true) then return true end
+        end
+        return false
+    end
+    local function isBurnName(n)
+        n = tostring(n):lower()
+        return hasAny(n, BURN_NAMES) and not hasAny(n, BURN_SKIP)
+    end
+    local function isActive(v)
+        if v == true then return true end
+        if type(v) == "number" then return v > 0 end
+        return false
+    end
+
+    -- Giảm dame (debuff làm người chơi đánh yếu đi). Tên thật chưa biết -> quét theo từ khóa,
+    -- nếu không hiện thì bấm nút debug rồi thêm tên thật vào DOWN_NAMES.
+    local DOWN_NAMES = { "reduc", "weaken", "dmgdown", "damagedown", "lowerdamage", "decrease", "debuff", "dmgdebuff" }
+    local DOWN_SKIP = { "resist", "immun", "chance", "bonus", "boost", "power", "burn", "ignit", "flame", "bleed", "scorch" }
+    local TIME_WORDS = { "time", "dur", "left", "remain", "end", "expire", "timer" }
+    local function isDownName(n)
+        n = tostring(n):lower()
+        return hasAny(n, DOWN_NAMES) and not hasAny(n, DOWN_SKIP)
+    end
+
+    -- Quy giá trị về "số giây còn lại" (nhận số giây, hoặc mốc thời gian kết thúc theo giờ server)
+    local function normTime(v)
+        if type(v) ~= "number" or v <= 0 then return nil end
+        if v > 1e8 then
+            local ok, now = pcall(function() return workspace:GetServerTimeNow() end)
+            local r = v - ((ok and now) or os.time())
+            if r > 0 and r < 3600 then return r end
+            return nil
+        end
+        if v > 1 and v <= 3600 then return v end
+        return nil
+    end
+
+    -- Gom mọi giá trị trạng thái của nhân vật
+    local function collect(char)
+        local list = {}
+        for k, v in pairs(char:GetAttributes()) do list[#list + 1] = { name = tostring(k), value = v } end
+        local stats = char:FindFirstChild("Stats")
+        if stats then
+            for _, sv in ipairs(stats:GetChildren()) do
+                if sv:IsA("ValueBase") then list[#list + 1] = { name = sv.Name, value = sv.Value } end
+            end
+        end
+        for _, c in ipairs(char:GetChildren()) do
+            if c:IsA("ValueBase") then
+                list[#list + 1] = { name = c.Name, value = c.Value }
+            elseif c:IsA("Folder") or c:IsA("Configuration") then
+                -- bỏ qua (Skills, Stats... đã xử lý riêng)
+            else
+                list[#list + 1] = { name = c.Name, value = true }
+            end
+        end
+        return list
+    end
+
+    -- Tìm thời gian còn lại của 1 hiệu ứng: ưu tiên giá trị đi kèm (SkillLockedTime, BurnDuration...), rồi tới chính giá trị đó
+    local function remainingOf(entry, list)
+        local base = entry.name:lower()
+        for _, e in ipairs(list) do
+            if e ~= entry then
+                local n = e.name:lower()
+                if n:find(base, 1, true) and hasAny(n, TIME_WORDS) then
+                    local r = normTime(e.value)
+                    if r then return r end
+                end
+            end
+        end
+        return normTime(entry.value)
+    end
+
+    -- Trả về { lock = {t=giây|nil}, burn = {...}, down = {...} } (nil nếu không dính)
+    local function getStatus(char)
+        local res = {}
+        if not char then return res end
+        local list = collect(char)
+        for _, e in ipairs(list) do
+            local active = (e.value == true) or (type(e.value) == "number" and e.value > 0)
+                or (type(e.value) == "string" and e.value ~= "")
+            if active then
+                local n = e.name:lower()
+                local kind
+                if e.name == "SkillLocked" then kind = "lock"
+                elseif isBurnName(n) then kind = "burn"
+                elseif isDownName(n) then kind = "down" end
+                if kind and not res[kind] then
+                    res[kind] = { t = remainingOf(e, list) }
+                end
+            end
+        end
+        return res
+    end
+
+    local function fmtTime(t)
+        if not t then return "" end
+        if t >= 10 then return string.format(" %ds", math.ceil(t)) end
+        return string.format(" %.1fs", t)
     end
 
     local function refreshCard(gui, player, char)
         local card = gui:FindFirstChild("Card")
         if not card then return end
         card.Title.Text = player.DisplayName
+        local label = card:FindFirstChild("Status")
+        if label then
+            local parts = {}
+            if Config.PvpStatus ~= false then
+                local st = getStatus(char)
+                if st.lock then parts[#parts + 1] = '<font color="#ff9f45">CẤM CHIÊU' .. fmtTime(st.lock.t) .. '</font>' end
+                if st.burn then parts[#parts + 1] = '<font color="#ff4d4d">ĐỐT MÁU' .. fmtTime(st.burn.t) .. '</font>' end
+                if st.down then parts[#parts + 1] = '<font color="#5db8ff">GIẢM DAME' .. fmtTime(st.down.t) .. '</font>' end
+            end
+            label.Text = table.concat(parts, "  ")
+        end
         local skills = getSkills(player.UserId)
         local cds = getCooldowns(char)
         for _, k in ipairs(KEYS) do
@@ -880,6 +1013,39 @@ local function EspSkill(ctx)
             if not v then clearPvpCards() end
         end
     })
+    Tabs.PVP:CreateToggle({
+        Flag = "PvpStatus",
+        Name = "Hiện cấm chiêu / đốt máu / giảm dame",
+        CurrentValue = Config.PvpStatus ~= false,
+        Callback = function(v)
+            Config.PvpStatus = v
+            SaveConfig()
+        end
+    })
+    Tabs.PVP:CreateButton({
+        Name = "In trạng thái người chơi (debug, F9)",
+        Callback = function()
+            print("[UZEX] ---- trạng thái nhân vật ----")
+            for _, p in ipairs(Players:GetPlayers()) do
+                local ch = p.Character
+                if ch then
+                    print("== " .. p.Name)
+                    for k, v in pairs(ch:GetAttributes()) do print("  attr", k, v) end
+                    local st = ch:FindFirstChild("Stats")
+                    if st then
+                        for _, sv in ipairs(st:GetChildren()) do
+                            print("  Stats", sv.Name, sv.ClassName, sv:IsA("ValueBase") and tostring(sv.Value) or "")
+                        end
+                    end
+                    for _, c in ipairs(ch:GetChildren()) do
+                        if c:IsA("ValueBase") or c:IsA("Folder") or c:IsA("Configuration") then
+                            print("  child", c.Name, c.ClassName, c:IsA("ValueBase") and tostring(c.Value) or "")
+                        end
+                    end
+                end
+            end
+        end
+    })
 end
 
 -------------------------------------------------------------------------------
@@ -895,7 +1061,7 @@ local function Mount(ctx)
     local ui = { Window = win }
 
     -- Ghi nhớ các toggle để "Tải lại"/"Đặt lại" cập nhật được giao diện
-    local FLAG_KEY = { AutoExecuteToggle = "AutoExecute", AutoReelToggle = "AutoReel", PvpCardESP = "PvpCardESP" }
+    local FLAG_KEY = { AutoExecuteToggle = "AutoExecute", AutoReelToggle = "AutoReel", PvpCardESP = "PvpCardESP", PvpStatus = "PvpStatus" }
     local toggles = {}
     local function track(tab)
         local orig = tab.CreateToggle
@@ -974,7 +1140,7 @@ local function StandaloneCtx()
     local Players = game:GetService("Players")
     local HttpService = game:GetService("HttpService")
     local CFG = "UZEXHub/HeavyweighFishingConfig.json"
-    local DEFAULTS = { AutoExecute = false, AutoReel = false, AutoMiniGame = false, AutoBoss = false, AutoSecretBoss = false, PvpCardESP = false }
+    local DEFAULTS = { AutoExecute = false, AutoReel = false, AutoMiniGame = false, AutoBoss = false, AutoSecretBoss = false, PvpCardESP = false, PvpStatus = true }
     local Config = {}
     local function resetConfig()
         for k in pairs(Config) do Config[k] = nil end
