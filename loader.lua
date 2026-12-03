@@ -2862,8 +2862,30 @@ local boundBar = nil
 UzexFilter = { Skip = false, Cache = {}, LastNotify = 0, AntiChecked = {} }
 UzexFilter.SecretFarmAllowed = function() return false end
 
+-- Re-resolve the live fishing bar every time. Event fish (Vermilion Birdblood Alert /
+-- Black Tortoise Encounter) can rebuild or replace the GUI, which left FishingBar pointing
+-- at a dead Instance so the lock silently did nothing (worked sometimes, not others).
+UzexFilter.ResolveBar = function()
+    if not FishingGui or not FishingGui.Parent then
+        local pg = LocalPlayer:FindFirstChild("PlayerGui")
+        local mg = pg and pg:FindFirstChild("MainGui")
+        MainGui = mg or MainGui
+        FishingGui = (mg and mg:FindFirstChild("Fishing")) or FishingGui
+    end
+    if not FishingGui then return end
+    local bf = FishingGui:FindFirstChild("BarFrame")
+    local bar = bf and (bf:FindFirstChild("Bar") or bf:FindFirstChild("Bar", true))
+    if bar and bar ~= FishingBar then
+        BarFrame = bf
+        FishingBar = bar
+    end
+end
+
 local function LockFishingBar()
     if isLockingBar then return end
+    pcall(UzexFilter.ResolveBar)
+    -- safety: never stay stuck in "skipping" once Auto Skip is off
+    if UzexFilter.SkippingFish and not Config.AutoSkipFish then UzexFilter.SkippingFish = false end
     if UzexFilter.Skip or UzexFilter.SkippingFish then return end
     if UzexFilter.SecretFarmAllowed() then return end
     if not FishingGui or not FishingGui.Visible or not FishingBar then return end
@@ -2890,6 +2912,7 @@ local function LockFishingBar()
 end
 
 local function BindFishingBarLock()
+    pcall(UzexFilter.ResolveBar)
     if FishingBar and FishingBar ~= boundBar then
         if barPosConn then
             pcall(function() barPosConn:Disconnect() end)
@@ -2897,7 +2920,7 @@ local function BindFishingBarLock()
         end
         boundBar = FishingBar
         barPosConn = FishingBar:GetPropertyChangedSignal("Position"):Connect(function()
-            if not isLockingBar and FishingBar.Position.X.Scale ~= 0.5 then
+            if not isLockingBar and FishingBar and FishingBar.Position ~= CENTER_BAR_POS then
                 LockFishingBar()
             end
         end)
@@ -3193,6 +3216,13 @@ RunService.Stepped:Connect(function()
     StepFishingFrame(false)
 end)
 
+-- run after every other render-step so the game cannot move the bar after we centred it
+pcall(function()
+    RunService:BindToRenderStep("UzexBarLockLast", Enum.RenderPriority.Last.Value + 1, function()
+        StepFishingFrame(false)
+    end)
+end)
+
 RunService.Heartbeat:Connect(function()
     StepFishingFrame(true)
 end)
@@ -3334,6 +3364,11 @@ function UzexFilter.Classify()
                     end
                 end
                 local lower = string.lower(clean)
+                if string.find(lower, "vermilion", 1, true) or string.find(lower, "birdblood", 1, true)
+                    or string.find(lower, "black tortoise", 1, true) then
+                    isBoss = true
+                    known = true
+                end
                 if UzexFilter.SecretSet()[lower] then
                     isSecret = true
                     known = true
