@@ -2861,6 +2861,7 @@ local boundBar = nil
 -- Fish filter: Auto Cast keeps casting until a Boss / Secret Boss fish bites
 UzexFilter = { Skip = false, Cache = {}, LastNotify = 0, AntiChecked = {} }
 UzexFilter.SecretFarmAllowed = function() return false end
+UzexFilter.SecretFarmShouldLock = function() return false end
 
 -- Re-resolve the live fishing bar every time. Event fish (Vermilion Birdblood Alert /
 -- Black Tortoise Encounter) can rebuild or replace the GUI, which left FishingBar pointing
@@ -2887,7 +2888,9 @@ local function LockFishingBar()
     -- safety: never stay stuck in "skipping" once Auto Skip is off
     if UzexFilter.SkippingFish and not Config.AutoSkipFish then UzexFilter.SkippingFish = false end
     if UzexFilter.Skip or UzexFilter.SkippingFish then return end
-    if UzexFilter.SecretFarmAllowed() then return end
+    -- Auto Farm Secret Boss drops normal fish by pushing the bar off screen, so the lock stays off
+    -- for those; it only locks once the hooked fish is confirmed as a Secret Boss.
+    if UzexFilter.SecretFarmAllowed() and not UzexFilter.SecretFarmShouldLock() then return end
     if not FishingGui or not FishingGui.Visible or not FishingBar then return end
     if not (Config.AutoReel or Config.AutoMiniGame or Config.AutoBoss or Config.AutoSecretBoss) then return end
     isLockingBar = true
@@ -4157,6 +4160,20 @@ local function SecretFarmIsSecret(info)
     return info.SecretBoss == true or SecretFarmNames[lower] == true or SecretFarmHasKeyword(lower)
 end
 
+-- Used by LockFishingBar (Khóa thanh bắt cá): true only while a confirmed Secret Boss is being reeled
+UzexFilter.SecretFarmShouldLock = function()
+    if not SecretFarmAllowed() then return false end
+    if SecretFarm.PendingCancel or not SecretFarm.HasHooked then return false end
+    local now = os.clock()
+    if SecretFarm.LockRun == SecretFarm.CurrentRunId and now - (SecretFarm.LockAt or 0) < 0.1 then
+        return SecretFarm.LockVal == true
+    end
+    SecretFarm.LockRun = SecretFarm.CurrentRunId
+    SecretFarm.LockAt = now
+    SecretFarm.LockVal = SecretFarmIsSecret() == true
+    return SecretFarm.LockVal
+end
+
 local function SecretFarmReset()
     SecretFarm.CurrentTarget = nil
     SecretFarm.CurrentToken = nil
@@ -4894,7 +4911,7 @@ task.spawn(function()
             if not fightAllowed and cancelStage == 0 then
                 local isBoss, isSecret, shown, known = UzexFilter.Classify()
                 local waited = now - fightStart
-                if Config.FilterBossFish and isBoss and not isSecret then
+                if Config.FilterBossFish and (isBoss or isSecret) then
                     fightAllowed = true
                     pcall(function()
                         Library:Notify({
@@ -5029,13 +5046,134 @@ task.spawn(function()
     end
 end)
 
--- Keep the mobile "Fishing" button on screen. After a long idle the game can hide it, hide one of
--- its parents, or remove it. Only acts on a button that was visible before, so it never turns on a
--- mobile button on PC where the game hides it by design. Every loss is printed to the console with
--- the state at that moment, to help find the real cause.
+-- Restore movement controls. Dropping / recycling a fish while the minigame is open (Boss fish
+-- filter, Auto Skip, Secret Boss) can skip the game's own "end of minigame" code, which leaves the
+-- thumbstick / jump buttons hidden (or the character stuck). Only acts while an auto-fishing
+-- feature is on, outside the minigame, and only after the problem lasted 2 seconds.
 task.spawn(function()
+    local stuckSince, lastFix = nil, 0
+
+    local function getParts()
+        local pg = LocalPlayer:FindFirstChild("PlayerGui")
+        local tg = pg and pg:FindFirstChild("TouchGui")
+        local char = LocalPlayer.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+        return tg, hum, hrp
+    end
+
+    local function isStuck()
+        local tg, hum, hrp = getParts()
+        if tg then
+            if not tg.Enabled then return true end
+            local frame = tg:FindFirstChild("TouchControlFrame")
+            if frame and not frame.Visible then return true end
+        end
+        if not Config.FlyEnabled then
+            if hrp and hrp.Anchored then return true end
+            if hum and hum.PlatformStand then return true end
+        end
+        return false
+    end
+
+    local restoreControls
+    restoreControls = function()
+        pcall(function()
+            local ps = LocalPlayer:FindFirstChild("PlayerScripts")
+            local pm = ps and ps:FindFirstChild("PlayerModule")
+            if pm then require(pm):GetControls():Enable() end
+        end)
+        local tg, hum, hrp = getParts()
+        pcall(function()
+            if tg then
+                tg.Enabled = true
+                local frame = tg:FindFirstChild("TouchControlFrame")
+                if frame then frame.Visible = true end
+            end
+        end)
+        pcall(function()
+            if not Config.FlyEnabled then
+                if hrp and hrp.Anchored then hrp.Anchored = false end
+                if hum and hum.PlatformStand then hum.PlatformStand = false end
+            end
+        end)
+    end
+
+    UzexFilter.ControlsStuck = isStuck
+    UzexFilter.RestoreControls = restoreControls
+
+    local function autoIsOn()
+        return Config.AutoBoss or Config.AutoSecretBoss or Config.AutoFarmSecretBoss
+            or Config.FilterBossFish or Config.AutoSkipFish or Config.AutoMiniGame or Config.AutoReel
+    end
+
+    -- Auto Farm Secret Boss cancels fish through the remote, so the game's own end-of-minigame code can
+    -- be skipped. The moment the minigame frame hides, check the controls and bring them back.
+    local hookedGui = nil
+    local function hookGui()
+        local g = FishingGui
+        if g and g ~= hookedGui then
+            hookedGui = g
+            g:GetPropertyChangedSignal("Visible"):Connect(function()
+                if g.Visible then return end
+                for _, d in ipairs({0.35, 1.2}) do
+                    task.delay(d, function()
+                        if not g.Visible and Config.AutoFarmSecretBoss and autoIsOn() and isStuck() then
+                            lastFix = os.clock()
+                            restoreControls()
+                        end
+                    end)
+                end
+            end)
+        end
+    end
+
+    -- while Auto Farm Secret Boss runs, a Fishing GUI left open after the line is gone is not a real minigame
+    local function inMinigame()
+        if not (FishingGui and FishingGui.Visible) then return false end
+        if not Config.AutoFarmSecretBoss then return true end
+        local char = LocalPlayer.Character
+        return (char and char:GetAttribute("Fishing") and true)
+            or LocalPlayer:GetAttribute("FishID") ~= nil
+    end
+
+    while task.wait(0.5) do
+        pcall(function()
+            hookGui()
+            local autoOn = autoIsOn()
+            if not autoOn or inMinigame() or UzexFilter.Busy then
+                stuckSince = nil
+                return
+            end
+            if not isStuck() then
+                stuckSince = nil
+                return
+            end
+            stuckSince = stuckSince or os.clock()
+            local needStuck = Config.AutoFarmSecretBoss and 1 or 2
+            local fixGap = Config.AutoFarmSecretBoss and 1.5 or 3
+            if os.clock() - stuckSince >= needStuck and os.clock() - lastFix >= fixGap then
+                lastFix = os.clock()
+                print("[Uzex] movement controls were hidden after a fish - restoring")
+                restoreControls()
+            end
+        end)
+    end
+end)
+
+-- Keep the mobile "Fishing" button on screen. The game can hide the button, one of its parents,
+-- or rebuild the whole Mobile folder (a new button object) after a long idle or a respawn.
+-- v3: no instant re-show hook (it fought the game's own hide/show and made the button flicker).
+-- It only restores a button that stayed lost for several seconds, never while the line is out,
+-- and backs off when the game hides the button again right after a restore.
+task.spawn(function()
+    local UserInputService = game:GetService("UserInputService")
+    local isTouch = UserInputService.TouchEnabled
     local trackedBtn, seenShown = nil, false
     local lastNotify, badTicks = 0, 0
+    local lastRestore, backoff = 0, 5
+    local LOST_TICKS = 4 -- seconds the button must stay lost before acting
+
     local function chainShown(btn)
         if MainGui and MainGui:IsA("LayerCollector") and not MainGui.Enabled then
             return false
@@ -5049,56 +5187,88 @@ task.spawn(function()
         end
         return node == MainGui
     end
-    local function describe(btn)
-        local char = LocalPlayer.Character
-        return string.format("btn=%s parent=%s rod=%s fishingAttr=%s retractable=%s minigame=%s",
-            tostring(btn ~= nil), tostring(btn and btn.Parent and btn.Parent.Name),
-            tostring(UzexFilter.HoldingRod()),
-            tostring(char and char:GetAttribute("Fishing")),
-            tostring(char and char:GetAttribute("Retractable")),
-            tostring(FishingGui and FishingGui.Visible))
-    end
-    while task.wait(1) do
-        if Config.AutoCast or Config.AutoSkipFish or Config.AutoReel or Config.AutoMiniGame then
-            pcall(function()
-                RefreshGuiCache()
-                local btn = MobileFishingBtn
-                if btn and not btn.Parent then btn = nil end
-                if btn and btn ~= trackedBtn then
-                    if seenShown then print("[Uzex] Fishing button was replaced by the game") end
-                    trackedBtn, seenShown = btn, false
-                end
-                if btn and chainShown(btn) then
-                    seenShown, badTicks = true, 0
-                    return
-                end
-                if not seenShown then return end
-                if not UzexFilter.HoldingRod() or (FishingGui and FishingGui.Visible) or UzexFilter.Busy then
-                    return
-                end
-                badTicks = badTicks + 1
-                if badTicks == 1 then
-                    print("[Uzex] Fishing button lost: " .. describe(btn))
-                end
-                if btn then
-                    -- hidden: turn it (and its parents) back on
-                    if MainGui and MainGui:IsA("LayerCollector") then MainGui.Enabled = true end
-                    local node = btn
-                    while node and node ~= MainGui do
-                        if node:IsA("GuiObject") and not node.Visible then
-                            node.Visible = true
-                        end
-                        node = node.Parent
-                    end
-                end
-                if os.clock() - lastNotify > 30 then
-                    lastNotify = os.clock()
-                    pcall(function()
-                        Library:Notify({ Title = "Fishing", Content = "Fishing button lost - restoring", Duration = 2 })
-                    end)
-                end
-            end)
+
+    local function findBtn()
+        pcall(RefreshGuiCache)
+        local btn = MobileFishingBtn
+        if btn and btn.Parent then return btn end
+        local mg = MainGui and (MainGui:FindFirstChild("Mobile") or MainGui:FindFirstChild("Mobile", true))
+        local b = mg and (mg:FindFirstChild("Fishing") or mg:FindFirstChild("Fishing", true))
+        if b and b:IsA("GuiObject") then
+            MobileGui, MobileFishingBtn = mg, b
+            return b
         end
+        return nil
+    end
+
+    local function shouldKeepShown()
+        if not (isTouch or seenShown) then return false end -- never turn it on for PC
+        if not UzexFilter.HoldingRod() then return false end
+        if FishingGui and FishingGui.Visible then return false end
+        if UzexFilter.Busy then return false end
+        local char = LocalPlayer.Character
+        -- while the line is out the game hides/changes the button on purpose
+        if char and (char:GetAttribute("Fishing") or char:GetAttribute("Retractable")) then
+            return false
+        end
+        return true
+    end
+
+    local function forceShow(btn)
+        if MainGui and MainGui:IsA("LayerCollector") then MainGui.Enabled = true end
+        local node = btn
+        while node and node ~= MainGui do
+            if node:IsA("GuiObject") and not node.Visible then
+                node.Visible = true
+            end
+            node = node.Parent
+        end
+    end
+
+    while task.wait(1) do
+        pcall(function()
+            local btn = findBtn()
+            if btn and btn ~= trackedBtn then
+                if seenShown then print("[Uzex] Fishing button was replaced by the game") end
+                trackedBtn, seenShown = btn, false
+            end
+            if btn and chainShown(btn) then
+                seenShown, badTicks = true, 0
+                -- stayed visible for a while after our restore: reset the back-off
+                if lastRestore > 0 and os.clock() - lastRestore > 10 then
+                    backoff = 5
+                end
+                return
+            end
+            if not shouldKeepShown() then
+                badTicks = 0
+                return
+            end
+            badTicks = badTicks + 1
+            if badTicks < LOST_TICKS then return end
+            if os.clock() - lastRestore < backoff then return end
+            -- the game hid it again right after our last restore: stop fighting, wait longer
+            if lastRestore > 0 and os.clock() - lastRestore < backoff + 3 then
+                backoff = math.min(backoff * 2, 60)
+            end
+            local char = LocalPlayer.Character
+            print(string.format("[Uzex] Fishing button lost: btn=%s parent=%s rod=%s fishingAttr=%s retractable=%s minigame=%s backoff=%s",
+                tostring(btn ~= nil), tostring(btn and btn.Parent and btn.Parent.Name),
+                tostring(UzexFilter.HoldingRod()),
+                tostring(char and char:GetAttribute("Fishing")),
+                tostring(char and char:GetAttribute("Retractable")),
+                tostring(FishingGui and FishingGui.Visible), tostring(backoff)))
+            if btn then
+                lastRestore = os.clock()
+                forceShow(btn)
+            end
+            if os.clock() - lastNotify > 30 then
+                lastNotify = os.clock()
+                pcall(function()
+                    Library:Notify({ Title = "Fishing", Content = "Fishing button lost - restoring", Duration = 2 })
+                end)
+            end
+        end)
     end
 end)
 
