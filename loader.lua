@@ -411,7 +411,7 @@ local function UIS(signal, fn)
     return c
 end
 
-local function MakeDraggable(handle, target)
+local function MakeDraggable(handle, target, threshold)
     local dragging, startInput, startPos
     -- state.moved: đã kéo quá ngưỡng trong lần nhấn hiện tại (dùng để chặn click sau khi kéo)
     local state = { moved = false }
@@ -427,7 +427,9 @@ local function MakeDraggable(handle, target)
     UIS(UserInputService.InputChanged, function(i)
         if dragging and IsMove(i) then
             local d = i.Position - startInput
-            if d.Magnitude > 4 then state.moved = true end
+            if d.Magnitude > (threshold or 4) then state.moved = true end
+            -- with a threshold the target stays put until the press really turns into a drag
+            if threshold and not state.moved then return end
             target.Position = UDim2.new(
                 startPos.X.Scale, startPos.X.Offset + d.X,
                 startPos.Y.Scale, startPos.Y.Offset + d.Y
@@ -1838,7 +1840,7 @@ function UzexUI:CreateWindow(opts)
             Corner(fab, 20)
         end
         Window.Fab = fab
-        local fabDrag = MakeDraggable(fab, fab)
+        local fabDrag = MakeDraggable(fab, fab, 8)
 
         -- Hiệu ứng logo: viền sáng nhấp nháy, bật ra khi hiện, phóng nhẹ khi rê chuột, nhấn thì co lại
         local fabScale = New("UIScale", { Scale = 1, Parent = fab })
@@ -1853,10 +1855,10 @@ function UzexUI:CreateWindow(opts)
         fab.MouseEnter:Connect(function() Tween(fabScale, { Scale = 1.12 }) end)
         fab.MouseLeave:Connect(function() Tween(fabScale, { Scale = 1 }) end)
 
-        local downPos
+        local downPos, downAt
         fab.InputBegan:Connect(function(i)
             if IsPress(i) then
-                downPos = i.Position
+                downPos, downAt = i.Position, os.clock()
                 Tween(fabScale, { Scale = 0.88 }, TweenInfo.new(0.08))
             end
         end)
@@ -1864,11 +1866,13 @@ function UzexUI:CreateWindow(opts)
             if IsPress(i) then
                 Tween(fabScale, { Scale = 1 }, TweenInfo.new(0.15, Enum.EasingStyle.Back, Enum.EasingDirection.Out))
                 -- Chỉ mở menu khi là cú chạm thật: không kéo (cả theo cờ moved lẫn khoảng cách nhả)
-                if downPos and not fabDrag.moved and (i.Position - downPos).Magnitude < 6 then
-                    Window:Toggle() -- logo luôn hiện: bấm để mở / đóng menu
+                -- Bấm giữ (>0.3s) hoặc kéo (kể cả kéo nhanh) thì KHÔNG mở menu, chỉ chạm nhanh mới mở
+                if downPos and downAt and not fabDrag.moved
+                    and (i.Position - downPos).Magnitude < 10 and os.clock() - downAt < 0.3 then
+                    Window:Toggle() -- logo luôn hiện: chạm nhanh để mở / đóng menu
                 end
             end
-            downPos = nil
+            downPos, downAt = nil, nil
         end)
     end
 
@@ -11466,17 +11470,13 @@ Tabs.Misc:CreateButton({
 
 -------------------------------------------------------------------------------
 -- Giả lập skin (Fake Skin): chỉ đổi hiển thị trên máy bạn, người khác không thấy.
--- Nhập tên hoặc UserId của một tài khoản Roblox, script copy diện mạo (quần áo, phụ kiện,
--- đầu, tay chân, màu da) sang nhân vật của bạn. Kích thước nhân vật và animation giữ nguyên.
+-- Nhập tên hoặc UserId của một tài khoản Roblox. Script lấy diện mạo của tài khoản đó
+-- (Players:GetCharacterAppearanceAsync) rồi tự thay quần áo, áo thun, màu da, mặt và phụ kiện
+-- trên nhân vật của bạn. Không dùng Humanoid:ApplyDescription vì client gọi không có tác dụng.
 -------------------------------------------------------------------------------
 do
-    local FakeSkin = { Original = nil, Busy = false, Input = tostring(Config.FakeSkinName or "") }
-    local LOOK_PROPS = {
-        "Shirt", "Pants", "GraphicTShirt", "Face", "Head", "Torso", "LeftArm", "RightArm", "LeftLeg", "RightLeg",
-        "HatAccessory", "HairAccessory", "FaceAccessory", "NeckAccessory", "ShoulderAccessory",
-        "FrontAccessory", "BackAccessory", "WaistAccessory",
-        "HeadColor", "TorsoColor", "LeftArmColor", "RightArmColor", "LeftLegColor", "RightLegColor",
-    }
+    local FakeSkin = { Saved = nil, Busy = false, Input = tostring(Config.FakeSkinName or "") }
+    local CLOTHING = { Shirt = true, Pants = true, ShirtGraphic = true, BodyColors = true, CharacterMesh = true }
 
     local function notify(text)
         pcall(function()
@@ -11484,9 +11484,10 @@ do
         end)
     end
 
-    local function getHumanoid()
+    local function getParts()
         local char = LocalPlayer.Character
-        return char and char:FindFirstChildOfClass("Humanoid")
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        return char, hum
     end
 
     local function resolveUserId(text)
@@ -11501,46 +11502,116 @@ do
         return nil
     end
 
+    local function isLook(v)
+        return v:IsA("Accessory") or CLOTHING[v.ClassName] == true
+    end
+
+    local function faceDecal(char)
+        local head = char and char:FindFirstChild("Head")
+        local f = head and head:FindFirstChild("face")
+        if f and f:IsA("Decal") then return f end
+        return nil
+    end
+
+    -- clone without the old accessory weld, Humanoid:AddAccessory welds it again
+    local function cleanClone(v)
+        local ok, c = pcall(function() return v:Clone() end)
+        if not (ok and c) then return nil end
+        for _, d in ipairs(c:GetDescendants()) do
+            if d.Name == "AccessoryWeld" then pcall(function() d:Destroy() end) end
+        end
+        return c
+    end
+
+    local function snapshot(char)
+        local snap = { items = {}, face = nil }
+        for _, v in ipairs(char:GetChildren()) do
+            if isLook(v) then
+                local c = cleanClone(v)
+                if c then table.insert(snap.items, c) end
+            end
+        end
+        local f = faceDecal(char)
+        if f then snap.face = f.Texture end
+        return snap
+    end
+
+    local function stripLook(char)
+        for _, v in ipairs(char:GetChildren()) do
+            if isLook(v) then pcall(function() v:Destroy() end) end
+        end
+    end
+
+    local function putOn(char, hum, items, faceTexture)
+        for _, it in ipairs(items) do
+            local c = cleanClone(it)
+            if c then
+                if c:IsA("Accessory") then
+                    local ok = pcall(function() hum:AddAccessory(c) end)
+                    if not ok then c.Parent = char end
+                else
+                    c.Parent = char
+                end
+            end
+        end
+        if faceTexture and faceTexture ~= "" then
+            local f = faceDecal(char)
+            if f then f.Texture = faceTexture end
+        end
+    end
+
     local function applySkin(userId, silent)
         if FakeSkin.Busy then return false end
-        local hum = getHumanoid()
-        if not hum then
+        local char, hum = getParts()
+        if not (char and hum) then
             if not silent then notify("Chưa có nhân vật") end
             return false
         end
         FakeSkin.Busy = true
-        local ok = pcall(function()
-            local current = hum:GetAppliedDescription()
-            if not FakeSkin.Original then FakeSkin.Original = current:Clone() end
-            local target = Players:GetHumanoidDescriptionFromUserId(userId)
-            local desc = current:Clone()
-            for _, prop in ipairs(LOOK_PROPS) do
-                pcall(function() desc[prop] = target[prop] end)
+        local ok, err = pcall(function()
+            local model = Players:GetCharacterAppearanceAsync(userId)
+            if not model then error("GetCharacterAppearanceAsync returned nothing") end
+            if not FakeSkin.Saved then FakeSkin.Saved = snapshot(char) end
+            local items, face = {}, nil
+            for _, v in ipairs(model:GetChildren()) do
+                if isLook(v) then table.insert(items, v) end
             end
-            pcall(function() desc:SetAccessories(target:GetAccessories(true), true) end)
-            hum:ApplyDescription(desc)
+            local head = model:FindFirstChild("Head")
+            local fd = head and head:FindFirstChild("face")
+            if fd and fd:IsA("Decal") then face = fd.Texture end
+            stripLook(char)
+            putOn(char, hum, items, face)
+            pcall(function() model:Destroy() end)
         end)
         FakeSkin.Busy = false
-        if not ok and not silent then notify("Không áp dụng được skin") end
+        if not ok then
+            warn("[Uzex] FakeSkin: " .. tostring(err))
+            if not silent then notify("Không áp dụng được skin") end
+        end
         return ok
     end
 
     local function restoreSkin()
         Config.FakeSkinUserId = 0
         SaveConfig()
-        local hum = getHumanoid()
-        if not (hum and FakeSkin.Original) then
+        local char, hum = getParts()
+        if not (char and hum and FakeSkin.Saved) then
             notify("Chưa đổi skin nào")
             return
         end
         if FakeSkin.Busy then return end
         FakeSkin.Busy = true
-        local ok = pcall(function() hum:ApplyDescription(FakeSkin.Original) end)
+        local saved = FakeSkin.Saved
+        local ok, err = pcall(function()
+            stripLook(char)
+            putOn(char, hum, saved.items, saved.face)
+        end)
         FakeSkin.Busy = false
         if ok then
-            FakeSkin.Original = nil
+            FakeSkin.Saved = nil
             notify("Đã khôi phục skin gốc")
         else
+            warn("[Uzex] FakeSkin restore: " .. tostring(err))
             notify("Không áp dụng được skin")
         end
     end
@@ -11607,7 +11678,7 @@ do
         if uid <= 0 then return end
         task.wait(wait0)
         local t = 0
-        while not getHumanoid() and t < 6 do
+        while not select(2, getParts()) and t < 6 do
             task.wait(0.25)
             t = t + 0.25
         end
@@ -11615,7 +11686,7 @@ do
     end
 
     LocalPlayer.CharacterAdded:Connect(function()
-        FakeSkin.Original = nil
+        FakeSkin.Saved = nil
         task.spawn(reapply, 1.5)
     end)
     task.spawn(reapply, 3)
