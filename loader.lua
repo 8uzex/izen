@@ -4002,6 +4002,7 @@ end
 UzexFilter.SecretFarmShouldLock = function()
     if not SecretFarmAllowed() then return false end
     if SecretFarm.PendingCancel or not SecretFarm.HasHooked then return false end
+    if os.clock() < (SecretFarm.IdentifyUntil or 0) then return false end
     local now = os.clock()
     if SecretFarm.LockRun == SecretFarm.CurrentRunId and now - (SecretFarm.LockAt or 0) < 0.1 then
         return SecretFarm.LockVal == true
@@ -4144,7 +4145,8 @@ task.spawn(function()
                 if char and char:GetAttribute("Fishing") then
                     if SecretFarm.PendingCancel then
                         SecretFarmDropFish()
-                    elseif SecretFarm.HasHooked and fishing and fishing.Visible then
+                    elseif SecretFarm.HasHooked and fishing and fishing.Visible
+                        and os.clock() >= (SecretFarm.IdentifyUntil or 0) then
                         local info = SecretFarmCurrentTarget()
                         if SecretFarmIsSecret(info) then
                             SecretFarm.PendingCancel = false
@@ -4187,13 +4189,22 @@ pcall(function()
         SecretFarm.CurrentRunId = SecretFarm.CurrentRunId + 1
         local runId = SecretFarm.CurrentRunId
         if not SecretFarmAllowed() then return end
-        local info = SecretFarmCurrentTarget()
-        if not SecretFarmIsSecret(info) then
-            SecretFarm.PendingCancel = true
-            task.delay(0.15, SecretFarmDropFish)
-            return
-        end
+        SecretFarm.IdentifyUntil = os.clock() + 0.4
         task.spawn(function()
+            task.wait(0.4)
+            local info
+            for _ = 1, 30 do
+                if not SecretFarmAllowed() or runId ~= SecretFarm.CurrentRunId then return end
+                info = SecretFarmCurrentTarget()
+                if SecretFarmIsSecret(info) or (info.Name and info.Name ~= "" and info.Name ~= "???") then break end
+                task.wait(0.05)
+            end
+            print("[Uzex] SecretFarm hooked fish: " .. tostring(info.Name or "unknown"))
+            if not SecretFarmIsSecret(info) then
+                SecretFarm.PendingCancel = true
+                SecretFarmDropFish()
+                return
+            end
             local active = true
             local conn
             local fishing = MainGui and MainGui:FindFirstChild("Fishing")
