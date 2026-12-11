@@ -1,14 +1,9 @@
 local ProtectionConfig = {
     SecretKey = "2009",
-    
-    -- The name of your Hub (shown in the kick message if they try to bypass)
+
     HubName = "UZEX Hub"
 }
 
--------------------------------------------------------------------------------
--- Arceus X compatibility layer (added). Fills in missing executor functions
--- with safe fallbacks so the rest of the script never errors on them.
--------------------------------------------------------------------------------
 pcall(function()
     local G = (type(getgenv) == "function" and getgenv()) or getfenv(0)
     local function def(name, value)
@@ -17,17 +12,13 @@ pcall(function()
         end
     end
 
-    -- HTTP request: Arceus X usually exposes request / http_request
     def("request", http_request or (syn and syn.request) or (fluxus and fluxus.request) or (http and http.request))
     def("http_request", request)
 
-    -- Clipboard
     def("setclipboard", toclipboard or (Clipboard and Clipboard.set) or set_clipboard)
 
-    -- Queue on teleport (script already handles it being nil)
     def("queue_on_teleport", queueonteleport or (syn and syn.queue_on_teleport) or (fluxus and fluxus.queue_on_teleport))
 
-    -- firesignal fallback built on getconnections
     if G.firesignal == nil and type(getconnections) == "function" then
         G.firesignal = function(signal, ...)
             for _, conn in ipairs(getconnections(signal)) do
@@ -40,7 +31,6 @@ pcall(function()
         end
     end
 
-    -- fireproximityprompt fallback
     if G.fireproximityprompt == nil then
         G.fireproximityprompt = function(prompt)
             if prompt and prompt:IsA("ProximityPrompt") then
@@ -51,7 +41,6 @@ pcall(function()
         end
     end
 
-    -- Tell the user which executor/features were detected
     local name = (type(identifyexecutor) == "function" and select(1, identifyexecutor())) or "Unknown"
     print(("[Uzex] Executor: %s | file=%s | getconnections=%s | request=%s"):format(
         tostring(name),
@@ -61,26 +50,10 @@ pcall(function()
     ))
 end)
 
--------------------------------------------------------------------------------
--- 👇 YOUR MAIN SCRIPT CODE STARTS HERE 👇
--------------------------------------------------------------------------------
-
 print(ProtectionConfig.HubName .. " Loaded Successfully!")
 print("[Uzex] build 2026-11-29-r9 (rod equip only by Auto Equip Rod / Boss modes)")
 
-
--------------------------------------------------------------------------------
--- Uzex UI: a small, smooth, dependency-free UI library.
--- Same Library / Window / Tab API the rest of this script already uses.
--- Colours live in Library.Theme below.
--------------------------------------------------------------------------------
 local Library = (function()
---[[
-    UzexUI - UI library nhẹ, đẹp, ít lag (PC + Mobile)
-    - Không dùng RenderStepped/Heartbeat loop
-    - Chỉ tween ngắn khi tương tác, kéo thả chỉ xử lý khi đang kéo
-    - Tab chỉ bật/tắt Visible, không tạo lại
-]]
 
 local UzexUI = {}
 
@@ -101,8 +74,7 @@ local Theme = {
 }
 
 local Library = UzexUI
--- Runtime UI language support. Internal game values (Normal/Nightmare, item IDs,
--- remote arguments, etc.) are intentionally not translated.
+
 Library.Language = "English"
 Library._TextObjects = setmetatable({}, { __mode = "k" })
 local EN_TRANSLATIONS = {
@@ -159,7 +131,7 @@ local EN_TRANSLATIONS = {
     ["Đang tự động kết nối lại..."] = "Reconnecting automatically...",
     ["Đã lưu URL Webhook."] = "Webhook URL saved.", ["Đây không phải liên kết Discord Webhook."] = "This is not a Discord Webhook URL.",
 }
--- Extra English translations (whole strings).
+
 local EXTRA_EN_TRANSLATIONS = {
     ["Đã ẩn"] = "Hidden",
     ["Hãy đặt liên kết script trong autoExecPayload trước."] = "Set the script link in autoExecPayload first.",
@@ -213,8 +185,6 @@ for vi, en in pairs(EXTRA_EN_TRANSLATIONS) do
     if EN_TRANSLATIONS[vi] == nil then EN_TRANSLATIONS[vi] = en end
 end
 
--- Pieces of messages that are built at runtime ("Đang vào server " .. id .. "..."):
--- translated inside the text when the language is English. Longest piece first.
 local FRAGMENT_TRANSLATIONS = {
     { "Nâng cấp thất bại: ", "Upgrade failed: " },
     { "Gửi cá cho Noro Derasu chưa thành công (", "Giving the fish to Noro Derasu was not successful (" },
@@ -271,8 +241,6 @@ end
 local function translateText(value)
     if type(value) ~= "string" then return value end
 
-    -- Build reverse lookup too, so English-created/dynamically updated labels
-    -- can always return to Vietnamese when the user switches back.
     local REVERSE_TRANSLATIONS = Library._ReverseTranslations
     if not REVERSE_TRANSLATIONS then
         REVERSE_TRANSLATIONS = {}
@@ -295,7 +263,6 @@ local function translateText(value)
         end
     end
 
-    -- English mode: translate the known pieces inside text built at runtime
     if Library.Language == "English" then
         local out = value
         for _, pair in ipairs(FRAGMENT_TRANSLATIONS) do
@@ -313,7 +280,7 @@ function Library:SetLanguage(language)
         if obj and obj.Parent then
             record.updating = true
             obj.Text = translateText(record.source)
-            -- Defer resetting the guard until Roblox has delivered the property-change signal.
+
             task.defer(function()
                 record.updating = false
             end)
@@ -325,7 +292,6 @@ end
 
 EN_TRANSLATIONS["Chạy"] = "Run"
 EN_TRANSLATIONS["Chọn..."] = EN_TRANSLATIONS["Chọn..."] or "Select..."
-
 
 local function RegText(o)
     local t = o.Text
@@ -372,7 +338,7 @@ local function Stroke(o, color, t)
     })
 end
 
-local HasBg = false -- bật khi có ảnh nền, để các hàng hơi trong suốt
+local HasBg = false
 
 local function Card(o, r)
     Corner(o, r or 9)
@@ -414,7 +380,7 @@ end
 
 local function MakeDraggable(handle, target, threshold)
     local dragging, startInput, startPos
-    -- state.moved: đã kéo quá ngưỡng trong lần nhấn hiện tại (dùng để chặn click sau khi kéo)
+
     local state = { moved = false }
     handle.InputBegan:Connect(function(i)
         if IsPress(i) then
@@ -429,7 +395,7 @@ local function MakeDraggable(handle, target, threshold)
         if dragging and IsMove(i) then
             local d = i.Position - startInput
             if d.Magnitude > (threshold or 4) then state.moved = true end
-            -- with a threshold the target stays put until the press really turns into a drag
+
             if threshold and not state.moved then return end
             target.Position = UDim2.new(
                 startPos.X.Scale, startPos.X.Offset + d.X,
@@ -448,9 +414,6 @@ local function GetGuiParent()
     return Players.LocalPlayer:WaitForChild("PlayerGui")
 end
 
--- ========================= LOGO =========================
--- Logo nhúng sẵn (PNG base64). Cần executor có writefile + getcustomasset.
--- Nếu executor không hỗ trợ thì dùng opts.Logo = "rbxassetid://ID" hoặc tự về thanh trắng nhỏ.
 local LOGO_FILE = "uzex_logo_v5.png"
 local LOGO_B64 = [[
 iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAMAAAD04JH5AAABgFBMVEXz8/XKy86xsrWgoqSSlJWJiouBg4R5entyc3Rsbm5mZ2dgYWFaXFxWWFhTU1NPUVNNT09LTEtI
@@ -601,7 +564,7 @@ end
 local function LoadLogo(custom)
     if custom and custom ~= "" then return custom end
     local ok, asset = pcall(function()
-        -- xóa file logo cũ còn nằm trong workspace của executor
+
         if isfile and delfile then
             for _, old in ipairs({ "uzex_logo.png", "uzex_logo_v2.png", "uzex_logo_v3.png", "uzex_logo_v4.png", "uzex_logo_v5.png" }) do
                 if old ~= LOGO_FILE and isfile(old) then pcall(delfile, old) end
@@ -616,24 +579,15 @@ local function LoadLogo(custom)
     return nil
 end
 
--- ========================= BACKGROUND (ảnh tĩnh) =========================
--- Mặc định dùng ảnh nền nhúng sẵn (JPG base64), không cần video hay file ngoài.
--- opts.Background:
---   (bỏ trống)         -> không nền (mặc định)
---   "rbxassetid://ID"  -> ảnh đã upload lên Roblox
---   "ten_file.png"     -> file ảnh trong thư mục workspace của executor
---   false              -> tắt nền ảnh
-
 local function LoadBackground(src)
     if type(src) == "string" and src ~= "" then
         if src:find("^rbxasset") then return src end
         local ok, asset = pcall(function() return getcustomasset(src) end)
         return ok and asset or nil
     end
-    return nil -- mặc định: không dùng ảnh nền
+    return nil
 end
 
--- ========================= WINDOW =========================
 function UzexUI:CreateWindow(opts)
     opts = opts or {}
     local guiName = opts.Name or "UzexUI"
@@ -667,7 +621,7 @@ function UzexUI:CreateWindow(opts)
         }),
         Parent = mainStroke,
     })
-    -- Tự co menu cho vừa màn hình (điện thoại màn nhỏ sẽ nhỏ lại, PC giữ 100%)
+
     local function FitScale()
         local cam = workspace.CurrentCamera
         if not cam then return 1 end
@@ -675,7 +629,7 @@ function UzexUI:CreateWindow(opts)
         return math.clamp(math.min(v.X * 0.94 / 600, v.Y * 0.88 / 390), 0.5, 1)
     end
     local introScale = New("UIScale", { Scale = 0.92 * FitScale(), Parent = Main })
-    -- Lớp phủ mờ dùng cho hiệu ứng đóng/mở (chỉ hiện trong lúc chạy hiệu ứng)
+
     local fade = New("Frame", {
         Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0),
         BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 100, Visible = false, Parent = Main,
@@ -691,7 +645,6 @@ function UzexUI:CreateWindow(opts)
     end
     Tween(introScale, { Scale = FitScale() }, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out))
 
-    -- Ảnh nền (tạo trước để nằm dưới mọi thứ khác)
     HasBg = false
     local bgAsset = LoadBackground(opts.Background)
     if bgAsset then
@@ -714,7 +667,7 @@ function UzexUI:CreateWindow(opts)
         BorderSizePixel = 0, Parent = Main,
     })
     Corner(Top, 12)
-    New("Frame", { -- che góc bo dưới của topbar
+    New("Frame", {
         Size = UDim2.new(1, 0, 0, 12), Position = UDim2.new(0, 0, 1, -12),
         BackgroundColor3 = Theme.Sidebar, BorderSizePixel = 0, Parent = Top,
     })
@@ -722,7 +675,7 @@ function UzexUI:CreateWindow(opts)
         Size = UDim2.new(1, 0, 0, 1), Position = UDim2.new(0, 0, 1, -1),
         BackgroundColor3 = Theme.Stroke, BorderSizePixel = 0, Parent = Top,
     })
-    local logoAsset = LoadLogo(opts.Logo) -- chỉ dùng cho nút mở menu
+    local logoAsset = LoadLogo(opts.Logo)
     New("Frame", {
         Size = UDim2.fromOffset(4, 16), Position = UDim2.fromOffset(14, 12),
         BackgroundColor3 = Theme.Accent, BorderSizePixel = 0, Parent = Top,
@@ -754,7 +707,6 @@ function UzexUI:CreateWindow(opts)
 
     MakeDraggable(Top, Main)
 
-    -- Sidebar + content
     local Side = New("ScrollingFrame", {
         Position = UDim2.fromOffset(0, 46), Size = UDim2.new(0, 150, 1, -92),
         BackgroundColor3 = Theme.Sidebar, BorderSizePixel = 0,
@@ -772,16 +724,15 @@ function UzexUI:CreateWindow(opts)
         BackgroundTransparency = 1, Parent = Main,
     })
 
-    -- Footer (chỉ avatar)
     local Footer = New("Frame", {
         Position = UDim2.new(0, 0, 1, -46), Size = UDim2.fromOffset(150, 46),
         BackgroundColor3 = Theme.Sidebar, BorderSizePixel = 0, Parent = Main,
     })
     Corner(Footer, 14)
-    New("Frame", { -- che góc bo phía trên
+    New("Frame", {
         Size = UDim2.new(1, 0, 0, 16), BackgroundColor3 = Theme.Sidebar, BorderSizePixel = 0, Parent = Footer,
     })
-    New("Frame", { -- che góc bo phía phải
+    New("Frame", {
         Size = UDim2.new(0, 16, 1, 0), Position = UDim2.new(1, -16, 0, 0),
         BackgroundColor3 = Theme.Sidebar, BorderSizePixel = 0, Parent = Footer,
     })
@@ -814,7 +765,6 @@ function UzexUI:CreateWindow(opts)
         Footer.BackgroundTransparency = 0.45
     end
 
-    -- Notifications
     local NotifyHolder = New("Frame", {
         AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -14, 1, -14),
         Size = UDim2.fromOffset(250, 300), BackgroundTransparency = 1, Parent = Gui,
@@ -828,7 +778,6 @@ function UzexUI:CreateWindow(opts)
     local Window = { Gui = Gui, Main = Main, Tabs = {}, Active = nil, ToggleList = {} }
     UzexUI._current = Window
 
-    -- Tắt hẳn script UI: tắt các toggle đang bật, ngắt sự kiện, xoá menu + logo
     function Window:Destroy()
         if Window.Destroyed then return end
         Window.Destroyed = true
@@ -894,7 +843,6 @@ function UzexUI:CreateWindow(opts)
         end)
     end
 
-    -- Hiện/ẩn
     local visible = true
     local toggleId = 0
     local EASE_OUT = TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
@@ -906,7 +854,7 @@ function UzexUI:CreateWindow(opts)
         toggleId = toggleId + 1
         local id = toggleId
         if v then
-            -- MỞ: phóng to bật nhẹ + mờ dần
+
             Main.Visible = true
             introScale.Scale = 0.8 * FitScale()
             fade.BackgroundTransparency = 0.4
@@ -917,7 +865,7 @@ function UzexUI:CreateWindow(opts)
                 if toggleId == id and not Window.Destroyed then fade.Visible = false end
             end)
         else
-            -- ĐÓNG: thu nhỏ nhanh + tối dần, rồi hiện nút logo (bật ra)
+
             if Window.OpenDD then Window.OpenDD(true) end
             fade.BackgroundTransparency = 1
             fade.Visible = true
@@ -960,7 +908,6 @@ function UzexUI:CreateWindow(opts)
         tab.SetActive(true)
     end
 
-    -- Nút logo: chỉ hiện khi menu đang ẩn, bấm để mở menu (kéo được, kéo xong không mở)
     do
         local fab
         if logoAsset then
@@ -982,7 +929,6 @@ function UzexUI:CreateWindow(opts)
         Window.Fab = fab
         local fabDrag = MakeDraggable(fab, fab, 8)
 
-        -- Hiệu ứng logo: viền sáng nhấp nháy, bật ra khi hiện, phóng nhẹ khi rê chuột, nhấn thì co lại
         local fabScale = New("UIScale", { Scale = 1, Parent = fab })
         local glow = Stroke(fab, Color3.new(1, 1, 1), 1.5)
         glow.Transparency = 0.8
@@ -995,14 +941,11 @@ function UzexUI:CreateWindow(opts)
         fab.MouseEnter:Connect(function() Tween(fabScale, { Scale = 1.12 }) end)
         fab.MouseLeave:Connect(function() Tween(fabScale, { Scale = 1 }) end)
 
-        -- Mỗi lần nhấn chỉ quyết định MỘT lần, dựa vào trạng thái kết thúc của chính input đó
-        -- (không dùng fab.InputEnded vì nó có thể bắn sớm / nhiều lần khi kéo chậm làm menu đóng mở liên tục).
-        -- Chỉ mở menu khi chạm nhanh (<0.3s), gần như không di chuyển, và không vừa kéo xong.
         local press = nil
         local lastToggle, lastDragAt = 0, 0
         fab.InputBegan:Connect(function(i)
             if not IsPress(i) then return end
-            if press and os.clock() - press.at < 2 then return end -- đang nhấn rồi, bỏ qua InputBegan thừa
+            if press and os.clock() - press.at < 2 then return end
             local cur = { input = i, pos = i.Position, at = os.clock(), dragged = false }
             press = cur
             Tween(fabScale, { Scale = 0.88 }, TweenInfo.new(0.08))
@@ -1018,10 +961,10 @@ function UzexUI:CreateWindow(opts)
                     lastDragAt = now
                     return
                 end
-                if now - cur.at >= 0.3 then return end -- bấm giữ: không mở
+                if now - cur.at >= 0.3 then return end
                 if now - lastDragAt < 0.4 or now - lastToggle < 0.4 then return end
                 lastToggle = now
-                Window:Toggle() -- logo luôn hiện: chạm nhanh để mở / đóng menu
+                Window:Toggle()
             end)
         end)
         UIS(UserInputService.InputChanged, function(i)
@@ -1032,7 +975,6 @@ function UzexUI:CreateWindow(opts)
         end)
     end
 
-    -- ========================= TAB =========================
     function Window:AddTab(name)
         local Tab = {}
 
@@ -1270,7 +1212,6 @@ function UzexUI:CreateWindow(opts)
             return obj
         end
 
-        -- Dropdown: ô giá trị + mũi tên, bấm mở bảng nổi (chọn 1 hoặc nhiều bằng Multi = true)
         function Tab:AddDropdown(o)
             local options = table.clone(o.Options or {})
             local multi = o.Multi == true
@@ -1329,7 +1270,7 @@ function UzexUI:CreateWindow(opts)
                 TextTruncate = Enum.TextTruncate.AtEnd,
                 Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -32, 1, 0), Parent = box,
             })
-            -- Mũi tên ⌄ / ⌃ vẽ bằng 2 thanh (không dùng ký tự nên không bị ô vuông lỗi font)
+
             local arrow = New("Frame", {
                 AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, -14, 0.5, 0),
                 Size = UDim2.fromOffset(14, 14), BackgroundTransparency = 1, Parent = box,
@@ -1343,7 +1284,6 @@ function UzexUI:CreateWindow(opts)
                 Corner(bar, 1)
             end
 
-            -- Bảng nổi (nằm trên cùng cửa sổ nên không bị cuộn/cắt theo trang)
             local blocker = New("TextButton", {
                 Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "",
                 AutoButtonColor = false, ZIndex = 49, Visible = false, Parent = Main,
@@ -1435,7 +1375,7 @@ function UzexUI:CreateWindow(opts)
                         panel.Visible = false
                         return
                     end
-                    -- bước 1: thẻ mờ đi, chỉ còn chữ; bước 2: cả bảng mờ rồi ẩn
+
                     for _, it in ipairs(items) do
                         Tween(it.btn, { BackgroundTransparency = 1 }, TweenInfo.new(0.11))
                         Tween(it.bar, { BackgroundTransparency = 1 }, TweenInfo.new(0.11))
@@ -1701,7 +1641,6 @@ function UzexUI:CreateWindow(opts)
             return obj
         end
 
-        -- Danh sách động (List Server Hop): pool hàng cố định, chỉ bật/tắt Visible
         function Tab:AddServerList(o)
             o = o or {}
             local MAX = math.max(1, tonumber(o.Max) or 12)
@@ -1736,7 +1675,7 @@ function UzexUI:CreateWindow(opts)
                 rows[i] = { btn = b, text = t, arrow = arrow }
             end
             local obj = {}
-            -- items = { {Text = "...", Callback = fn}, ... }; emptyText hiện khi danh sách trống
+
             function obj:Set(items, emptyText)
                 items = items or {}
                 for i = 1, MAX do
@@ -1768,10 +1707,6 @@ function UzexUI:CreateWindow(opts)
     return Window
 end
 
-
--- ====================== LỚP TƯƠNG THÍCH API CŨ ======================
--- Giữ nguyên các hàm Create* / Flags / Notify / Home mà script đang dùng,
--- chuyển sang UI mới. Set(value, quiet) kiểu cũ -> Set(value, fire) kiểu mới.
 UzexUI.Flags = {}
 UzexUI.Assets = { Logo = "", Background = "" }
 UzexUI.NotificationsEnabled = true
@@ -1932,10 +1867,6 @@ UzexUI.Window = UzexUI.CreateWindow
 return UzexUI
 end)()
 
---------------------------------------------------------------------------------
--- UZEX Hub application
---------------------------------------------------------------------------------
-
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
@@ -2004,7 +1935,7 @@ local Config = {
     AutoHopConfirmed = false,
     HopFeedReport = true,
     HopFeedUrl = "http://78.154.103.15:17017",
-    CastDelay = 0.5,
+    CastDelay = 0.3,
     AutoReel = false,
     AutoMiniGame = false,
     BossHitDelay = 35,
@@ -2029,7 +1960,7 @@ local Config = {
     SelectedNPC = "",
     SelectedPlayer = "",
     ESPEnabled = false,
-    PvpCardESP = true,
+    PvpCardESP = false,
     PvpShowSkills = true,
     PvpShowItems = true,
     AntiAFK = true,
@@ -2073,7 +2004,7 @@ local SAVE_FILE = SAVE_FOLDER .. "/HeavyweighFishingConfig.json"
 local function SaveConfig()
     pcall(function()
         if not isfolder(SAVE_FOLDER) then makefolder(SAVE_FOLDER) end
-        -- Auto Hop Weather is never saved, so joining a server never starts a hop by itself
+
         local toSave = table.clone(Config)
         toSave.AutoHopWeather = false
         writefile(SAVE_FILE, HttpService:JSONEncode(toSave))
@@ -2094,8 +2025,7 @@ local function LoadConfig()
 end
 
 LoadConfig()
--- Auto Hop Weather is not saved as ON, but a hop started by the script itself must carry on
--- in the next server: it resumes only if the last hop was less than 2 minutes ago.
+
 do
     local resumeAt = tonumber(Config.HopWeatherResumeAt) or 0
     Config.AutoHopWeather = resumeAt > 0 and (os.time() - resumeAt) >= 0 and (os.time() - resumeAt) < 120
@@ -2109,7 +2039,7 @@ elseif type(Config.AutoGiveEventFishTarget) ~= "table" then
     Config.AutoGiveEventFishTarget = {}
 end
 Library.NotificationsEnabled = Config.NotificationsEnabled ~= false
-Library.Language = (Config.Language == "Tiếng Việt") and "Tiếng Việt" or "English" -- saved language
+Library.Language = (Config.Language == "Tiếng Việt") and "Tiếng Việt" or "English"
 if type(Config.SkillOrder) ~= "table" then
     Config.SkillOrder = {"Z", "X", "C", "V"}
 else
@@ -2125,8 +2055,7 @@ end
 
 local queueTeleport = queue_on_teleport or (syn and syn.queue_on_teleport) or (fluxus and fluxus.queue_on_teleport) or queueonteleport
 local autoExecQueued = false
--- The script that Auto Execute / Auto Rejoin start again after a teleport.
--- Put the link where THIS script is hosted (the same raw link you use to run it).
+
 local autoExecPayload = [[
 task.spawn(function()
     if not game:IsLoaded() then
@@ -2247,9 +2176,6 @@ local function GetModuleData(mod)
     return nil
 end
 
--- Anti-AFK: Roblox kicks after 20 minutes idle (error 278), which Auto Rejoin then
--- turns into a server change. Old Roblox Idled handlers are disabled FIRST, and only
--- then do we connect our own (before, the loop below disabled our own handler too).
 if getconnections then
     pcall(function()
         for _, conn in pairs(getconnections(LocalPlayer.Idled)) do
@@ -2270,7 +2196,7 @@ local function AntiAfkPulse()
         VirtualUser:ClickButton2(Vector2.new(0, 0))
     end)
     pcall(function()
-        -- fallback: tiny real input so the idle timer always resets
+
         VirtualInputManager:SendMouseMoveEvent(1, 1, game)
         VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.LeftShift, false, game)
         task.wait(0.05)
@@ -2288,7 +2214,7 @@ task.spawn(function()
         task.wait(1)
         if Config.AntiAFK then
             local now = os.clock()
-            if now - lastAfkTick >= 240 then -- every 4 minutes (kick is at 20)
+            if now - lastAfkTick >= 240 then
                 lastAfkTick = now
                 AntiAfkPulse()
             end
@@ -2741,7 +2667,6 @@ function IsSkillOnCooldown(char, key)
     return false
 end
 
-
 function IsSkillKeyReady(char, key)
     if not IsSkillSlotAvailable(char, key) then
         return false
@@ -2793,14 +2718,10 @@ local isLockingBar = false
 local barPosConn = nil
 local boundBar = nil
 
--- Fish filter: Auto Cast keeps casting until a Boss / Secret Boss fish bites
 UzexFilter = { Skip = false, Cache = {}, LastNotify = 0, AntiChecked = {} }
 UzexFilter.SecretFarmAllowed = function() return false end
 UzexFilter.SecretFarmShouldLock = function() return false end
 
--- Re-resolve the live fishing bar every time. Event fish (Vermilion Birdblood Alert /
--- Black Tortoise Encounter) can rebuild or replace the GUI, which left FishingBar pointing
--- at a dead Instance so the lock silently did nothing (worked sometimes, not others).
 UzexFilter.ResolveBar = function()
     if not FishingGui or not FishingGui.Parent then
         local pg = LocalPlayer:FindFirstChild("PlayerGui")
@@ -2820,11 +2741,10 @@ end
 local function LockFishingBar()
     if isLockingBar then return end
     pcall(UzexFilter.ResolveBar)
-    -- safety: never stay stuck in "skipping" once Auto Skip is off
+
     if UzexFilter.SkippingFish and not Config.AutoSkipFish then UzexFilter.SkippingFish = false end
     if UzexFilter.Skip or UzexFilter.SkippingFish then return end
-    -- Auto Farm Secret Boss drops normal fish by pushing the bar off screen, so the lock stays off
-    -- for those; it only locks once the hooked fish is confirmed as a Secret Boss.
+
     if UzexFilter.SecretFarmAllowed() and not UzexFilter.SecretFarmShouldLock() then return end
     if not FishingGui or not FishingGui.Visible or not FishingBar then return end
     if not (Config.AutoReel or Config.AutoMiniGame or Config.AutoBoss or Config.AutoSecretBoss) then return end
@@ -2930,7 +2850,6 @@ local function StepPhase2MiniGame()
         table.remove(phase2BarHistory, 1)
     end
 
-    -- never click faster than every 35ms (older saved configs may hold 15ms, which spams misses)
     local hitDelay = math.max(tonumber(Config.BossHitDelay) or 35, 35) / 1000
 
     local handledViaUpval = false
@@ -2961,7 +2880,7 @@ local function StepPhase2MiniGame()
                             local v92 = u23 + v91
                             local v93 = u2 * 0.3
                             local inZone = v92 >= (u15 - v93 * 0.8) and v92 <= (u15 + u2 + v93 * 0.8)
-                            -- one click per pass: wait until the bar has left the zone (or 0.6s) before clicking again
+
                             if UzexFilter.P2Locked and (not inZone or now - UzexFilter.P2LockTick > 0.6) then
                                 UzexFilter.P2Locked = false
                             end
@@ -3154,7 +3073,6 @@ RunService.Stepped:Connect(function()
     StepFishingFrame(false)
 end)
 
--- run after every other render-step so the game cannot move the bar after we centred it
 pcall(function()
     RunService:BindToRenderStep("UzexBarLockLast", Enum.RenderPriority.Last.Value + 1, function()
         StepFishingFrame(false)
@@ -3228,7 +3146,6 @@ local function UzexFishData(name)
     return data
 end
 
--- Secret Boss list from the game (Info.FishingAreaRarity["Secret Boss"]), refreshed every 30s
 function UzexFilter.SecretSet()
     local now = os.clock()
     if UzexFilter.SecretSetData and now - (UzexFilter.SecretSetAt or 0) < 30 then
@@ -3251,7 +3168,6 @@ function UzexFilter.SecretSet()
     return set
 end
 
--- returns isBoss, isSecret, shownName for the fish currently on the line
 function UzexFilter.Classify()
     local isBoss, isSecret, shown, known = false, false, "", false
     pcall(function()
@@ -3292,7 +3208,7 @@ function UzexFilter.Classify()
                     shown = clean
                     known = true
                     if data.Boss == true then isBoss = true end
-                    -- secret only when the game says so (no guessing from drop chance)
+
                     if data.Secret == true or data.SecretBoss == true or data.Rarity == "Secret" then
                         isSecret = true
                     end
@@ -3321,7 +3237,6 @@ function UzexFilter.Classify()
     return isBoss, isSecret, shown, known
 end
 
--- Drop the rod (cancels a normal fish), equip it again, then cast
 function UzexFilter.HoldingRod()
     local c = LocalPlayer.Character
     return c ~= nil and c:GetAttribute("Type") == "Fishing Rod"
@@ -3329,14 +3244,12 @@ end
 
 UzexFilter.EquipLock = false
 UzexFilter.LastToggle = 0
--- The one place that puts the rod in hand. ToggleHotbar is a toggle: if two loops call it close
--- together the rod is equipped and then unequipped again. This takes a lock, never toggles twice
--- within 1.2s, and waits for the server to confirm before trying again.
+
 function UzexFilter.EquipRod(force, reason)
     if UzexFilter.HoldingRod() then return true end
     if UzexFilter.EquipLock then return false end
     if UzexFilter.Busy and not force then return false end
-    -- debug: say who asked for the rod, so an unwanted equip can be traced
+
     print("[Uzex] EquipRod requested by: " .. tostring(reason or "unknown"))
     UzexFilter.EquipLock = true
     local ok = false
@@ -3383,14 +3296,14 @@ function UzexFilter.Recycle()
             end
             return UzexFilter.HoldingRod() == state
         end
-        -- 1) drop the rod (cancels the normal fish); the invoke already waits for the server
+
         if UzexFilter.HoldingRod() then
             toggle()
             waitFor(false, 0.6)
         end
-        -- 2) equip it again right away, retry until the rod is really in hand
+
         UzexFilter.EquipRod(true, "Recycle (Tự động câu cá Boss)")
-        -- 3) cast as soon as the old line is gone
+
         local char = LocalPlayer.Character
         local hrp = char and char:FindFirstChild("HumanoidRootPart")
         if char and hrp and UzexFilter.HoldingRod() then
@@ -3441,7 +3354,6 @@ function FindBossTarget(wantSecret)
         return nil, nil
     end
 
-    -- Secret boss (Long DiaoHai) can live in several folders, so check all of them
     local containers = {}
     if bossFolder then table.insert(containers, bossFolder) end
     if npcFolder then
@@ -3462,7 +3374,7 @@ function FindBossTarget(wantSecret)
             end
         end
     end
-    -- last resort: search by name inside the NPC folders
+
     for _, n in ipairs({"NPC", "God", "BossSetUp"}) do
         local f = workspace:FindFirstChild(n)
         if f then
@@ -3489,7 +3401,6 @@ local function GetBossFarmCFrame(wantSecret)
 end
 
 local lastBossActionTick = 0
-
 
 function GetButtonLabelText(obj)
     if not obj then return "" end
@@ -3574,7 +3485,6 @@ function FindBossMenuFrame()
     end
     return nil
 end
-
 
 local bossSummoned = false
 local bossSummonTick = 0
@@ -3697,7 +3607,7 @@ local function ClickBossModeAndStart(bossFrame, bossName, mode, wantSecret)
 
     if modeBtn then
         FireGuiSignal(modeBtn)
-        -- Allow the selected difficulty to replicate before starting the fight.
+
         task.wait(0.6)
     end
 
@@ -3747,8 +3657,7 @@ local function ClickBossModeAndStart(bossFrame, bossName, mode, wantSecret)
         local lowerName = string.lower(ev.Name)
         if targetNames[lowerName] or string.find(lowerName, "boss") then
             pcall(function()
-                -- The mode button is selected above. Do not send multiple incompatible
-                -- argument layouts: later calls can overwrite Nightmare with Normal.
+
                 if ev:IsA("RemoteEvent") then
                     ev:FireServer(targetMode)
                 elseif ev:IsA("RemoteFunction") then
@@ -3938,7 +3847,7 @@ local function StepAutoBoss(char, isMinigame)
                 ToggleHotbar:InvokeServer("1")
             end)
         elseif char and not char:GetAttribute("Fishing") then
-            -- boss summoned and rod in hand: cast so the boss fight starts
+
             local castHrp = cachedHrp or char:FindFirstChild("HumanoidRootPart")
             if castHrp then
                 pcall(function()
@@ -3949,11 +3858,6 @@ local function StepAutoBoss(char, isMinigame)
     end
 end
 
--------------------------------------------------------------------------------
--- Auto Farm Secret Boss (ported from NNVN)
--- Casts the rod, drops every fish that is not a Secret Boss, and auto-reels the
--- Secret Boss once it is hooked. Mode: "Always Active" / "Only When Weather".
--------------------------------------------------------------------------------
 do
 local SecretFarmAllowed
 local SecretFarm = {
@@ -4047,7 +3951,7 @@ SecretFarmAllowed = function()
     if not Config.AutoFarmSecretBoss then
         return false
     end
-    -- the summon based boss modes drive the rod themselves
+
     if Config.AutoBoss or Config.AutoSecretBoss then
         return false
     end
@@ -4095,7 +3999,6 @@ local function SecretFarmIsSecret(info)
     return info.SecretBoss == true or SecretFarmNames[lower] == true or SecretFarmHasKeyword(lower)
 end
 
--- Used by LockFishingBar (Khóa thanh bắt cá): true only while a confirmed Secret Boss is being reeled
 UzexFilter.SecretFarmShouldLock = function()
     if not SecretFarmAllowed() then return false end
     if SecretFarm.PendingCancel or not SecretFarm.HasHooked then return false end
@@ -4199,7 +4102,7 @@ end
 task.spawn(function()
     print("[Uzex] Secret Boss farm loop started")
     while true do
-        -- debug: one status line every 10s while the toggle is on, to see why it is not casting
+
         if Config.AutoFarmSecretBoss and os.clock() - (SecretFarm.LastDbg or 0) > 10 then
             SecretFarm.LastDbg = os.clock()
             pcall(function()
@@ -4220,8 +4123,7 @@ task.spawn(function()
             pcall(function()
                 local char = LocalPlayer.Character
                 local fishing = MainGui and MainGui:FindFirstChild("Fishing")
-                -- Stuck line: the line has been out for a long time with no bite and no minigame
-                -- (lost cast / long idle). Retract it so the next cast can go out.
+
                 if char and char:GetAttribute("Fishing") and not SecretFarm.HasHooked
                     and not (fishing and fishing.Visible) then
                     SecretFarm.LineOutSince = SecretFarm.LineOutSince or os.clock()
@@ -4254,13 +4156,13 @@ task.spawn(function()
                     end
                 else
                     SecretFarmReset()
-                    -- the rod is never equipped here: use "Tự trang bị cần câu" or hold it yourself
+
                     if UzexFilter.HoldingRod() then
                         SecretFarm.NoRodSince = nil
                         task.wait(0.1)
                         SecretFarmCast()
                     else
-                        -- tell the user why nothing is being cast
+
                         SecretFarm.NoRodSince = SecretFarm.NoRodSince or os.clock()
                         if os.clock() - SecretFarm.NoRodSince > 3 and os.clock() - (SecretFarm.NoRodNotify or 0) > 20 then
                             SecretFarm.NoRodNotify = os.clock()
@@ -4325,12 +4227,8 @@ pcall(function()
 end)
 end
 
--------------------------------------------------------------------------------
--- Favourite Fish / Auto Skip Fish / Black Tortoise Bloodline minigame
--- (ported from NNVN)
--------------------------------------------------------------------------------
 do
-    -- fish name list used by the Favourite / Skip dropdowns
+
     function UzexFilter.FishNames()
         local list, seen = {}, {}
         pcall(function()
@@ -4369,12 +4267,6 @@ do
         return list
     end
 
-    ---------------------------------------------------------------------------
-    -- Fish search box: type part of a fish name and the dropdown below only lists
-    -- the matching fish. Selections of fish hidden by the filter are never lost.
-    -- o.Tab, o.Flag, o.Name, o.Options (all names), o.Multi, o.Pinned (names always
-    -- shown, e.g. "No Selection"), o.GetSelected() -> list, o.SetSelected(list)
-    ---------------------------------------------------------------------------
     function UzexFilter.CreateFishSearchDropdown(o)
         local all = o.Options
         local filter = ""
@@ -4412,7 +4304,7 @@ do
                 if not dropdown then return end
                 local visible = visibleOptions()
                 dropdown:Refresh(visible, true, true)
-                -- put the stored selection back on whatever is visible now
+
                 local chosen, inVisible = {}, {}
                 for _, n in ipairs(visible) do inVisible[n] = true end
                 for _, n in ipairs(o.GetSelected()) do
@@ -4436,7 +4328,7 @@ do
             Callback = function(Value)
                 local picked = toList(Value)
                 if o.Multi then
-                    -- keep the selected fish that the filter is hiding
+
                     local shown = {}
                     for _, n in ipairs(visibleOptions()) do shown[n] = true end
                     local merged = {}
@@ -4452,9 +4344,6 @@ do
         return dropdown
     end
 
-    ---------------------------------------------------------------------------
-    -- Favourite Fish: favourites every inventory item of the selected fish
-    ---------------------------------------------------------------------------
     local function FavoriteSelectedFish()
         local selected = Config.FavoriteFish
         if type(selected) ~= "string" or selected == "" or selected == "No Selection" then
@@ -4487,9 +4376,6 @@ do
         end
     end)
 
-    ---------------------------------------------------------------------------
-    -- Auto Skip Fish: gives up a hooked fish that is in the skip list
-    ---------------------------------------------------------------------------
     local skipRequestId = 0
     local activeSkipId = 0
     local lastHookedName = ""
@@ -4504,7 +4390,6 @@ do
         return set
     end
 
-    -- Every place the game exposes the name of the fish on the line.
     local function HookedNames(arg)
         local out = {}
         local function add(v)
@@ -4565,12 +4450,12 @@ do
                     known[string.lower(UzexCleanName(n))] = true
                 end
                 for n in pairs(set) do known[n] = true end
-                -- wait for the game to replace the previous fish's name, then identify THIS fish
+
                 task.wait(0.4)
                 local fish
                 for _ = 1, 30 do
                     if not Config.AutoSkipFish or myId ~= skipRequestId then return end
-                    -- sources are in priority order: event data, workspace.Fishes, GUI label
+
                     for _, raw in ipairs(HookedNames(data)) do
                         fish = MatchesSkip({ raw }, known)
                         if fish then break end
@@ -4615,10 +4500,7 @@ do
                     task.wait(0.08)
                     if not (FishingGui and FishingGui.Visible) then break end
                 end
-                -- Cleanup: after a skip the game can be left with the line still out (the "Fishing"
-                -- attribute stays true) or with the minigame GUI still open. Auto Cast does not
-                -- cast in either state, so it would hang. Finish both here (the rod is never
-                -- equipped here).
+
                 pcall(function()
                     local char = LocalPlayer.Character
                     local t0 = os.clock()
@@ -4648,28 +4530,22 @@ do
                             print(string.format("[Uzex] skip cleanup: still gui=%s fishing=%s retractable=%s",
                                 tostring(guiOpen), tostring(lineOut), tostring(char and char:GetAttribute("Retractable"))))
                         end
-                        -- the fish is abandoned: a minigame GUI that is still open would block
-                        -- every later cast, so close it
+
                         if guiOpen then
                             pcall(function() FishingGui.Visible = false end)
                         end
                     end
                 end)
-                -- only the newest skip thread may clear the flag (an older thread must not
-                -- clear it while a newer one is still skipping)
+
                 if activeSkipId == myId then
-                    -- cast again a bit later so the old fish data is cleared first
-                    UzexFilter.NextCastAt = os.clock() + 0.5
+
+                    UzexFilter.NextCastAt = os.clock() + 0.3
                     UzexFilter.SkippingFish = false
                 end
             end)
         end)
     end)
 
-    ---------------------------------------------------------------------------
-    -- Black Tortoise Bloodline rhythm (Hard mode) - runs inside Auto Mini Game.
-    -- Hits the good notes only and never presses the red "Bad" notes.
-    ---------------------------------------------------------------------------
     local NOTE_SPEED = 1.15 / 1.4
     local HIT_WINDOW = 0.22
     local lanes = { "A", "S", "D" }
@@ -4813,13 +4689,12 @@ task.spawn(function()
     local fightKey = nil
     local lineOutSince = nil
     local lastReelFire = 0
-    -- 0.05s tick (was 0.08s) so the next cast goes out sooner; the reel remote below keeps its old rate
+
     while task.wait(0.05) do
         local now = os.clock()
         RefreshGuiCache()
         local isMinigame = FishingGui and FishingGui.Visible or false
-        -- Watchdog (long idle): the line is out but nothing happens (no bite / lost cast /
-        -- stuck after a skipped fish). Retract it so Auto Cast can throw the rod again.
+
         do
             local wchar = cachedChar
             local watching = (Config.AutoCast or Config.FilterBossFish or Config.AutoSkipFish)
@@ -4844,12 +4719,12 @@ task.spawn(function()
                 lineOutSince = nil
             end
         end
-        -- Fish filter: only fight Boss / Secret Boss fish, drop every other fish and recast
+
         local filterOn = Config.FilterBossFish
             and not (Config.AutoBoss or Config.AutoSecretBoss or UzexFilter.SecretFarmAllowed())
         local curFishId = LocalPlayer:GetAttribute("FishID")
         if filterOn and (isMinigame or curFishId ~= nil) then
-            -- every new fish on the line starts a new decision (decided as soon as the fish is known)
+
             local key = tostring(curFishId or "gui")
             if key ~= fightKey then
                 fightKey = key
@@ -4884,8 +4759,7 @@ task.spawn(function()
                     UzexFilter.Recycle()
                 end
             elseif cancelStage == 1 and isMinigame and (now - fightStart) > 4 then
-                -- One recycle attempt per fish only; repeated recycle calls can cancel
-                -- the next cast and skip a Secret Boss bite.
+
                 cancelStage = 2
             end
             UzexFilter.Skip = not fightAllowed
@@ -4896,7 +4770,7 @@ task.spawn(function()
             cancelStage = 0
             UzexFilter.Skip = false
         end
-        -- after a skipped fish the rod must end up in hand again (only for that case, never otherwise)
+
         if UzexFilter.NeedRod and not UzexFilter.Busy then
             if not Config.FilterBossFish or UzexFilter.HoldingRod() then
                 UzexFilter.NeedRod = false
@@ -4978,8 +4852,7 @@ task.spawn(function()
                     local char = cachedChar
                     if char then
                         if char:GetAttribute("Type") ~= "Fishing Rod" then
-                            -- Auto Cast never equips the rod by itself (equip it manually,
-                            -- or use the Auto Equip Rod toggle).
+
                         elseif not char:GetAttribute("Fishing") then
                             local hrp = cachedHrp or char:FindFirstChild("HumanoidRootPart")
                             if hrp then
@@ -4996,12 +4869,6 @@ task.spawn(function()
     end
 end)
 
--- Restore movement controls. Dropping / recycling a fish while the minigame is open (Boss fish
--- filter, Auto Skip, Secret Boss) can skip the game's own "end of minigame" code, which leaves the
--- thumbstick / jump buttons hidden (or the character stuck). It also happens after a long AFK
--- session. Only acts while an auto feature is on, outside the minigame, and only after the problem
--- lasted a moment. Checks the thumbstick frame, the jump button, the ControlModule itself,
--- GuiService.TouchControlsEnabled and the Jumping state, not only the TouchGui frame.
 task.spawn(function()
     local GuiService = game:GetService("GuiService")
     local stuckSince, lastFix, gap = nil, 0, 1.5
@@ -5043,7 +4910,7 @@ task.spawn(function()
             local frame = tg:FindFirstChild("TouchControlFrame")
             if frame then
                 if not frame.Visible then return true end
-                -- thumbstick: the active one is ThumbstickFrame or DynamicThumbstickFrame, the other stays hidden
+
                 local th, dyn = frame:FindFirstChild("ThumbstickFrame"), frame:FindFirstChild("DynamicThumbstickFrame")
                 local anyStick = (th and th:IsA("GuiObject")) or (dyn and dyn:IsA("GuiObject"))
                 if anyStick and not ((th and th.Visible) or (dyn and dyn.Visible)) then return true end
@@ -5084,7 +4951,7 @@ task.spawn(function()
                     frame.Visible = true
                     local th, dyn = frame:FindFirstChild("ThumbstickFrame"), frame:FindFirstChild("DynamicThumbstickFrame")
                     if th and dyn and not (th.Visible or dyn.Visible) then
-                        dyn.Visible = true -- the game's default touch scheme
+                        dyn.Visible = true
                     elseif th and not dyn and not th.Visible then
                         th.Visible = true
                     elseif dyn and not th and not dyn.Visible then
@@ -5115,8 +4982,6 @@ task.spawn(function()
             or Config.AutoCast or Config.AutoSkill or Config.AutoEquipRod
     end
 
-    -- Auto Farm Secret Boss cancels fish through the remote, so the game's own end-of-minigame code can
-    -- be skipped. The moment the minigame frame hides, check the controls and bring them back.
     local hookedGui = nil
     local function hookGui()
         local g = FishingGui
@@ -5136,7 +5001,6 @@ task.spawn(function()
         end
     end
 
-    -- while Auto Farm Secret Boss runs, a Fishing GUI left open after the line is gone is not a real minigame
     local function inMinigame()
         if not (FishingGui and FishingGui.Visible) then return false end
         if not Config.AutoFarmSecretBoss then return true end
@@ -5148,7 +5012,7 @@ task.spawn(function()
     while task.wait(0.5) do
         pcall(function()
             hookGui()
-            -- UzexFilter.Busy that never clears (an error inside Recycle) must not block the fix forever
+
             if UzexFilter.Busy then
                 busySince = busySince or os.clock()
             else
@@ -5167,7 +5031,7 @@ task.spawn(function()
             stuckSince = stuckSince or os.clock()
             if os.clock() - stuckSince >= 1 and os.clock() - lastFix >= gap then
                 lastFix = os.clock()
-                -- if the game keeps hiding them again, back off instead of fighting it every 1.5s
+
                 gap = math.min(gap * 1.5, 20)
                 print("[Uzex] movement controls were hidden - restoring")
                 restoreControls()
@@ -5176,19 +5040,13 @@ task.spawn(function()
     end
 end)
 
-
--- Keep the mobile "Fishing" button on screen. The game can hide the button, one of its parents,
--- or rebuild the whole Mobile folder (a new button object) after a long idle or a respawn.
--- v3: no instant re-show hook (it fought the game's own hide/show and made the button flicker).
--- It only restores a button that stayed lost for several seconds, never while the line is out,
--- and backs off when the game hides the button again right after a restore.
 task.spawn(function()
     local UserInputService = game:GetService("UserInputService")
     local isTouch = UserInputService.TouchEnabled
     local trackedBtn, seenShown = nil, false
     local lastNotify, badTicks = 0, 0
     local lastRestore, backoff = 0, 5
-    local LOST_TICKS = 4 -- seconds the button must stay lost before acting
+    local LOST_TICKS = 4
 
     local function chainShown(btn)
         if MainGui and MainGui:IsA("LayerCollector") and not MainGui.Enabled then
@@ -5218,12 +5076,12 @@ task.spawn(function()
     end
 
     local function shouldKeepShown()
-        if not (isTouch or seenShown) then return false end -- never turn it on for PC
+        if not (isTouch or seenShown) then return false end
         if not UzexFilter.HoldingRod() then return false end
         if FishingGui and FishingGui.Visible then return false end
         if UzexFilter.Busy then return false end
         local char = LocalPlayer.Character
-        -- while the line is out the game hides/changes the button on purpose
+
         if char and (char:GetAttribute("Fishing") or char:GetAttribute("Retractable")) then
             return false
         end
@@ -5250,7 +5108,7 @@ task.spawn(function()
             end
             if btn and chainShown(btn) then
                 seenShown, badTicks = true, 0
-                -- stayed visible for a while after our restore: reset the back-off
+
                 if lastRestore > 0 and os.clock() - lastRestore > 10 then
                     backoff = 5
                 end
@@ -5263,7 +5121,7 @@ task.spawn(function()
             badTicks = badTicks + 1
             if badTicks < LOST_TICKS then return end
             if os.clock() - lastRestore < backoff then return end
-            -- the game hid it again right after our last restore: stop fighting, wait longer
+
             if lastRestore > 0 and os.clock() - lastRestore < backoff + 3 then
                 backoff = math.min(backoff * 2, 60)
             end
@@ -5434,11 +5292,6 @@ local function DoBuyBait(baitName, amount)
     end
 end
 
--------------------------------------------------------------------------------
--- Auto Sell Fish
---   Spam      : sells all fish again and again
---   When full : sells all fish once the fish storage is full
--------------------------------------------------------------------------------
 do
     local SPAM_INTERVAL = 0.5
     local FULL_COOLDOWN = 2
@@ -5504,7 +5357,6 @@ do
         return false
     end
 
-    -- a label such as "45/50" that sits inside the inventory / backpack / storage UI
     local function FindCounter(playerGui)
         for _, d in ipairs(playerGui:GetDescendants()) do
             if (d:IsA("TextLabel") or d:IsA("TextButton")) and d.Text ~= "" and ParseFraction(d.Text)
@@ -5515,7 +5367,6 @@ do
         return nil
     end
 
-    -- an on-screen message such as "Inventory is full"
     local function FullMessageVisible(playerGui)
         for _, d in ipairs(playerGui:GetDescendants()) do
             if d:IsA("TextLabel") and d.Text ~= "" and d.TextTransparency < 0.9 then
@@ -5528,7 +5379,6 @@ do
         return false
     end
 
-    -- true = full, false = not full, nil = cannot tell
     local function IsFishStorageFull()
         local playerGui = LocalPlayer:FindFirstChild("PlayerGui")
         if not playerGui then
@@ -5543,8 +5393,7 @@ do
         if counterLabel and counterLabel.Parent then
             local cur, cap = ParseFraction(counterLabel.Text)
             if cur and cap then
-                -- Fish storage UI may show 999 or 1999 as the cap; sell at 998/1998
-                -- so the next catch cannot fill the inventory before the check runs.
+
                 return cur >= math.max(1, cap - 1)
             end
         end
@@ -5572,7 +5421,7 @@ do
                         if full == true then
                             SellAllFish()
                         elseif full == nil then
-                            -- could not read the storage at all: sell on a timer so fish never pile up
+
                             if not warnedFallback then
                                 warnedFallback = true
                                 Library:Notify({
@@ -5782,7 +5631,6 @@ do
         lastAcceptAttempt = os.clock()
     end
 
-    -- after the ticket quest reward is claimed: buy bait, then equip the best bait
     local function AfterTicketClaim()
         task.spawn(function()
             task.wait(0.6)
@@ -6069,7 +5917,6 @@ do
         end
     end)
 end
-
 
 do
     local function CleanBaitName(str)
@@ -6404,17 +6251,10 @@ do
     end)
 end
 
--------------------------------------------------------------------------------
--- Auto Claim Daily Quest (menu-based, not NPC)
--- Clicks the checkmark button on each completed daily quest task in the Quest
--- menu, then claims the Daily Reward if it's ready.
--- Works by firing the same remote that the game's own claim button fires.
--------------------------------------------------------------------------------
 do
     local lastDailyAttempt = 0
-    local DAILY_COOLDOWN = 30  -- seconds between full sweeps
+    local DAILY_COOLDOWN = 30
 
-    -- Best-effort remote discovery: the game may use different names.
     local function findRemote(names)
         for _, name in ipairs(names) do
             local r = Events:FindFirstChild(name)
@@ -6427,9 +6267,8 @@ do
         return nil
     end
 
-    -- Try to claim via known remote patterns, then via GUI buttons.
     local function TryClaimDaily()
-        -- ---- 1) RemoteEvent / RemoteFunction approach ----
+
         local claimRemote = findRemote({
             "ClaimDailyQuest", "ClaimDailyReward", "ClaimDaily",
             "DailyQuestClaim", "DailyRewardClaim", "ClaimDailyTask",
@@ -6443,15 +6282,12 @@ do
             end
         end
 
-        -- ---- 2) GUI button approach: find the Quest menu and click all
-        --         visible claim / checkmark buttons inside Daily Quest tab ----
         local pg = LocalPlayer:FindFirstChild("PlayerGui")
         local mg = pg and pg:FindFirstChild("MainGui")
         local menu = mg and mg:FindFirstChild("Menu")
         local questMenu = menu and menu:FindFirstChild("Quest")
         if not questMenu then return end
 
-        -- Navigate to the Daily Quest sub-tab if needed
         local function clickButton(container, names)
             for _, name in ipairs(names) do
                 local btn = container:FindFirstChild(name, true)
@@ -6468,28 +6304,26 @@ do
         clickButton(questMenu, { "DailyQuest", "Daily Quest", "Daily", "DailyTab" })
         task.wait(0.3)
 
-        -- Now scan for completed task claim buttons
         local function tryClaimButtons(root)
             if not root then return end
             local claimed = 0
             for _, descendant in ipairs(root:GetDescendants()) do
                 if descendant:IsA("GuiButton") and descendant.Visible then
                     local name = string.lower(descendant.Name)
-                    -- Buttons named Claim, ClaimBtn, CheckMark, Done, Collect etc.
+
                     if name == "claim" or name == "claimbtn" or name == "claimbutton"
                         or name == "checkmark" or name == "done" or name == "collect"
                         or name == "collectbtn" or name == "completebtn"
                         or string.find(name, "claim", 1, true)
                         or string.find(name, "collect", 1, true) then
-                        -- Only click if the parent frame looks like a completed task
-                        -- (has a progress label showing the goal is met, or is just enabled)
+
                         local parent = descendant.Parent
                         local completed = false
                         if parent then
                             for _, child in ipairs(parent:GetDescendants()) do
                                 if child:IsA("TextLabel") then
                                     local t = child.Text
-                                    -- "10/10" or "25/25" pattern
+
                                     local a, b = t:match("(%d+)/(%d+)")
                                     if a and b and tonumber(a) >= tonumber(b) then
                                         completed = true
@@ -6509,13 +6343,11 @@ do
             return claimed
         end
 
-        -- Try inside daily quest panel
         local dailyPanel = questMenu:FindFirstChild("DailyQuest", true)
             or questMenu:FindFirstChild("Daily Quest", true)
             or questMenu:FindFirstChild("Daily", true)
         tryClaimButtons(dailyPanel or questMenu)
 
-        -- Also try to claim the Daily Reward (calendar tab)
         local rewardPanel = questMenu:FindFirstChild("DailyReward", true)
             or questMenu:FindFirstChild("Daily Reward", true)
         if rewardPanel then
@@ -6528,7 +6360,6 @@ do
         end
     end
 
-    -- Expose step function to the main 1-second loop
     _G.StepDailyQuest = function()
         if not Config.AutoDailyQuest then return end
         if os.clock() - lastDailyAttempt < DAILY_COOLDOWN then return end
@@ -6536,8 +6367,6 @@ do
         task.spawn(TryClaimDaily)
     end
 end
-
-
 
 task.spawn(function()
     while task.wait(1) do
@@ -6769,7 +6598,6 @@ local function TeleportToIsland(islandName)
     end
 end
 
-
 local NPCTargets = {}
 
 local function GetNPCList()
@@ -6869,9 +6697,6 @@ local function GetNPCList()
     return list
 end
 
--- Looser NPC lookup used when the normal lookups find nothing, mainly for the Spirit
--- (God) NPCs: matches by name, by Name attribute, by colour (Blue / Green / Yellow) and
--- by the word "spirit", then picks the one closest to the player.
 local function FindLooseNPCPart(npcName, lowerNpc)
     local function norm(text)
         return string.lower((string.gsub(tostring(text or ""), "[%s_%-]+", "")))
@@ -6966,8 +6791,7 @@ local function TeleportToNPC(npcName)
             end
         end
     elseif string.find(lowerNpc, "longdiaohai") or lowerNpc == "enzo" then
-        -- Go to the fixed safe fishing spot (the same one Auto Boss uses). Teleporting
-        -- right next to the boss itself makes it damage the player every time.
+
         local safeCF = GetBossFarmCFrame(string.find(lowerNpc, "longdiaohai") ~= nil)
         local safeChar = LocalPlayer.Character or cachedChar
         local safeHrp = (safeChar and safeChar:FindFirstChild("HumanoidRootPart")) or cachedHrp
@@ -7286,10 +7110,6 @@ end)
 
 ApplyLightingSettings()
 
--- Window built on Uzex UI. The existing JSON config
--- remains authoritative; Uzex UI keeps no settings of its own.
--- Replace this placeholder with the real UZEX Hub Discord invite when it is available.
--- The Home tab exposes this URL and copies it when its link button is pressed.
 local DISCORD_INVITE = "https://discord.gg/QPux5hHVY"
 
 local Window = Library:CreateWindow({
@@ -7341,8 +7161,6 @@ local Window = Library:CreateWindow({
     OpenButton = false
 })
 
--- (Nút logo cũ đã được thay bằng nút logo của UI mới.)
-
 local Tabs = {
     Main = Window:CreateTab({ Name = "Chính", Icon = "home" }),
     LimitedEvent = Window:CreateTab({ Name = "Sự kiện giới hạn", Icon = "gift" }),
@@ -7355,9 +7173,6 @@ local Tabs = {
     Settings = Window:CreateTab({ Name = "Cài đặt", Icon = "settings" })
 }
 
--------------------------------------------------------------------------------
--- Hop Server tab: God Spirit / Maoshan / Taoist (ported from NNVN Server Hop)
--------------------------------------------------------------------------------
 do
     local bootAt = os.clock()
     local hopping = false
@@ -7373,9 +7188,6 @@ do
         return (string.lower(tostring(text or "")):gsub("[_%-]+", " "):gsub("%s+", " "))
     end
 
-    ---------------------------------------------------------------------------
-    -- detection
-    ---------------------------------------------------------------------------
     local trackerPaths = {
         taoist = { { "NPC", "Function", "Taoist" }, { "NPC", "Taoist" }, { "world", "NPC", "Taoist" } },
         maoshan = { { "NPC", "Function", "Maoshan" }, { "NPC", "Maoshan" }, { "world", "NPC", "Maoshan" } },
@@ -7461,7 +7273,7 @@ do
         return count
     end
 
-    local BloodlineActive -- gán ở phần thời tiết bên dưới
+    local BloodlineActive
     local Checks = {
         ["God Spirit"] = function() return GodSpiritCount() > 0 end,
         ["Maoshan"] = function() return FindTracker("maoshan") ~= nil end,
@@ -7470,9 +7282,6 @@ do
         ["Black Tortoise Bloodline"] = function() return BloodlineActive("tortoise") end,
     }
 
-    ---------------------------------------------------------------------------
-    -- hop to a fresh public server (never the same one twice within the hour)
-    ---------------------------------------------------------------------------
     local function LoadVisited()
         local data = { hour = os.date("!*t").hour, ids = {} }
         pcall(function()
@@ -7494,13 +7303,6 @@ do
         end)
     end
 
-
-    ---------------------------------------------------------------------------
-    -- UI
-    ---------------------------------------------------------------------------
-    ---------------------------------------------------------------------------
-    -- Weather hop: keeps changing server until the chosen weather is active
-    ---------------------------------------------------------------------------
     local function GetWeatherList()
         local list = {}
         pcall(function()
@@ -7531,8 +7333,6 @@ do
         return (text:gsub("^%s+", ""):gsub("%s+$", ""))
     end
 
-    -- Reads the weather from every place the game exposes it (workspace attribute
-    -- and the on-screen Weather label). The two can use different wording.
     local function ReadWeatherSources()
         local sources = {}
         local attr = workspace:GetAttribute("Weather")
@@ -7560,10 +7360,8 @@ do
         return sources
     end
 
-
     local weatherNames = GetWeatherList()
 
-    -- lower-case words only; drops (...) / [...] parts, digits and timers ("Rain (02:15)" -> "rain")
     local function WordsOf(text)
         local t = string.lower(tostring(text or ""))
         t = t:gsub("%b()", " "):gsub("%b[]", " ")
@@ -7581,8 +7379,6 @@ do
     end
     table.sort(weatherEntries, function(x, y) return #x.words > #y.words end)
 
-    -- Turns any wording into the game's own weather name. The weather has to be at the START
-    -- of the text, so "Rain" never matches "Rainbow" and a text like "Clear (Rain in 5m)" is Clear.
     local function CanonicalWeather(text)
         local words = WordsOf(text)
         if words == "" then return "" end
@@ -7591,7 +7387,7 @@ do
                 return e.key
             end
         end
-        -- short suffix on the first word only (Rain/Rainy, Snow/Snowy, Fog/Foggy)
+
         local first = words:match("^(%a+)")
         for _, e in ipairs(weatherEntries) do
             if not e.words:find(" ", 1, true) and #e.words >= 3 and first
@@ -7602,13 +7398,6 @@ do
         return (words:gsub("%s+", ""))
     end
 
-    -- true only when EVERY weather source that has a value shows the chosen weather
-
-    ---------------------------------------------------------------------------
-    -- List Server Hop: servers whose event was CONFIRMED by a player standing in
-    -- them. Every player running the hub reports the events of his own server to
-    -- the feed (POST /hop/report) and reads the list back (GET /hop/list).
-    ---------------------------------------------------------------------------
     local function L(vi, en)
         return (Library.Language == "English") and en or vi
     end
@@ -7617,7 +7406,7 @@ do
     local function IsListEvent(name)
         return table.find(LIST_EVENTS, name) ~= nil
     end
-    -- move old saved ngrok feed link to the Wispbyte feed
+
     if string.find(tostring(Config.HopFeedUrl or ""), "ngrok", 1, true) then
         Config.HopFeedUrl = "http://78.154.103.15:17017"
         SaveConfig()
@@ -7664,7 +7453,6 @@ do
         return ok and res or false
     end
 
-    -- true when every weather source shows a weather containing `word` (vermilion / tortoise)
     BloodlineActive = function(word)
         local any = false
         for _, src in ipairs(ReadWeatherSources()) do
@@ -7677,14 +7465,12 @@ do
         return any
     end
 
-    -- every event that is active in THIS server right now
     local function CurrentEvents()
         local events = {}
         if Try(Checks["Taoist"]) then table.insert(events, { event = "Taoist" }) end
         if Try(Checks["Maoshan"]) then table.insert(events, { event = "Maoshan" }) end
         if Try(Checks["God Spirit"]) then table.insert(events, { event = "Spirit" }) end
 
-        -- weather / bloodline weathers: only when every weather source shows the same thing
         local agreed, same = nil, true
         for _, src in ipairs(ReadWeatherSources()) do
             local key = CanonicalWeather(src)
@@ -7846,10 +7632,7 @@ do
     serverList = Tabs.Hop:AddServerList({ Max = 12 })
     serverList:Set({}, L("Bấm Làm mới để tải danh sách server.", "Press Refresh to load the server list."))
 
-    -- Auto Hop Confirmed Events: join a confirmed server, verify the event is really
-    -- there, stop when it is, otherwise move to the next one (visited ones are skipped
-    -- for the hour, same file as the other hops).
-    Config.HopFeedReport = true -- toggle hidden: always share (so the list has data)
+    Config.HopFeedReport = true
     local lastListFetch, lastWaitNote = 0, 0
     task.spawn(function()
         while true do
@@ -7900,7 +7683,6 @@ do
         end
     end)
 
-    -- Report the events of the server you are standing in (public servers only)
     task.spawn(function()
         task.wait(25)
         while true do
@@ -7921,9 +7703,6 @@ do
         end
     end)
 
-    ---------------------------------------------------------------------------
-    -- Join / copy Job ID
-    ---------------------------------------------------------------------------
     Tabs.Hop:CreateSection("Job ID")
 
     local targetJobId = ""
@@ -7978,7 +7757,6 @@ do
     })
 end
 
-
 Tabs.Settings:CreateSection("Language / Ngôn ngữ")
 local LanguageDropdownObj
 LanguageDropdownObj = Tabs.Settings:CreateDropdown({
@@ -8002,8 +7780,6 @@ LanguageDropdownObj = Tabs.Settings:CreateDropdown({
 })
 
 local FlyToggleObj, NoclipToggleObj
-
-
 
 Tabs.Main:CreateSection("Bán cá")
 
@@ -8074,9 +7850,6 @@ Tabs.Main:CreateDropdown({
     end
 })
 
--------------------------------------------------------------------------------
--- Dump Guy (ported from NNVN): hand in a fish of at least 2,000,000 kg
--------------------------------------------------------------------------------
 do
     local MAX_LIMIT = 2000000
     local DUMB_GUY = "Dumb guy"
@@ -8245,7 +8018,6 @@ do
         return false
     end
 
-    -- returns ok, fishName | errorMessage
     local function GiveFish()
         local slot = GetSlot()
         local slotText = tostring(slot)
@@ -8350,9 +8122,6 @@ do
     })
 end
 
--------------------------------------------------------------------------------
--- Limited Event tab: Auto Give Fish to Noro Derasu (ported from star.lua)
--------------------------------------------------------------------------------
 do
     local BOSS_FALLBACK = {
         "Azure Carp",
@@ -8526,7 +8295,6 @@ do
         return set, hasAny
     end
 
-    -- Noro Derasu NPC (cached; the slow recursive search is throttled)
     local noroCache, lastNoroSearch = nil, 0
     local function normName(text)
         return string.lower((tostring(text or ""):gsub("[%s_%-]+", "")))
@@ -8543,7 +8311,7 @@ do
             lastNoroSearch = os.clock()
             noro = workspace:FindFirstChild("Noro Derasu", true)
             if not noro then
-                -- tolerant search: ignores case / spaces / underscores (e.g. "NoroDerasu", "Noro_Derasu")
+
                 for _, inst in ipairs(workspace:GetDescendants()) do
                     if (inst:IsA("Model") or inst:IsA("BasePart")) and normName(inst.Name) == "noroderasu" then
                         noro = inst
@@ -8556,7 +8324,6 @@ do
         return noro
     end
 
-    -- only a fish that is exactly one of the selected boss fish counts (favorited / locked ones are kept)
     local function MatchesEventFish(itemName, targets)
         if not itemName or itemName == "" then return false end
         if string.find(itemName, "Favorite", 1, true) or string.find(itemName, "Lock", 1, true) then
@@ -8585,7 +8352,6 @@ do
         return "4"
     end
 
-    -- returns slotName, itemInstance, key (the key changes when a fish is handed in)
     local function FindEventFish(targets)
         local hotbar = PlayerData:FindFirstChild("Hotbar")
         if hotbar then
@@ -8633,7 +8399,6 @@ do
         end)
     end
 
-    -- Used by the auto-cast loop to stop casting while a fish is waiting to be handed in.
     local blockedUntil = 0
     local pendingCache, pendingAt = false, 0
     function UzexFilter.HasPendingEventFish()
@@ -8670,7 +8435,6 @@ do
             return
         end
 
-        -- the same fish still there after several tries -> pause so Auto Cast is not blocked forever
         if key == stuckKey then
             stuckCount = stuckCount + 1
         else
@@ -8684,7 +8448,6 @@ do
         end
         lastGiveTick = now
 
-        -- move the fish from the inventory to a free hotbar slot and wait until it is there
         if not slot then
             local free = FindFreeHotbarSlot()
             local moveItems = Events:FindFirstChild("MoveItems")
@@ -8706,13 +8469,11 @@ do
             if not slot then return end
         end
 
-        -- the fish now sits in the hotbar: take its key again so "fish is gone" is measured from here
         do
             local _, _, hotbarKey = FindEventFish(targets)
             if hotbarKey then key = hotbarKey end
         end
 
-        -- go next to the NPC (the server can ignore far away requests), come back afterwards
         local origin
         local char = LocalPlayer.Character
         local hrp = char and char:FindFirstChild("HumanoidRootPart")
@@ -8731,7 +8492,6 @@ do
             end
         end
 
-        -- the fish must really be in hand, otherwise the NPC rejects the request
         for attempt = 1, 2 do
             pcall(function()
                 ToggleHotbar:InvokeServer(tonumber(slot), nil)
@@ -8756,7 +8516,6 @@ do
         local choose = ChooseDialogueOption or Events:FindFirstChild("ChooseDialogueOption")
         local given = false
 
-        -- 1) dialogue remote (same call the Dump Guy uses)
         if choose then
             pcall(function()
                 choose:FireServer("Noro Derasu", 1, "GiveFish", { noro })
@@ -8765,7 +8524,7 @@ do
                 task.wait(0.1)
                 if fishGone() then given = true break end
             end
-            -- 1b) same call with the real instance name (in case it differs from "Noro Derasu")
+
             if not given and noro.Name ~= "Noro Derasu" then
                 pcall(function()
                     choose:FireServer(noro.Name, 1, "GiveFish", { noro })
@@ -8777,7 +8536,6 @@ do
             end
         end
 
-        -- 2) fallback: trigger the NPC's ProximityPrompt
         if not given then
             local prompt = noro:FindFirstChildWhichIsA("ProximityPrompt", true)
             if prompt and fireproximityprompt then
@@ -9047,9 +8805,6 @@ do
     })
 end
 
--------------------------------------------------------------------------------
--- Index (ported from NNVN): marks every fish entry in the player's Index data as unlocked
--------------------------------------------------------------------------------
 Tabs.Shop:CreateSection("Index")
 
 Tabs.Shop:CreateButton({
@@ -9267,24 +9022,15 @@ Tabs.Settings:CreateToggle({
     end
 })
 
-
--------------------------------------------------------------------------------
--- PVP tab: Player Card ESP (giao diện 6 ô tròn · dữ liệu theo NNVN Skills ESP)
---   Z X C V = Data[UserId].FishingRodInventory[<cần đang cầm>].Skill
---   R T     = Data[UserId].PVP.SupportR / SupportT
--------------------------------------------------------------------------------
 do
     local CARD_NAME = "UZEXPvpCard"
-    local CARD_DISTANCE = 1000 -- studs
-    local PURPLE = Color3.fromRGB(255, 255, 255) -- viền thẻ: trắng
+    local CARD_DISTANCE = 1000
+    local PURPLE = Color3.fromRGB(255, 255, 255)
     local KEYS = { "Z", "X", "C", "V", "R", "T" }
     local WHITE = Color3.fromRGB(255, 255, 255)
     local KEY_COLORS = { Z = WHITE, X = WHITE, C = WHITE, V = WHITE, R = WHITE, T = WHITE }
     local ROWS = { { "Z", "X", "C", "V" }, { "R", "T" } }
 
-    ---------------------------------------------------------------------------
-    -- Giao diện (giữ nguyên): thẻ tím + 6 ô tròn
-    ---------------------------------------------------------------------------
     local function makeSlot(parent, order, color)
         local slot = Instance.new("ImageLabel")
         slot.Name = "Slot" .. order
@@ -9358,9 +9104,6 @@ do
         return gui
     end
 
-    ---------------------------------------------------------------------------
-    -- Dữ liệu skill (theo message: NNVN Skills ESP)
-    ---------------------------------------------------------------------------
     local function getSkills(userId)
         local data = ReplicatedStorage:FindFirstChild("Data")
         local playerData = data and data:FindFirstChild(tostring(userId))
@@ -9393,12 +9136,6 @@ do
         return skills
     end
 
-    ---------------------------------------------------------------------------
-    -- Hình skill: tìm theo tên skill
-    --   1) ReplicatedStorage.Info.Skill / Info.SupportSkill.<tên> (thuộc tính, object con, ModuleScript)
-    --   2) Bảng tra tên -> hình quét 1 lần trong ReplicatedStorage + PlayerGui
-    --   3) Hình trên nút skill của chính mình (gán theo tên để người khác dùng chung)
-    ---------------------------------------------------------------------------
     local function nrm(str) return (tostring(str):lower():gsub("[^%w]", "")) end
 
     local function norm(v)
@@ -9498,7 +9235,6 @@ do
         return nil
     end
 
-    -- Bảng tra tên -> hình (quét 1 lần, chạy nền, nhường khung hình để không lag)
     local IconIndex = {}
     local GENERIC = { icon = true, image = true, frame = true, button = true, skill = true, skills = true,
         imagelabel = true, imagebutton = true, background = true, bg = true, texture = true, decal = true }
@@ -9518,7 +9254,7 @@ do
                 end
             end
         end
-        for k, v in pairs(IconIndex) do idx[k] = v end -- giữ hình đã học từ nút skill
+        for k, v in pairs(IconIndex) do idx[k] = v end
         IconIndex = idx
     end
     task.spawn(function() pcall(buildIconIndex) end)
@@ -9533,7 +9269,6 @@ do
         return r
     end
 
-    -- Học hình từ nút skill trên màn hình của chính mình
     task.spawn(function()
         while task.wait(2) do
             pcall(function()
@@ -9560,7 +9295,6 @@ do
         end
     end)
 
-    -- Cooldown: đọc từ Character.Skills (NumberValue theo phím, Value = số giây còn lại)
     local function getCooldowns(char)
         local cds = {}
         local folder = char and char:FindFirstChild("Skills")
@@ -9583,7 +9317,7 @@ do
         if onCd then
             slot.Txt.Text = (cd >= 10) and tostring(math.ceil(cd)) or string.format("%.1f", cd)
         elseif icon then
-            slot.Txt.Text = "" -- có hình thì không cần chữ
+            slot.Txt.Text = ""
         else
             slot.Txt.Text = has and name or key
         end
@@ -9646,9 +9380,6 @@ do
     })
 end
 
--------------------------------------------------------------------------------
--- Upgrade tab
--------------------------------------------------------------------------------
 do
     local UPGRADE_OPTIONS = { "Cash", "Level", "Crystal", "Ticket" }
     local UPGRADE_NEEDED = { Cash = 5000000000, Level = 500, Crystal = 1000, Ticket = 200 }
@@ -9667,7 +9398,7 @@ do
                 table.insert(picked, v)
             end
         end
-        -- more than 2 selected: keep the 2 most recent picks
+
         while #picked > 2 do table.remove(picked, 1) end
         return picked
     end
@@ -9973,12 +9704,12 @@ Tabs.Misc:CreateToggle({
 
 do
     local weak = { __mode = "k" }
-    local savedParts = setmetatable({}, weak)       -- BasePart -> { Material, Reflectance, CastShadow, RenderFidelity }
-    local savedDecals = setmetatable({}, weak)      -- Decal/Texture -> Transparency
-    local savedFx = setmetatable({}, weak)          -- effect -> true
-    local savedAtmos = setmetatable({}, weak)       -- Atmosphere -> Density
-    local savedExplosions = setmetatable({}, weak)  -- Explosion -> Visible
-    local savedAppearance = {}                      -- SurfaceAppearance -> original parent (strong: it is unparented)
+    local savedParts = setmetatable({}, weak)
+    local savedDecals = setmetatable({}, weak)
+    local savedFx = setmetatable({}, weak)
+    local savedAtmos = setmetatable({}, weak)
+    local savedExplosions = setmetatable({}, weak)
+    local savedAppearance = {}
     local savedPerf = nil
     local descConn = nil
     local optimized = 0
@@ -9989,10 +9720,9 @@ do
         PointLight = true, SpotLight = true, SurfaceLight = true, Highlight = true,
         ColorCorrectionEffect = true,
     }
-    local PERF_QUALITY = 8   -- graphics quality level while Performance Mode is on
-    local PERF_FPS_CAP = 120 -- FPS cap while Performance Mode is on
+    local PERF_QUALITY = 8
+    local PERF_FPS_CAP = 120
 
-    -- average frames per second over a short window
     local function measureFps(seconds)
         local frames = 0
         local started = os.clock()
@@ -10080,7 +9810,7 @@ do
                     mine.saved = ugs.SavedQualityLevel
                     ugs.SavedQualityLevel = Enum.SavedQualitySetting["QualityLevel" .. PERF_QUALITY]
                 end)
-                -- Fast Mode: unlock FPS up to 120 (needs an executor with setfpscap)
+
                 pcall(function()
                     if type(setfpscap) == "function" then
                         mine.fpsCap = (type(getfpscap) == "function" and getfpscap()) or 60
@@ -10363,8 +10093,6 @@ do
         task.spawn(UzexFilter.EquipRod, false, "Tự trang bị cần câu")
     end
 
-    -- keeps the fishing rod in hand only when the "Tự trang bị cần câu" toggle is on
-    -- (Auto Farm Secret Boss no longer forces it; it only equips right before casting)
     task.spawn(function()
         while task.wait(0.5) do
             if Config.AutoEquipRod and not UzexFilter.Busy and not UzexFilter.NeedRod then
@@ -10512,7 +10240,7 @@ do
                 end
             end
             if SkillDropdown then
-                -- keepSelection, silent: avoid recursively invoking Callback.
+
                 SkillDropdown:Refresh(OrderedSkillOptions(), true, true)
             end
             SaveConfig()
@@ -10705,20 +10433,11 @@ Tabs.Misc:CreateButton({
     end
 })
 
--------------------------------------------------------------------------------
--- Giả lập skin (Fake Skin): chỉ đổi hiển thị trên máy bạn, người khác không thấy.
--- Nhập tên hoặc UserId của một tài khoản Roblox. Script lấy diện mạo của tài khoản đó rồi tự thay:
---   * quần áo, áo thun, màu da, mặt
---   * phụ kiện / tóc (tự hàn vào đúng điểm gắn Attachment của nhân vật)
---   * đầu, thân, tay, chân: ghi mesh + texture từ nhân vật mẫu; nếu executor không cho ghi MeshId
---     thì THAY HẲN part tay / chân bằng bản clone của skin mẫu (giữ nguyên khớp Motor6D, attachment).
--- Không dùng Humanoid:ApplyDescription vì client gọi không có tác dụng.
--------------------------------------------------------------------------------
 do
     local FakeSkin = { Saved = nil, Busy = false, Input = tostring(Config.FakeSkinName or "") }
     local CLOTHING = { Shirt = true, Pants = true, ShirtGraphic = true, BodyColors = true, CharacterMesh = true }
     local SPECIAL_PROPS = { "MeshId", "TextureId", "Scale", "Offset", "MeshType" }
-    -- chỉ thay hẳn part ở tay / chân; đầu và thân giữ nguyên part để nhân vật không chết hay rơi khớp
+
     local LIMBS = {
         LeftUpperArm = true, LeftLowerArm = true, LeftHand = true,
         RightUpperArm = true, RightLowerArm = true, RightHand = true,
@@ -10762,14 +10481,12 @@ do
         return nil
     end
 
-    -- "rbxassetid://123" và "http://www.roblox.com/asset/?id=123" là cùng một mesh
     local function sameMesh(a, b)
         local na, nb = tostring(a or ""):match("%d+"), tostring(b or ""):match("%d+")
         if na and nb then return na == nb end
         return tostring(a or "") == tostring(b or "")
     end
 
-    -- clone without the old accessory weld, it is welded again by attachAccessory
     local function cleanClone(v)
         local ok, c = pcall(function() return v:Clone() end)
         if not (ok and c) then return nil end
@@ -10779,7 +10496,6 @@ do
         return c
     end
 
-    -- put an accessory on the character and weld its Handle to the matching attachment by hand
     local function attachAccessory(char, acc)
         acc.Parent = char
         local handle = acc:FindFirstChild("Handle")
@@ -10812,7 +10528,7 @@ do
                 return
             end
         end
-        -- old style hat (no attachment): sit on top of the head
+
         local head = char:FindFirstChild("Head")
         if head then
             local hat = head:FindFirstChild("HatAttachment")
@@ -10824,7 +10540,6 @@ do
         end
     end
 
-    -- Replace a limb part by a clone of `src`, keeping our joints / attachments / welds.
     local function swapPart(char, old, src)
         local ok, err = pcall(function()
             local new = src:Clone()
@@ -10881,7 +10596,6 @@ do
         return snap
     end
 
-    -- make one part of our character look like `src`; returns a short status text and whether it matches now
     local function matchPart(char, part, src)
         if not (src and src:IsA("BasePart")) then return "không có nguồn", false end
         pcall(function() part.Color = src.Color end)
@@ -10982,7 +10696,6 @@ do
         end
     end
 
-    -- nguồn part cuối cùng: tải thẳng asset bundle (đầu / thân / tay / chân) từ HumanoidDescription
     local function loadBundleParts(desc)
         local lookup = {}
         for _, key in ipairs(DESC_BODY) do
@@ -11002,7 +10715,6 @@ do
         return lookup
     end
 
-    -- returns ok, matched, total
     local function applySkin(userId, silent)
         if FakeSkin.Busy then return false end
         local char, hum = getParts()
@@ -11017,7 +10729,6 @@ do
             if not appearance then error("GetCharacterAppearanceAsync returned nothing") end
             if not FakeSkin.Saved then FakeSkin.Saved = snapshot(char) end
 
-            -- nhân vật mẫu dựng từ tài khoản: nguồn của đầu / thân / tay / chân
             local desc, rig, rigHow
             pcall(function() desc = Players:GetHumanoidDescriptionFromUserId(userId) end)
             if desc then
@@ -11040,7 +10751,7 @@ do
                     if v:IsA("BodyColors") then hasColors = true end
                 end
             end
-            -- R6: CharacterMesh / BodyColors có thể chỉ nằm trong nhân vật mẫu
+
             if rig then
                 for _, v in ipairs(rig:GetChildren()) do
                     if (v:IsA("CharacterMesh") and not hasMesh) or (v:IsA("BodyColors") and not hasColors) then
@@ -11208,10 +10919,6 @@ Tabs.Settings:CreateKeybind({
     end
 })
 
-
-
-
-
 do
     local function HopLowServer()
         task.spawn(function()
@@ -11332,9 +11039,6 @@ do
     })
 end
 
--------------------------------------------------------------------------------
--- Auto rejoin + Discord webhook
--------------------------------------------------------------------------------
 do
     local CoreGui = game:GetService("CoreGui")
     local MarketplaceService = game:GetService("MarketplaceService")
@@ -11355,7 +11059,6 @@ do
     local COLOR_GOOD = 8574880
     local COLOR_WARN = 15773804
 
-    ---------------------------------------------------------------- webhook
     local function validWebhook(url)
         url = tostring(url or "")
         for _, host in ipairs({ "discord.com", "discordapp.com", "ptb.discord.com", "canary.discord.com" }) do
@@ -11372,7 +11075,6 @@ do
         return string.format("%dh %dm", t // 3600, (t % 3600) // 60)
     end
 
-    -- Money / ticket / gem numbers added to every webhook message.
     local currencyCache = {}
 
     local function findCurrency(keys, exclude)
@@ -11533,10 +11235,9 @@ do
         end
     end)
 
-    ---------------------------------------------------------------- auto rejoin
     local GUARD_FILE = SAVE_FOLDER .. "/rejoin.log"
     local FLAG_FILE = SAVE_FOLDER .. "/rejoin.flag"
-    local MAX_REJOINS = 4 -- per 10 minutes, so a ban cannot cause an endless loop
+    local MAX_REJOINS = 4
     local rejoining = false
 
     local function recentRejoins()
@@ -11610,7 +11311,6 @@ do
                 waited = waited + 0.25
             end
 
-            -- Tell the queued loader to start the hub again after the teleport.
             pcall(function()
                 if not isfolder(SAVE_FOLDER) then
                     makefolder(SAVE_FOLDER)
@@ -11654,7 +11354,6 @@ do
         end)
     end)
 
-    ---------------------------------------------------------------- anti staff
     local STAFF_MIN_RANK = 200
     local staffChecked = UzexFilter.AntiChecked
     local staffHandled = false
@@ -11700,7 +11399,7 @@ do
             task.wait(0.25)
             waited = waited + 0.25
         end
-        rejoining = true -- stop Auto Rejoin from going back to this server
+        rejoining = true
         QueueAutoExecute(true)
         pcall(function()
             TeleportService:Teleport(game.PlaceId, LocalPlayer)
@@ -11733,7 +11432,6 @@ do
         end
     end)
 
-    ---------------------------------------------------------------- settings UI
     Tabs.Settings:CreateSection("Tự vào lại")
 
     Tabs.Settings:CreateToggle({
@@ -11818,10 +11516,6 @@ do
     })
 end
 
--------------------------------------------------------------------------------
--- Privacy: hide or fake the ID number shown in the top-right corner, and show
--- a fake name. Everything here is client-side: only your own screen changes.
--------------------------------------------------------------------------------
 do
     local CoreGui = game:GetService("CoreGui")
     local realName = LocalPlayer.Name
@@ -11832,7 +11526,6 @@ do
         return (tostring(text or ""):gsub("%D", ""))
     end
 
-    -- A fake ID is generated once and saved, so it stays the same between runs.
     if digitsOnly(Config.FakeId) == "" then
         local digits = { "1" }
         for _ = 1, 10 do
@@ -11867,7 +11560,6 @@ do
         return table.concat(out)
     end
 
-    -- Longest name first so "Bob123" is not half-replaced by "Bob".
     local names = { realName, realDisplay }
     if #realDisplay > #realName then
         names = { realDisplay, realName }
@@ -11878,7 +11570,7 @@ do
         if Config.FakeNameEnabled then
             local fake = fakeName()
             for _, name in ipairs(names) do
-                -- Skipping names that appear inside the fake one keeps a label from growing forever.
+
                 if name ~= "" and name ~= fake and not string.find(fake, name, 1, true) then
                     out = replacePlain(out, name, fake)
                 end
@@ -11893,8 +11585,8 @@ do
         return out
     end
 
-    local tracked = setmetatable({}, { __mode = "k" })   -- label -> { original, shown }
-    local hidden = setmetatable({}, { __mode = "k" })    -- label -> its Visible before we hid it
+    local tracked = setmetatable({}, { __mode = "k" })
+    local hidden = setmetatable({}, { __mode = "k" })
     local watched = setmetatable({}, { __mode = "k" })
     local roots = setmetatable({}, { __mode = "k" })
 
@@ -11905,7 +11597,6 @@ do
             source = entry.original
         end
 
-        -- 1) hide any label that shows your real ID
         local hasId = string.find(source, realId, 1, true) ~= nil
         if Config.HideId and hasId then
             if hidden[label] == nil then
@@ -11919,7 +11610,6 @@ do
             hidden[label] = nil
         end
 
-        -- 2) swap your name / ID for the fake ones
         local want = source
         if Config.FakeNameEnabled or Config.FakeIdEnabled then
             want = disguise(source)
@@ -11954,7 +11644,7 @@ do
         inst:GetPropertyChangedSignal("Text"):Connect(function()
             refresh(inst)
         end)
-        -- The game may show a hidden label again; keep it hidden.
+
         inst:GetPropertyChangedSignal("Visible"):Connect(function()
             if hidden[inst] ~= nil and inst.Visible then
                 refresh(inst)
@@ -11973,7 +11663,6 @@ do
         root.DescendantAdded:Connect(watch)
     end
 
-    ---------------------------------------------------------------- fake display name above the head
     local function applyDisplay(char)
         local humanoid = char and char:FindFirstChildOfClass("Humanoid")
         if humanoid then
@@ -11992,7 +11681,6 @@ do
         applyDisplay(LocalPlayer.Character)
     end
 
-    ---------------------------------------------------------------- start watching
     pcall(function()
         watchRoot(LocalPlayer:WaitForChild("PlayerGui"))
     end)
@@ -12018,7 +11706,6 @@ do
         task.spawn(onCharacter, LocalPlayer.Character)
     end
 
-    ---------------------------------------------------------------- settings UI
     Tabs.Settings:CreateSection("Quyền riêng tư")
 
     Tabs.Settings:CreateToggle({
@@ -12099,12 +11786,9 @@ do
     })
 end
 
--------------------------------------------------------------------------------
--- Home: live Session panel (level, balance, rod, bait, fish ...)
--------------------------------------------------------------------------------
 do
     local sessionStart = os.time()
-    local values = {}        -- cached ValueBase objects of the player data, shallow ones first
+    local values = {}
     local lastScan = -1e9
 
     local function norm(name)
@@ -12223,7 +11907,6 @@ do
             stats:Set(def.key, shown)
         end
 
-        -- fall-backs
         local session = Library.Session
         if session and session.fish and not resolve(STATS[7].keys) then
             stats:Set("FishCaught", fmtNumber(session.fish))
