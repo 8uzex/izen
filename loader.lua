@@ -4560,15 +4560,27 @@ do
             task.spawn(function()
                 local set = SkipSet()
                 if next(set) == nil then return end
-                -- the fish name can show up a moment after the event, so look for ~0.6s (checked fast)
-                local matched
-                for _ = 1, 20 do
-                    if not Config.AutoSkipFish or myId ~= skipRequestId then return end
-                    matched = MatchesSkip(HookedNames(data), set)
-                    if matched then break end
-                    task.wait(0.03)
+                local known = {}
+                for _, n in ipairs(UzexFilter.FishNames()) do
+                    known[string.lower(UzexCleanName(n))] = true
                 end
-                if not matched then return end
+                for n in pairs(set) do known[n] = true end
+                -- wait for the game to replace the previous fish's name, then identify THIS fish
+                task.wait(0.4)
+                local fish
+                for _ = 1, 30 do
+                    if not Config.AutoSkipFish or myId ~= skipRequestId then return end
+                    -- sources are in priority order: event data, workspace.Fishes, GUI label
+                    for _, raw in ipairs(HookedNames(data)) do
+                        fish = MatchesSkip({ raw }, known)
+                        if fish then break end
+                    end
+                    if fish then break end
+                    task.wait(0.05)
+                end
+                print("[Uzex] hooked fish: " .. tostring(fish or "unknown"))
+                if not fish or not set[fish] then return end
+                local matched = fish
                 pcall(function()
                     Library:Notify({ Title = "Bỏ qua cá", Content = "Đang bỏ qua: " .. matched, Duration = 2 })
                 end)
@@ -4646,6 +4658,8 @@ do
                 -- only the newest skip thread may clear the flag (an older thread must not
                 -- clear it while a newer one is still skipping)
                 if activeSkipId == myId then
+                    -- cast again a bit later so the old fish data is cleared first
+                    UzexFilter.NextCastAt = os.clock() + 1.5
                     UzexFilter.SkippingFish = false
                 end
             end)
@@ -4957,7 +4971,8 @@ task.spawn(function()
             if not isMinigame then
                 StepAutoTPPos(cachedChar)
             end
-            if activeCast and not isMinigame then
+            if activeCast and not isMinigame and not UzexFilter.SkippingFish
+                and now >= (UzexFilter.NextCastAt or 0) then
                 local minCastInterval = (Config.AutoCastMethod == "Instant") and 0.05 or math.clamp(tonumber(Config.CastDelay) or 1, 0, 10)
                 if (now - lastMinigameEndTick >= minCastInterval) and (now - lastCastTry >= minCastInterval) then
                     local char = cachedChar
