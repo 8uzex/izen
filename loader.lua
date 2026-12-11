@@ -240,7 +240,7 @@ local FRAGMENT_TRANSLATIONS = {
     { "Chưa có nhân vật", "No character yet" },
     { "Đã khôi phục skin gốc", "Original skin restored" },
     { "Chưa đổi skin nào", "No fake skin is active" },
-    { "Đã đổi skin (đầu/tay/chân không đổi được trên executor này)", "Skin changed (head/limbs could not be changed on this executor)" },
+    { "Đã đổi skin (một số bộ phận chưa khớp, xem console)", "Skin changed (some body parts did not match, see console)" },
     { "Chuyển server ngay (", "Hop Now (" },
     { ". Chuyển server sau ", ". Hopping server in " },
     { " không tìm thấy!", " not found!" },
@@ -10629,13 +10629,22 @@ Tabs.Misc:CreateButton({
 -- Nhập tên hoặc UserId của một tài khoản Roblox. Script lấy diện mạo của tài khoản đó rồi tự thay:
 --   * quần áo, áo thun, màu da, mặt
 --   * phụ kiện / tóc (tự hàn vào đúng điểm gắn Attachment của nhân vật)
---   * đầu, thân, tay, chân (copy mesh + texture từ mô hình nhân vật dựng từ HumanoidDescription)
+--   * đầu, thân, tay, chân: ghi mesh + texture từ nhân vật mẫu; nếu executor không cho ghi MeshId
+--     thì THAY HẲN part tay / chân bằng bản clone của skin mẫu (giữ nguyên khớp Motor6D, attachment).
 -- Không dùng Humanoid:ApplyDescription vì client gọi không có tác dụng.
 -------------------------------------------------------------------------------
 do
     local FakeSkin = { Saved = nil, Busy = false, Input = tostring(Config.FakeSkinName or "") }
     local CLOTHING = { Shirt = true, Pants = true, ShirtGraphic = true, BodyColors = true, CharacterMesh = true }
     local SPECIAL_PROPS = { "MeshId", "TextureId", "Scale", "Offset", "MeshType" }
+    -- chỉ thay hẳn part ở tay / chân; đầu và thân giữ nguyên part để nhân vật không chết hay rơi khớp
+    local LIMBS = {
+        LeftUpperArm = true, LeftLowerArm = true, LeftHand = true,
+        RightUpperArm = true, RightLowerArm = true, RightHand = true,
+        LeftUpperLeg = true, LeftLowerLeg = true, LeftFoot = true,
+        RightUpperLeg = true, RightLowerLeg = true, RightFoot = true,
+    }
+    local DESC_BODY = { "Head", "Torso", "LeftArm", "RightArm", "LeftLeg", "RightLeg" }
 
     local function notify(text)
         pcall(function()
@@ -10670,6 +10679,13 @@ do
         local f = head and head:FindFirstChild("face")
         if f and f:IsA("Decal") then return f end
         return nil
+    end
+
+    -- "rbxassetid://123" và "http://www.roblox.com/asset/?id=123" là cùng một mesh
+    local function sameMesh(a, b)
+        local na, nb = tostring(a or ""):match("%d+"), tostring(b or ""):match("%d+")
+        if na and nb then return na == nb end
+        return tostring(a or "") == tostring(b or "")
     end
 
     -- clone without the old accessory weld, it is welded again by attachAccessory
@@ -10727,6 +10743,39 @@ do
         end
     end
 
+    -- Replace a limb part by a clone of `src`, keeping our joints / attachments / welds.
+    local function swapPart(char, old, src)
+        local ok, err = pcall(function()
+            local new = src:Clone()
+            for _, c in ipairs(new:GetChildren()) do
+                if not (c:IsA("SurfaceAppearance") or c:IsA("SpecialMesh")) then c:Destroy() end
+            end
+            for _, c in ipairs(old:GetChildren()) do
+                if not (c:IsA("SurfaceAppearance") or c:IsA("SpecialMesh") or c:IsA("TouchTransmitter")) then
+                    c.Parent = new
+                end
+            end
+            new.Name = old.Name
+            new.Size = old.Size
+            new.CFrame = old.CFrame
+            pcall(function() new.Anchored = false end)
+            pcall(function() new.CanCollide = old.CanCollide end)
+            pcall(function() new.Massless = old.Massless end)
+            pcall(function() new.CollisionGroup = old.CollisionGroup end)
+            pcall(function() new.Transparency = old.Transparency end)
+            new.Parent = char
+            for _, j in ipairs(char:GetDescendants()) do
+                if j:IsA("JointInstance") then
+                    if j.Part0 == old then j.Part0 = new end
+                    if j.Part1 == old then j.Part1 = new end
+                end
+            end
+            old:Destroy()
+        end)
+        if not ok then warn("[Uzex] FakeSkin swapPart " .. tostring(old.Name) .. ": " .. tostring(err)) end
+        return ok
+    end
+
     local function readBody(char)
         local snap = {}
         for _, part in ipairs(char:GetChildren()) do
@@ -10736,6 +10785,7 @@ do
                 if part:IsA("MeshPart") then
                     pcall(function() e.MeshId = part.MeshId end)
                     pcall(function() e.TextureID = part.TextureID end)
+                    if LIMBS[part.Name] then e.clone = cleanClone(part) end
                 end
                 local sm = part:FindFirstChildOfClass("SpecialMesh")
                 if sm then
@@ -10750,37 +10800,43 @@ do
         return snap
     end
 
-    -- returns how many mesh / texture properties were really changed
-    local function writeBody(char, getSource)
-        local changed = 0
-        for _, part in ipairs(char:GetChildren()) do
-            if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
-                local src = getSource(part.Name)
-                if src and src:IsA("BasePart") then
-                    pcall(function() part.Color = src.Color end)
-                    if part:IsA("MeshPart") and src:IsA("MeshPart") then
-                        local before = part.MeshId
-                        local ok = pcall(function() part.MeshId = src.MeshId end)
-                        if not ok and part.ApplyMesh then
-                            pcall(function() part:ApplyMesh(src) end)
-                        end
-                        if part.MeshId ~= before then changed = changed + 1 end
-                        if pcall(function() part.TextureID = src.TextureID end) then changed = changed + 1 end
-                    end
-                    local sm = part:FindFirstChildOfClass("SpecialMesh")
-                    local ssm = src:FindFirstChildOfClass("SpecialMesh")
-                    if sm and ssm then
-                        for _, k in ipairs(SPECIAL_PROPS) do
-                            if pcall(function() sm[k] = ssm[k] end) then changed = changed + 1 end
-                        end
-                    elseif ssm and part.Name == "Head" then
-                        local ok = pcall(function() ssm:Clone().Parent = part end)
-                        if ok then changed = changed + 1 end
-                    end
-                end
+    -- make one part of our character look like `src`; returns a short status text and whether it matches now
+    local function matchPart(char, part, src)
+        if not (src and src:IsA("BasePart")) then return "không có nguồn", false end
+        pcall(function() part.Color = src.Color end)
+        if part:IsA("MeshPart") and src:IsA("MeshPart") then
+            if sameMesh(part.MeshId, src.MeshId) then
+                pcall(function() part.TextureID = src.TextureID end)
+                return "đã giống sẵn", true
             end
+            pcall(function() part.MeshId = src.MeshId end)
+            if not sameMesh(part.MeshId, src.MeshId) and part.ApplyMesh then
+                pcall(function() part:ApplyMesh(src) end)
+            end
+            if sameMesh(part.MeshId, src.MeshId) then
+                pcall(function() part.TextureID = src.TextureID end)
+                return "đã ghi mesh", true
+            end
+            if LIMBS[part.Name] then
+                if swapPart(char, part, src) then return "đã thay part", true end
+                return "thay part lỗi", false
+            end
+            return "executor không cho ghi MeshId", false
         end
-        return changed
+        local sm = part:FindFirstChildOfClass("SpecialMesh")
+        local ssm = src:FindFirstChildOfClass("SpecialMesh")
+        if sm and ssm then
+            local good = true
+            for _, k in ipairs(SPECIAL_PROPS) do
+                if not pcall(function() sm[k] = ssm[k] end) then good = false end
+            end
+            return good and "đã ghi SpecialMesh" or "ghi SpecialMesh lỗi", good
+        elseif ssm and part.Name == "Head" then
+            local ok = pcall(function() ssm:Clone().Parent = part end)
+            return ok and "đã thêm SpecialMesh" or "thêm SpecialMesh lỗi", ok
+        end
+        if part:IsA("MeshPart") ~= src:IsA("MeshPart") then return "khác loại part", false end
+        return "chỉ đổi màu", true
     end
 
     local function restoreBody(char, snap)
@@ -10788,8 +10844,15 @@ do
             local part = char:FindFirstChild(name)
             if part and part:IsA("BasePart") then
                 if e.Color then pcall(function() part.Color = e.Color end) end
-                if part:IsA("MeshPart") then
-                    if e.MeshId then pcall(function() part.MeshId = e.MeshId end) end
+                if part:IsA("MeshPart") and e.MeshId then
+                    if not sameMesh(part.MeshId, e.MeshId) then
+                        pcall(function() part.MeshId = e.MeshId end)
+                        if not sameMesh(part.MeshId, e.MeshId) and e.clone and LIMBS[name] then
+                            if swapPart(char, part, e.clone) then
+                                part = char:FindFirstChild(name) or part
+                            end
+                        end
+                    end
                     if e.TextureID then pcall(function() part.TextureID = e.TextureID end) end
                 end
                 local sm = part:FindFirstChildOfClass("SpecialMesh")
@@ -10838,7 +10901,27 @@ do
         end
     end
 
-    -- returns ok, bodyChanged
+    -- nguồn part cuối cùng: tải thẳng asset bundle (đầu / thân / tay / chân) từ HumanoidDescription
+    local function loadBundleParts(desc)
+        local lookup = {}
+        for _, key in ipairs(DESC_BODY) do
+            local id = tonumber(desc and desc[key]) or 0
+            if id > 0 then
+                local ok, objs = pcall(function() return game:GetObjects("rbxassetid://" .. id) end)
+                if ok and type(objs) == "table" then
+                    for _, o in ipairs(objs) do
+                        if o:IsA("BasePart") and not lookup[o.Name] then lookup[o.Name] = o end
+                        for _, d in ipairs(o:GetDescendants()) do
+                            if d:IsA("BasePart") and not lookup[d.Name] then lookup[d.Name] = d end
+                        end
+                    end
+                end
+            end
+        end
+        return lookup
+    end
+
+    -- returns ok, matched, total
     local function applySkin(userId, silent)
         if FakeSkin.Busy then return false end
         local char, hum = getParts()
@@ -10847,22 +10930,42 @@ do
             return false
         end
         FakeSkin.Busy = true
-        local bodyChanged = 0
+        local matched, total = 0, 0
         local ok, err = pcall(function()
             local appearance = Players:GetCharacterAppearanceAsync(userId)
             if not appearance then error("GetCharacterAppearanceAsync returned nothing") end
             if not FakeSkin.Saved then FakeSkin.Saved = snapshot(char) end
 
-            -- full rig built from the account's HumanoidDescription: source of head / torso / arms / legs
-            local rig
-            pcall(function()
-                local desc = Players:GetHumanoidDescriptionFromUserId(userId)
-                rig = Players:CreateHumanoidModelFromDescription(desc, hum.RigType)
-            end)
+            -- nhân vật mẫu dựng từ tài khoản: nguồn của đầu / thân / tay / chân
+            local desc, rig, rigHow
+            pcall(function() desc = Players:GetHumanoidDescriptionFromUserId(userId) end)
+            if desc then
+                local r = pcall(function()
+                    rig = Players:CreateHumanoidModelFromDescription(desc, hum.RigType)
+                end)
+                if r and rig then rigHow = "CreateHumanoidModelFromDescription" end
+            end
+            if not rig then
+                local r = pcall(function() rig = Players:CreateHumanoidModelFromUserId(userId) end)
+                if r and rig then rigHow = "CreateHumanoidModelFromUserId" end
+            end
 
             local items, face = {}, nil
+            local hasMesh, hasColors = false, false
             for _, v in ipairs(appearance:GetChildren()) do
-                if isLook(v) then table.insert(items, v) end
+                if isLook(v) then
+                    table.insert(items, v)
+                    if v:IsA("CharacterMesh") then hasMesh = true end
+                    if v:IsA("BodyColors") then hasColors = true end
+                end
+            end
+            -- R6: CharacterMesh / BodyColors có thể chỉ nằm trong nhân vật mẫu
+            if rig then
+                for _, v in ipairs(rig:GetChildren()) do
+                    if (v:IsA("CharacterMesh") and not hasMesh) or (v:IsA("BodyColors") and not hasColors) then
+                        table.insert(items, v)
+                    end
+                end
             end
             local head = appearance:FindFirstChild("Head")
             local fd = head and head:FindFirstChild("face")
@@ -10871,11 +10974,32 @@ do
             stripLook(char)
             putOn(char, items, face)
 
-            bodyChanged = writeBody(char, function(name)
-                return (rig and rig:FindFirstChild(name)) or appearance:FindFirstChild(name)
-            end)
+            local bundle
+            local function getSource(name)
+                local src = (rig and rig:FindFirstChild(name)) or appearance:FindFirstChild(name)
+                if src then return src end
+                if bundle == nil then bundle = loadBundleParts(desc) end
+                return bundle[name]
+            end
+
+            print("[Uzex] FakeSkin: nguồn nhân vật mẫu = " .. tostring(rigHow or "không có (dùng appearance / bundle)")
+                .. ", rig = " .. tostring(hum.RigType))
+            for _, part in ipairs(char:GetChildren()) do
+                if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
+                    local name = part.Name
+                    local status, good = matchPart(char, part, getSource(name))
+                    if status ~= "không có nguồn" then
+                        total = total + 1
+                        if good then matched = matched + 1 end
+                    end
+                    print(string.format("[Uzex] FakeSkin  %-16s %s", name, status))
+                end
+            end
             pcall(function() appearance:Destroy() end)
             if rig then pcall(function() rig:Destroy() end) end
+            if bundle then
+                for _, v in pairs(bundle) do pcall(function() v:Destroy() end) end
+            end
         end)
         FakeSkin.Busy = false
         if not ok then
@@ -10883,7 +11007,7 @@ do
             if not silent then notify("Không áp dụng được skin") end
             return false
         end
-        return true, bodyChanged
+        return true, matched, total
     end
 
     local function restoreSkin()
@@ -10941,15 +11065,15 @@ do
                     notify("Không tìm thấy người chơi: " .. tostring(text))
                     return
                 end
-                local ok, bodyChanged = applySkin(userId)
+                local ok, matched, total = applySkin(userId)
                 if ok then
                     Config.FakeSkinName = text
                     Config.FakeSkinUserId = userId
                     SaveConfig()
-                    if (bodyChanged or 0) > 0 then
+                    if (matched or 0) >= (total or 0) then
                         notify("Đã đổi skin: " .. tostring(text))
                     else
-                        notify("Đã đổi skin (đầu/tay/chân không đổi được trên executor này)")
+                        notify("Đã đổi skin (một số bộ phận chưa khớp, xem console)")
                     end
                 end
             end)
