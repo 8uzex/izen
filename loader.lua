@@ -2004,7 +2004,7 @@ local Config = {
     AutoHopConfirmed = false,
     HopFeedReport = true,
     HopFeedUrl = "http://78.154.103.15:17017",
-    CastDelay = 1,
+    CastDelay = 0.5,
     AutoReel = false,
     AutoMiniGame = false,
     BossHitDelay = 35,
@@ -4659,7 +4659,7 @@ do
                 -- clear it while a newer one is still skipping)
                 if activeSkipId == myId then
                     -- cast again a bit later so the old fish data is cleared first
-                    UzexFilter.NextCastAt = os.clock() + 1.5
+                    UzexFilter.NextCastAt = os.clock() + 0.5
                     UzexFilter.SkippingFish = false
                 end
             end)
