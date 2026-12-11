@@ -4983,10 +4983,14 @@ end)
 
 -- Restore movement controls. Dropping / recycling a fish while the minigame is open (Boss fish
 -- filter, Auto Skip, Secret Boss) can skip the game's own "end of minigame" code, which leaves the
--- thumbstick / jump buttons hidden (or the character stuck). Only acts while an auto-fishing
--- feature is on, outside the minigame, and only after the problem lasted 2 seconds.
+-- thumbstick / jump buttons hidden (or the character stuck). It also happens after a long AFK
+-- session. Only acts while an auto feature is on, outside the minigame, and only after the problem
+-- lasted a moment. Checks the thumbstick frame, the jump button, the ControlModule itself,
+-- GuiService.TouchControlsEnabled and the Jumping state, not only the TouchGui frame.
 task.spawn(function()
-    local stuckSince, lastFix = nil, 0
+    local GuiService = game:GetService("GuiService")
+    local stuckSince, lastFix, gap = nil, 0, 1.5
+    local busySince = nil
 
     local function getParts()
         local pg = LocalPlayer:FindFirstChild("PlayerGui")
@@ -4997,12 +5001,50 @@ task.spawn(function()
         return tg, hum, hrp
     end
 
+    local function getControls()
+        local ok, controls = pcall(function()
+            local ps = LocalPlayer:FindFirstChild("PlayerScripts")
+            local pm = ps and ps:FindFirstChild("PlayerModule")
+            return pm and require(pm):GetControls()
+        end)
+        return ok and controls or nil
+    end
+
+    local function canJump(hum)
+        if not hum then return false end
+        local ok, v = pcall(function()
+            if hum.UseJumpPower then return hum.JumpPower > 0 end
+            return hum.JumpHeight > 0
+        end)
+        return ok and v == true
+    end
+
     local function isStuck()
         local tg, hum, hrp = getParts()
+        local isTouch = pcall(function() return game:GetService("UserInputService").TouchEnabled end)
+            and game:GetService("UserInputService").TouchEnabled
         if tg then
             if not tg.Enabled then return true end
             local frame = tg:FindFirstChild("TouchControlFrame")
-            if frame and not frame.Visible then return true end
+            if frame then
+                if not frame.Visible then return true end
+                -- thumbstick: the active one is ThumbstickFrame or DynamicThumbstickFrame, the other stays hidden
+                local th, dyn = frame:FindFirstChild("ThumbstickFrame"), frame:FindFirstChild("DynamicThumbstickFrame")
+                local anyStick = (th and th:IsA("GuiObject")) or (dyn and dyn:IsA("GuiObject"))
+                if anyStick and not ((th and th.Visible) or (dyn and dyn.Visible)) then return true end
+                local jb = frame:FindFirstChild("JumpButton")
+                if jb and jb:IsA("GuiObject") and not jb.Visible and canJump(hum) then return true end
+            end
+        end
+        if isTouch then
+            local okG, enabled = pcall(function() return GuiService.TouchControlsEnabled end)
+            if okG and enabled == false then return true end
+        end
+        local controls = getControls()
+        if controls and controls.controlsEnabled == false then return true end
+        if hum then
+            local okS, jumpOn = pcall(function() return hum:GetStateEnabled(Enum.HumanoidStateType.Jumping) end)
+            if okS and jumpOn == false then return true end
         end
         if not Config.FlyEnabled then
             if hrp and hrp.Anchored then return true end
@@ -5013,18 +5055,33 @@ task.spawn(function()
 
     local restoreControls
     restoreControls = function()
+        pcall(function() GuiService.TouchControlsEnabled = true end)
         pcall(function()
-            local ps = LocalPlayer:FindFirstChild("PlayerScripts")
-            local pm = ps and ps:FindFirstChild("PlayerModule")
-            if pm then require(pm):GetControls():Enable() end
+            local controls = getControls()
+            if controls then controls:Enable() end
         end)
         local tg, hum, hrp = getParts()
         pcall(function()
             if tg then
                 tg.Enabled = true
                 local frame = tg:FindFirstChild("TouchControlFrame")
-                if frame then frame.Visible = true end
+                if frame then
+                    frame.Visible = true
+                    local th, dyn = frame:FindFirstChild("ThumbstickFrame"), frame:FindFirstChild("DynamicThumbstickFrame")
+                    if th and dyn and not (th.Visible or dyn.Visible) then
+                        dyn.Visible = true -- the game's default touch scheme
+                    elseif th and not dyn and not th.Visible then
+                        th.Visible = true
+                    elseif dyn and not th and not dyn.Visible then
+                        dyn.Visible = true
+                    end
+                    local jb = frame:FindFirstChild("JumpButton")
+                    if jb and jb:IsA("GuiObject") and not jb.Visible and canJump(hum) then jb.Visible = true end
+                end
             end
+        end)
+        pcall(function()
+            if hum then hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, true) end
         end)
         pcall(function()
             if not Config.FlyEnabled then
@@ -5040,6 +5097,7 @@ task.spawn(function()
     local function autoIsOn()
         return Config.AutoBoss or Config.AutoSecretBoss or Config.AutoFarmSecretBoss
             or Config.FilterBossFish or Config.AutoSkipFish or Config.AutoMiniGame or Config.AutoReel
+            or Config.AutoCast or Config.AutoSkill or Config.AutoEquipRod
     end
 
     -- Auto Farm Secret Boss cancels fish through the remote, so the game's own end-of-minigame code can
@@ -5053,7 +5111,7 @@ task.spawn(function()
                 if g.Visible then return end
                 for _, d in ipairs({0.35, 1.2}) do
                     task.delay(d, function()
-                        if not g.Visible and Config.AutoFarmSecretBoss and autoIsOn() and isStuck() then
+                        if not g.Visible and autoIsOn() and isStuck() then
                             lastFix = os.clock()
                             restoreControls()
                         end
@@ -5075,26 +5133,34 @@ task.spawn(function()
     while task.wait(0.5) do
         pcall(function()
             hookGui()
-            local autoOn = autoIsOn()
-            if not autoOn or inMinigame() or UzexFilter.Busy then
+            -- UzexFilter.Busy that never clears (an error inside Recycle) must not block the fix forever
+            if UzexFilter.Busy then
+                busySince = busySince or os.clock()
+            else
+                busySince = nil
+            end
+            local busy = UzexFilter.Busy and busySince and os.clock() - busySince < 8
+            if not autoIsOn() or inMinigame() or busy then
                 stuckSince = nil
                 return
             end
             if not isStuck() then
                 stuckSince = nil
+                gap = 1.5
                 return
             end
             stuckSince = stuckSince or os.clock()
-            local needStuck = Config.AutoFarmSecretBoss and 1 or 2
-            local fixGap = Config.AutoFarmSecretBoss and 1.5 or 3
-            if os.clock() - stuckSince >= needStuck and os.clock() - lastFix >= fixGap then
+            if os.clock() - stuckSince >= 1 and os.clock() - lastFix >= gap then
                 lastFix = os.clock()
-                print("[Uzex] movement controls were hidden after a fish - restoring")
+                -- if the game keeps hiding them again, back off instead of fighting it every 1.5s
+                gap = math.min(gap * 1.5, 20)
+                print("[Uzex] movement controls were hidden - restoring")
                 restoreControls()
             end
         end)
     end
 end)
+
 
 -- Keep the mobile "Fishing" button on screen. The game can hide the button, one of its parents,
 -- or rebuild the whole Mobile folder (a new button object) after a long idle or a respawn.
