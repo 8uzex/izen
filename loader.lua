@@ -912,19 +912,19 @@ function UzexUI:CreateWindow(opts)
         local fab
         if logoAsset then
             fab = New("ImageButton", {
-                Size = UDim2.fromOffset(34, 34), Position = UDim2.new(0, 14, 0.5, -17),
+                Size = UDim2.fromOffset(48, 48), Position = UDim2.new(0, 14, 0.5, -24),
                 BackgroundTransparency = 1, Image = logoAsset, AutoButtonColor = false,
                 Visible = true, Parent = Gui,
             })
-            Corner(fab, 9)
+            Corner(fab, 12)
         else
             fab = New("TextButton", {
-                Text = "U", Font = Enum.Font.GothamBold, TextSize = 18, TextColor3 = Theme.OnAccent,
-                Size = UDim2.fromOffset(40, 40), Position = UDim2.new(0, 14, 0.5, -20),
+                Text = "U", Font = Enum.Font.GothamBold, TextSize = 22, TextColor3 = Theme.OnAccent,
+                Size = UDim2.fromOffset(52, 52), Position = UDim2.new(0, 14, 0.5, -26),
                 BackgroundColor3 = Theme.Accent, AutoButtonColor = false,
                 Visible = true, Parent = Gui,
             })
-            Corner(fab, 20)
+            Corner(fab, 26)
         end
         Window.Fab = fab
         local fabDrag = MakeDraggable(fab, fab, 8)
