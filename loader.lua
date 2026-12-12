@@ -51,7 +51,7 @@ pcall(function()
 end)
 
 print(ProtectionConfig.HubName .. " Loaded Successfully!")
-print("[Uzex] build 2026-12-13-r11 (fake rod / title v5)")
+print("[Uzex] build 2026-12-13-r12 (fake rod / title v6)")
 
 local Library = (function()
 
@@ -133,7 +133,7 @@ local EN_TRANSLATIONS = {
 }
 
 local EXTRA_EN_TRANSLATIONS = {
-    ["Giả lập cần / danh hiệu v5"] = "Fake Rod / Title v5", ["Cần giả"] = "Fake Rod", ["Chọn cần giả"] = "Select Fake Rod",
+    ["Giả lập cần / danh hiệu v6"] = "Fake Rod / Title v6", ["Cần giả"] = "Fake Rod", ["Chọn cần giả"] = "Select Fake Rod",
     ["Danh hiệu giả"] = "Fake Title", ["Chọn danh hiệu giả"] = "Select Fake Title", ["Ẩn guild"] = "Hide Guild", ["Làm mới danh sách danh hiệu"] = "Refresh Title List",
     ["Sao chép thông tin dò lỗi"] = "Copy Debug Info",
     ["Đã ẩn"] = "Hidden",
@@ -12035,12 +12035,13 @@ end
     end
 
     local function hideReal(real)
-        local all = real:GetDescendants()
-        all[#all + 1] = real
+        local body = real:FindFirstChild("Stick") or real
+        local all = body:GetDescendants()
+        all[#all + 1] = body
         for _, d in ipairs(all) do
             if d:IsA("BasePart") or d:IsA("Decal") then
                 set(d, "Transparency", 1); hiddenParts[d] = true
-            elseif d:IsA("ParticleEmitter") or d:IsA("Trail") then
+            elseif d:IsA("ParticleEmitter") or d:IsA("Trail") or d:IsA("Beam") then
                 set(d, "Enabled", false); hiddenParts[d] = true
             end
         end
@@ -12162,7 +12163,7 @@ end
 
     -- ===== Giao diện =====
     local function pick(v) return tostring((type(v) == "table" and v[1]) or v or "") end
-    Tabs.Misc:CreateSection("Giả lập cần / danh hiệu v5")
+    Tabs.Misc:CreateSection("Giả lập cần / danh hiệu v6")
 
     local function toggle(flag, key, name)
         Tabs.Misc:CreateToggle({ Flag = flag, Name = name, CurrentValue = Config[key],
@@ -12204,7 +12205,13 @@ end
 
     Tabs.Misc:CreateButton({ Name = "Sao chép thông tin dò lỗi", Callback = function()
         local value = PlayerData:FindFirstChild("FishingRod")
-        local out = { "FishingRod = " .. tostring(value and value.Value) }
+        local out = { "UZEX v6 | FishingRod = " .. tostring(value and value.Value) }
+        local folder = ReplicatedStorage:FindFirstChild("Model")
+        local template = folder and folder:FindFirstChild(Config.FakeRodName)
+        out[#out + 1] = "FakeRod = " .. Config.FakeRodName .. " | found = " .. tostring(template ~= nil)
+        for _, d in ipairs(template and template:GetDescendants() or {}) do
+            out[#out + 1] = "Template " .. d.ClassName .. " " .. d:GetFullName()
+        end
         for _, d in ipairs(LocalPlayer.Character and LocalPlayer.Character:GetDescendants() or {}) do
             if d:IsA("BasePart") or d:IsA("Model") or d:IsA("Tool") or d:IsA("Folder") then
                 out[#out + 1] = d.ClassName .. " " .. d:GetFullName()
