@@ -11952,8 +11952,8 @@ do
 end
 
 ;(function()
-    local char, originals, templates, titles = nil, {}, {}, {}
-    local rodClone, rodSource, rodFake, titleGui
+    local char, originals, titles = nil, {}, {}
+    local rodClone, rodSource, rodFake
     local hiddenParts = {}
 
     -- Lưu giá trị gốc để khôi phục khi tắt
@@ -11984,22 +11984,12 @@ end
 
     local function titleList()
         local list = {}
-        local function add(name, source)
-            if type(name) == "string" and name ~= "" and titles[name] == nil then
-                titles[name] = source or true
-                list[#list + 1] = name
-            end
-        end
-        for _, d in ipairs(ReplicatedStorage:GetDescendants()) do
-            local n = string.lower(d.Name)
-            if n == "title" or n == "titles" or n == "titleinfo" or n == "titledata" then
-                if d:IsA("ModuleScript") then
-                    for k, v in pairs(GetModuleData(d) or {}) do
-                        add(type(k) == "string" and k or (type(v) == "table" and v.Name) or v)
-                    end
-                elseif d:IsA("Folder") or d:IsA("Configuration") then
-                    for _, c in ipairs(d:GetChildren()) do add(c.Name, c) end
-                end
+        local folder = Info:FindFirstChild("Player_Title")
+        for _, c in ipairs(folder and folder:GetChildren() or {}) do
+            local gui = c:FindFirstChild("Title")
+            if gui and gui:FindFirstChild("Frame") then
+                titles[c.Name] = gui
+                list[#list + 1] = c.Name
             end
         end
         table.sort(list)
@@ -12008,16 +11998,8 @@ end
 
     -- ===== Cần giả =====
     local function findTemplate(name)
-        if templates[name] ~= nil then return templates[name] or nil end
-        for _, d in ipairs(ReplicatedStorage:GetDescendants()) do
-            if d.Name == name and not d:IsA("ModuleScript") and not d:IsDescendantOf(DataFolder)
-                and (d:IsA("BasePart") or d:FindFirstChildWhichIsA("BasePart", true)) then
-                templates[name] = d
-                return d
-            end
-        end
-        templates[name] = false
-        return nil
+        local folder = ReplicatedStorage:FindFirstChild("Model")
+        return folder and name ~= "" and folder:FindFirstChild(name) or nil
     end
 
     local function findRealRod()
@@ -12026,7 +12008,8 @@ end
         local fallback
         for _, d in ipairs(char:GetDescendants()) do
             if d ~= rodClone and not (rodClone and d:IsDescendantOf(rodClone))
-                and (d:IsA("Model") or d:IsA("Tool") or d:IsA("BasePart")) then
+                and (d:IsA("Model") or d:IsA("Tool") or d:IsA("BasePart") or d:IsA("Folder"))
+                and (d:IsA("BasePart") or d:FindFirstChildWhichIsA("BasePart", true)) then
                 if d.Name == name then return d end
                 if not fallback and has(d.Name, "rod") and not has(d.Name, "humanoid") then fallback = d end
             end
@@ -12102,109 +12085,54 @@ end
     end
 
     -- ===== Danh hiệu giả + ẩn guild =====
-    local function billboards()
-        local list = {}
-        local function scan(root)
-            for _, d in ipairs(root and root:GetDescendants() or {}) do
-                if d:IsA("BillboardGui") and d ~= titleGui
-                    and (d:IsDescendantOf(char) or (d.Adornee and d.Adornee:IsDescendantOf(char))) then
-                    list[#list + 1] = d
-                end
-            end
-        end
-        scan(char)
-        scan(LocalPlayer:FindFirstChild("PlayerGui"))
-        return list
-    end
+    -- Game: HumanoidRootPart.EquippedTitle { PlayerName, Frame.Title, GuildFrame.Title }
+    local fakeObject, fakeName, hiddenFrame, hiddenGuild
 
-    local function guildName()
-        for _, root in ipairs({ PlayerData, char }) do
-            for _, d in ipairs(root:GetDescendants()) do
-                if d:IsA("StringValue") and has(d.Name, "guild") and d.Value ~= "" then return d.Value end
-            end
-            for key, v in pairs(root:GetAttributes()) do
-                if has(key, "guild") and type(v) == "string" and v ~= "" then return v end
-            end
-        end
-    end
-
-    local function styleFrom(label)
-        local source = titles[Config.FakeTitleName]
-        if typeof(source) ~= "Instance" then return end
-        local style = source:IsA("TextLabel") and source or source:FindFirstChildWhichIsA("TextLabel", true)
-        if style then
-            set(label, "TextColor3", style.TextColor3)
-            set(label, "Font", style.Font)
-        end
-        local gradient = source:FindFirstChildWhichIsA("UIGradient", true)
-        if gradient and not label:FindFirstChild("UzexGradient") then
-            local g = gradient:Clone()
-            g.Name = "UzexGradient"
-            g.Parent = label
-        end
-    end
-
-    local titled, guildHidden = {}, {}
     local function removeTitle()
-        for label in pairs(titled) do
-            local g = label:FindFirstChild("UzexGradient")
-            if g then g:Destroy() end
-            restore(label)
-        end
-        table.clear(titled)
-        if titleGui then titleGui:Destroy() titleGui = nil end
+        if fakeObject then fakeObject:Destroy() end
+        if hiddenFrame then restore(hiddenFrame) end
+        fakeObject, fakeName, hiddenFrame = nil, nil, nil
     end
 
-    local lastTitle
     local function updateTags()
-        local guild = Config.HideGuild and guildName()
-        for _, gui in ipairs(billboards()) do
-            for _, d in ipairs(gui:GetDescendants()) do
-                if d:IsA("GuiObject") and Config.HideGuild and (has(d.Name, "guild")
-                    or (guild and d:IsA("TextLabel") and string.find(d.Text, guild, 1, true))) then
-                    set(d, "Visible", false); guildHidden[d] = true
-                end
-            end
+        local root = char:FindFirstChild("HumanoidRootPart")
+        if not root then return end
+        local equipped = root:FindFirstChild("EquippedTitle")
+
+        local guild = equipped and equipped:FindFirstChild("GuildFrame")
+        if hiddenGuild and (not Config.HideGuild or hiddenGuild ~= guild) then
+            restore(hiddenGuild)
+            hiddenGuild = nil
         end
-        if not Config.HideGuild then
-            for d in pairs(guildHidden) do restore(d) end
-            table.clear(guildHidden)
+        if Config.HideGuild and guild then
+            set(guild, "Visible", false)
+            hiddenGuild = guild
         end
 
         local name = Config.FakeTitleName
-        if lastTitle ~= name then removeTitle() lastTitle = name end
-        if not Config.FakeTitleEnabled or name == "" then removeTitle() return end
-        local found = false
-        for _, gui in ipairs(billboards()) do
-            for _, d in ipairs(gui:GetDescendants()) do
-                if d:IsA("TextLabel") and (has(d.Name, "title") or (d.Parent and has(d.Parent.Name, "title"))) then
-                    found = true
-                    set(d, "Text", name)
-                    set(d, "Visible", true)
-                    styleFrom(d)
-                    titled[d] = true
-                end
+        local template = Config.FakeTitleEnabled and titles[name]
+        if not template then removeTitle() return end
+        local real = equipped and equipped:FindFirstChild("Frame")
+        if fakeObject and (not fakeObject.Parent or fakeName ~= name or hiddenFrame ~= real) then
+            removeTitle()
+        end
+        if not fakeObject then
+            if real then
+                fakeObject = template.Frame:Clone()
+                fakeObject.Name = "UzexFakeTitle"
+                fakeObject.AnchorPoint = real.AnchorPoint
+                fakeObject.Position, fakeObject.Size = real.Position, real.Size
+                fakeObject.LayoutOrder, fakeObject.Visible = real.LayoutOrder, true
+                fakeObject.Parent = equipped
+            else
+                fakeObject = template:Clone()
+                fakeObject.Name = "UzexFakeTitle"
+                fakeObject.Adornee = root
+                fakeObject.Parent = root
             end
+            fakeName, hiddenFrame = name, real
         end
-        local head = char:FindFirstChild("Head")
-        if found then
-            if titleGui then titleGui:Destroy() titleGui = nil end
-        elseif head and not (titleGui and titleGui.Parent) then
-            titleGui = Instance.new("BillboardGui")
-            titleGui.Name = "UzexFakeTitle"
-            titleGui.Size = UDim2.fromOffset(200, 24)
-            titleGui.StudsOffset = Vector3.new(0, 3.2, 0)
-            local label = Instance.new("TextLabel")
-            label.BackgroundTransparency = 1
-            label.Size = UDim2.fromScale(1, 1)
-            label.Font, label.TextSize = Enum.Font.GothamBold, 16
-            label.TextColor3, label.TextStrokeTransparency = Color3.new(1, 1, 1), 0.3
-            label.Text = name
-            label.Parent = titleGui
-            styleFrom(label)
-            originals[label] = nil
-            titleGui.Parent = head
-        end
+        if real then set(real, "Visible", false) end
     end
 
     local busy = false
@@ -12214,6 +12142,7 @@ end
         local ok, err = pcall(function()
             if LocalPlayer.Character ~= char then
                 removeRod() removeTitle()
+                hiddenGuild = nil
                 char = LocalPlayer.Character
             end
             if char then updateRod() updateTags() end
@@ -12243,17 +12172,10 @@ end
     toggle("HideGuildToggle", "HideGuild", "Ẩn guild")
 
     Tabs.Misc:CreateButton({ Name = "Sao chép thông tin dò lỗi", Callback = function()
-        local out = {}
-        for _, d in ipairs(ReplicatedStorage:GetDescendants()) do
-            if not d:IsDescendantOf(DataFolder) and (has(d.Name, "title") or has(d.Name, "guild")
-                or d.Name == Config.FakeRodName) then
-                out[#out + 1] = d.ClassName .. " " .. d:GetFullName()
-            end
-        end
-        for _, d in ipairs(char and char:GetDescendants() or {}) do
-            if d:IsA("TextLabel") then
-                out[#out + 1] = "Label " .. d:GetFullName() .. " = " .. d.Text
-            elseif d:IsA("Model") or d:IsA("Tool") then
+        local value = PlayerData:FindFirstChild("FishingRod")
+        local out = { "FishingRod = " .. tostring(value and value.Value) }
+        for _, d in ipairs(LocalPlayer.Character and LocalPlayer.Character:GetDescendants() or {}) do
+            if d:IsA("BasePart") or d:IsA("Model") or d:IsA("Tool") or d:IsA("Folder") then
                 out[#out + 1] = d.ClassName .. " " .. d:GetFullName()
             end
         end
@@ -12263,7 +12185,7 @@ end
     end })
 
     task.spawn(function()
-        while task.wait(1) do
+        while task.wait(0.5) do
             if Config.FakeRodEnabled or Config.FakeTitleEnabled or Config.HideGuild then apply() end
         end
     end)
