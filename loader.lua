@@ -51,7 +51,7 @@ pcall(function()
 end)
 
 print(ProtectionConfig.HubName .. " Loaded Successfully!")
-print("[Uzex] build 2026-11-29-r9 (rod equip only by Auto Equip Rod / Boss modes)")
+print("[Uzex] build 2026-12-13-r11 (fake rod / title v5)")
 
 local Library = (function()
 
@@ -133,8 +133,8 @@ local EN_TRANSLATIONS = {
 }
 
 local EXTRA_EN_TRANSLATIONS = {
-    ["Giả lập cần / danh hiệu"] = "Fake Rod / Title", ["Cần giả"] = "Fake Rod", ["Chọn cần giả"] = "Select Fake Rod",
-    ["Danh hiệu giả"] = "Fake Title", ["Chọn danh hiệu giả"] = "Select Fake Title", ["Ẩn guild"] = "Hide Guild",
+    ["Giả lập cần / danh hiệu v5"] = "Fake Rod / Title v5", ["Cần giả"] = "Fake Rod", ["Chọn cần giả"] = "Select Fake Rod",
+    ["Danh hiệu giả"] = "Fake Title", ["Chọn danh hiệu giả"] = "Select Fake Title", ["Ẩn guild"] = "Hide Guild", ["Làm mới danh sách danh hiệu"] = "Refresh Title List",
     ["Sao chép thông tin dò lỗi"] = "Copy Debug Info",
     ["Đã ẩn"] = "Hidden",
     ["Hãy đặt liên kết script trong autoExecPayload trước."] = "Set the script link in autoExecPayload first.",
@@ -11982,13 +11982,13 @@ end
         return list
     end
 
+    -- Lấy mọi title trong Info.Player_Title (chờ tối đa 10s nếu chưa tải xong)
     local function titleList()
         local list = {}
-        local folder = Info:FindFirstChild("Player_Title")
+        local folder = Info:FindFirstChild("Player_Title") or Info:WaitForChild("Player_Title", 10)
         for _, c in ipairs(folder and folder:GetChildren() or {}) do
-            local gui = c:FindFirstChild("Title")
-            if gui and gui:FindFirstChild("Frame") then
-                titles[c.Name] = gui
+            if c.Name ~= "Default" then
+                titles[c.Name] = c
                 list[#list + 1] = c.Name
             end
         end
@@ -12005,6 +12005,8 @@ end
     local function findRealRod()
         local value = PlayerData:FindFirstChild("FishingRod")
         local name = value and tostring(value.Value) or ""
+        local tool = char:FindFirstChild("Tool")
+        if tool and tool:FindFirstChildWhichIsA("BasePart", true) then return tool end
         local fallback
         for _, d in ipairs(char:GetDescendants()) do
             if d ~= rodClone and not (rodClone and d:IsDescendantOf(rodClone))
@@ -12019,6 +12021,8 @@ end
 
     local function anchorOf(model)
         if model:IsA("BasePart") then return model end
+        local stick = model:FindFirstChild("Stick", true)
+        if stick and stick:IsA("BasePart") then return stick end
         return model:FindFirstChild("Handle", true) or model:FindFirstChild("Grip", true)
             or (model:IsA("Model") and model.PrimaryPart) or model:FindFirstChildWhichIsA("BasePart", true)
     end
@@ -12110,8 +12114,9 @@ end
         end
 
         local name = Config.FakeTitleName
-        local template = Config.FakeTitleEnabled and titles[name]
-        if not template then removeTitle() return end
+        local source = Config.FakeTitleEnabled and titles[name]
+        local template = source and source:FindFirstChildWhichIsA("BillboardGui", true)
+        if not (template and template:FindFirstChild("Frame")) then removeTitle() return end
         local real = equipped and equipped:FindFirstChild("Frame")
         if fakeObject and (not fakeObject.Parent or fakeName ~= name or hiddenFrame ~= real) then
             removeTitle()
@@ -12145,7 +12150,11 @@ end
                 hiddenGuild = nil
                 char = LocalPlayer.Character
             end
-            if char then updateRod() updateTags() end
+            if char then
+                local rodOk, rodErr = pcall(updateRod)
+                if not rodOk then warn("[Uzex] FakeRod: " .. tostring(rodErr)) end
+                updateTags()
+            end
         end)
         busy = false
         if not ok then warn("[Uzex] FakeCosmetic: " .. tostring(err)) end
@@ -12153,22 +12162,44 @@ end
 
     -- ===== Giao diện =====
     local function pick(v) return tostring((type(v) == "table" and v[1]) or v or "") end
-    Tabs.Misc:CreateSection("Giả lập cần / danh hiệu")
+    Tabs.Misc:CreateSection("Giả lập cần / danh hiệu v5")
 
     local function toggle(flag, key, name)
         Tabs.Misc:CreateToggle({ Flag = flag, Name = name, CurrentValue = Config[key],
             Callback = function(v) Config[key] = v SaveConfig() apply() end })
     end
     local function dropdown(flag, key, name, list)
-        Tabs.Misc:CreateDropdown({ Flag = flag, Name = name, Options = list,
+        if list[1] and not table.find(list, Config[key]) then Config[key] = list[1] end
+        return Tabs.Misc:CreateDropdown({ Flag = flag, Name = name, Options = list,
             CurrentOption = Config[key] ~= "" and Config[key] or nil,
             Callback = function(v) Config[key] = pick(v) SaveConfig() apply() end })
     end
 
     dropdown("FakeRodSelect", "FakeRodName", "Chọn cần giả", rodList())
     toggle("FakeRodToggle", "FakeRodEnabled", "Cần giả")
-    dropdown("FakeTitleSelect", "FakeTitleName", "Chọn danh hiệu giả", titleList())
-    toggle("FakeTitleToggle", "FakeTitleEnabled", "Danh hiệu giả")
+    local titleDropdown = dropdown("FakeTitleSelect", "FakeTitleName", "Chọn danh hiệu giả", titleList())
+    Tabs.Misc:CreateButton({ Name = "Làm mới danh sách danh hiệu", Callback = function()
+        local list = titleList()
+        titleDropdown:Refresh(list, true)
+        Library:Notify({ Title = "Fake Title", Content = #list .. " titles (Info.Player_Title)", Duration = 4 })
+    end })
+    Tabs.Misc:CreateToggle({ Flag = "FakeTitleToggle", Name = "Danh hiệu giả", CurrentValue = Config.FakeTitleEnabled,
+        Callback = function(v)
+            Config.FakeTitleEnabled = v
+            SaveConfig()
+            apply()
+            if not v then return end
+            local root = char and char:FindFirstChild("HumanoidRootPart")
+            local status = "OK: " .. Config.FakeTitleName
+            if not titles[Config.FakeTitleName] then
+                status = "No title data: " .. tostring(Config.FakeTitleName)
+            elseif not (root and root:FindFirstChild("EquippedTitle")) then
+                status = "EquippedTitle not found"
+            elseif not fakeObject then
+                status = "Error, check console (F9)"
+            end
+            Library:Notify({ Title = "Fake Title", Content = status, Duration = 5 })
+        end })
     toggle("HideGuildToggle", "HideGuild", "Ẩn guild")
 
     Tabs.Misc:CreateButton({ Name = "Sao chép thông tin dò lỗi", Callback = function()
@@ -12178,6 +12209,13 @@ end
             if d:IsA("BasePart") or d:IsA("Model") or d:IsA("Tool") or d:IsA("Folder") then
                 out[#out + 1] = d.ClassName .. " " .. d:GetFullName()
             end
+        end
+        local root = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+        local equipped = root and root:FindFirstChild("EquippedTitle")
+        out[#out + 1] = "FakeTitle = " .. Config.FakeTitleName .. " | enabled = " .. tostring(Config.FakeTitleEnabled)
+        for _, d in ipairs(equipped and equipped:GetDescendants() or {}) do
+            out[#out + 1] = d.ClassName .. " " .. d:GetFullName()
+                .. (d:IsA("GuiObject") and (" visible=" .. tostring(d.Visible)) or "")
         end
         local text = table.concat(out, "\n")
         print(text)
