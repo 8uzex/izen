@@ -51,7 +51,7 @@ pcall(function()
 end)
 
 print(ProtectionConfig.HubName .. " Loaded Successfully!")
-print("[Uzex] build 2026-12-13-r12 (fake rod / title v6)")
+print("[Uzex] build 2026-12-13-r13 (fake rod / title v7)")
 
 local Library = (function()
 
@@ -133,7 +133,7 @@ local EN_TRANSLATIONS = {
 }
 
 local EXTRA_EN_TRANSLATIONS = {
-    ["Giả lập cần / danh hiệu v6"] = "Fake Rod / Title v6", ["Cần giả"] = "Fake Rod", ["Chọn cần giả"] = "Select Fake Rod",
+    ["Giả lập cần / danh hiệu v7"] = "Fake Rod / Title v7", ["Cần giả"] = "Fake Rod", ["Chọn cần giả"] = "Select Fake Rod",
     ["Danh hiệu giả"] = "Fake Title", ["Chọn danh hiệu giả"] = "Select Fake Title", ["Ẩn guild"] = "Hide Guild", ["Làm mới danh sách danh hiệu"] = "Refresh Title List",
     ["Sao chép thông tin dò lỗi"] = "Copy Debug Info",
     ["Đã ẩn"] = "Hidden",
@@ -12027,24 +12027,115 @@ end
             or (model:IsA("Model") and model.PrimaryPart) or model:FindFirstChildWhichIsA("BasePart", true)
     end
 
+    local rodConns, watchedRod = {}, nil
+
     local function removeRod()
+        for _, c in ipairs(rodConns) do c:Disconnect() end
+        table.clear(rodConns)
+        watchedRod = nil
         if rodClone then rodClone:Destroy() end
         for inst in pairs(hiddenParts) do restore(inst) end
         table.clear(hiddenParts)
         rodClone, rodSource, rodFake = nil, nil, nil
     end
 
-    local function hideReal(real)
+    local function isEffect(d)
+        if d:IsA("Beam") then
+            local n = string.lower(d.Name)
+            return not (has(n, "line") or has(n, "rope"))
+        end
+        return d:IsA("ParticleEmitter") or d:IsA("Trail") or d:IsA("Light")
+            or d:IsA("Fire") or d:IsA("Smoke") or d:IsA("Sparkles")
+    end
+
+    -- Ẩn thân cần thật (Stick) + mọi hiệu ứng trong Tool; giữ phao và dây câu
+    local function hideOne(real, d)
         local body = real:FindFirstChild("Stick") or real
-        local all = body:GetDescendants()
-        all[#all + 1] = body
+        if isEffect(d) then
+            set(d, "Enabled", false)
+            if not hiddenParts[d] then
+                hiddenParts[d] = true
+                rodConns[#rodConns + 1] = d:GetPropertyChangedSignal("Enabled"):Connect(function()
+                    if d.Enabled then d.Enabled = false end
+                end)
+            end
+        elseif (d:IsA("BasePart") or d:IsA("Decal")) and (d == body or d:IsDescendantOf(body)) then
+            set(d, "Transparency", 1); hiddenParts[d] = true
+        end
+    end
+
+    local function hideReal(real)
+        hideOne(real, real)
+        for _, d in ipairs(real:GetDescendants()) do hideOne(real, d) end
+        if watchedRod ~= real then
+            watchedRod = real
+            -- hiệu ứng được thêm lúc ném cần cũng bị ẩn ngay
+            rodConns[#rodConns + 1] = real.DescendantAdded:Connect(function(d)
+                task.defer(function()
+                    if watchedRod == real and d.Parent then hideOne(real, d) end
+                end)
+            end)
+        end
+    end
+
+    -- Hiệu ứng (aura) của cần giả lấy từ ReplicatedStorage.RodAura
+    local function addAura(holder, realAnchor)
+        local folder = ReplicatedStorage:FindFirstChild("RodAura")
+        local source = folder and folder:FindFirstChild(Config.FakeRodName)
+        if not source then return end
+        local aura = source:Clone()
+        aura.Parent = holder
+        local all = aura:GetDescendants()
+        all[#all + 1] = aura
         for _, d in ipairs(all) do
-            if d:IsA("BasePart") or d:IsA("Decal") then
-                set(d, "Transparency", 1); hiddenParts[d] = true
-            elseif d:IsA("ParticleEmitter") or d:IsA("Trail") or d:IsA("Beam") then
-                set(d, "Enabled", false); hiddenParts[d] = true
+            if d:IsA("BasePart") then
+                d.Anchored, d.CanCollide, d.CanTouch, d.CanQuery, d.Massless = false, false, false, false, true
+                d.CFrame = realAnchor.CFrame
+                local weld = Instance.new("WeldConstraint")
+                weld.Part0, weld.Part1 = realAnchor, d
+                weld.Parent = d
+            elseif d:IsA("LuaSourceContainer") then
+                d:Destroy()
             end
         end
+    end
+
+    -- Đổi animation ném/kéo cần sang animation cùng tên của cần giả
+    local hookedAnimator, animConn
+    local function animationsOf(name)
+        local folder = ReplicatedStorage:FindFirstChild("Animations")
+        return folder and folder:FindFirstChild(name)
+    end
+    local function onAnimation(animator, track)
+        if not Config.FakeRodEnabled then return end
+        local value = PlayerData:FindFirstChild("FishingRod")
+        local realSet = value and animationsOf(tostring(value.Value))
+        local fakeSet = animationsOf(Config.FakeRodName)
+        if not (realSet and fakeSet and realSet ~= fakeSet and track.Animation) then return end
+        for _, a in ipairs(realSet:GetDescendants()) do
+            if a:IsA("Animation") and a.AnimationId == track.Animation.AnimationId then
+                local other = fakeSet:FindFirstChild(a.Name, true)
+                if other and other:IsA("Animation") and other.AnimationId ~= a.AnimationId then
+                    local new = animator:LoadAnimation(other)
+                    new.Priority, new.Looped = track.Priority, track.Looped
+                    new:Play()
+                    -- giữ track gốc chạy (game vẫn nhận sự kiện) nhưng gần như vô hình
+                    task.defer(function() track:AdjustWeight(0.01, 0) end)
+                    track.Stopped:Once(function() new:Stop() end)
+                end
+                return
+            end
+        end
+    end
+    local function hookAnimator()
+        local humanoid = char:FindFirstChildOfClass("Humanoid")
+        local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
+        if animator == hookedAnimator then return end
+        if animConn then animConn:Disconnect() end
+        hookedAnimator = animator
+        animConn = animator and animator.AnimationPlayed:Connect(function(track)
+            pcall(onAnimation, animator, track)
+        end)
     end
 
     local function updateRod()
@@ -12084,6 +12175,7 @@ end
             weld.Part0, weld.Part1 = realAnchor, part
             weld.Parent = part
         end
+        addAura(holder, realAnchor)
         hideReal(real)
         holder.Parent = char
         rodClone, rodSource, rodFake = holder, real, Config.FakeRodName
@@ -12093,7 +12185,40 @@ end
     -- Game: HumanoidRootPart.EquippedTitle { PlayerName, Frame.Title, GuildFrame.Title }
     local fakeObject, fakeName, hiddenFrame, hiddenGuild
 
+    local nameLabel, nameGradient, offGradient
+
+    local function restoreName()
+        if nameGradient then nameGradient:Destroy() end
+        if offGradient then restore(offGradient) end
+        if nameLabel then restore(nameLabel) end
+        nameLabel, nameGradient, offGradient = nil, nil, nil
+    end
+
+    local function colorName(equipped, template)
+        local label = equipped and equipped:FindFirstChild("PlayerName", true)
+        if not (label and label:IsA("TextLabel")) then restoreName() return end
+        local style = template:FindFirstChild("PlayerName", true)
+        if not style then
+            local frame = template:FindFirstChild("Frame")
+            style = frame and frame:FindFirstChild("Title")
+        end
+        if not (style and style:IsA("TextLabel")) then return end
+        if nameLabel ~= label then restoreName() nameLabel = label end
+        set(label, "TextColor3", style.TextColor3)
+        local gradient = style:FindFirstChildWhichIsA("UIGradient")
+        local own = label:FindFirstChildWhichIsA("UIGradient")
+        if own and own ~= nameGradient then offGradient = own set(own, "Enabled", false) end
+        if gradient and not (nameGradient and nameGradient.Parent) then
+            nameGradient = gradient:Clone()
+            nameGradient.Parent = label
+        end
+        if gradient and nameGradient then
+            nameGradient.Color, nameGradient.Offset, nameGradient.Rotation = gradient.Color, gradient.Offset, gradient.Rotation
+        end
+    end
+
     local function removeTitle()
+        restoreName()
         if fakeObject then fakeObject:Destroy() end
         if hiddenFrame then restore(hiddenFrame) end
         fakeObject, fakeName, hiddenFrame = nil, nil, nil
@@ -12139,6 +12264,7 @@ end
             fakeName, hiddenFrame = name, real
         end
         if real then set(real, "Visible", false) end
+        colorName(equipped, template)
     end
 
     local busy = false
@@ -12152,6 +12278,7 @@ end
                 char = LocalPlayer.Character
             end
             if char then
+                pcall(hookAnimator)
                 local rodOk, rodErr = pcall(updateRod)
                 if not rodOk then warn("[Uzex] FakeRod: " .. tostring(rodErr)) end
                 updateTags()
@@ -12163,7 +12290,7 @@ end
 
     -- ===== Giao diện =====
     local function pick(v) return tostring((type(v) == "table" and v[1]) or v or "") end
-    Tabs.Misc:CreateSection("Giả lập cần / danh hiệu v6")
+    Tabs.Misc:CreateSection("Giả lập cần / danh hiệu v7")
 
     local function toggle(flag, key, name)
         Tabs.Misc:CreateToggle({ Flag = flag, Name = name, CurrentValue = Config[key],
@@ -12205,7 +12332,7 @@ end
 
     Tabs.Misc:CreateButton({ Name = "Sao chép thông tin dò lỗi", Callback = function()
         local value = PlayerData:FindFirstChild("FishingRod")
-        local out = { "UZEX v6 | FishingRod = " .. tostring(value and value.Value) }
+        local out = { "UZEX v7 | FishingRod = " .. tostring(value and value.Value) }
         local folder = ReplicatedStorage:FindFirstChild("Model")
         local template = folder and folder:FindFirstChild(Config.FakeRodName)
         out[#out + 1] = "FakeRod = " .. Config.FakeRodName .. " | found = " .. tostring(template ~= nil)
