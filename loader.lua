@@ -51,7 +51,7 @@ pcall(function()
 end)
 
 print(ProtectionConfig.HubName .. " Loaded Successfully!")
-print("[Uzex] build 2026-12-13-r15 (fake rod / title v9)")
+print("[Uzex] build 2026-12-13-r16 (fake rod / title v10)")
 
 local Library = (function()
 
@@ -133,7 +133,7 @@ local EN_TRANSLATIONS = {
 }
 
 local EXTRA_EN_TRANSLATIONS = {
-    ["Giả lập cần / danh hiệu v9"] = "Fake Rod / Title v9", ["Cần giả"] = "Fake Rod", ["Chọn cần giả"] = "Select Fake Rod",
+    ["Giả lập cần / danh hiệu v10"] = "Fake Rod / Title v10", ["Cần giả"] = "Fake Rod", ["Chọn cần giả"] = "Select Fake Rod",
     ["Danh hiệu giả"] = "Fake Title", ["Chọn danh hiệu giả"] = "Select Fake Title", ["Ẩn guild"] = "Hide Guild", ["Ghi hiệu ứng ném cần (15s)"] = "Record Cast Effects (15s)", ["Làm mới danh sách danh hiệu"] = "Refresh Title List",
     ["Sao chép thông tin dò lỗi"] = "Copy Debug Info",
     ["Đã ẩn"] = "Hidden",
@@ -12053,6 +12053,7 @@ end
         local body = real:FindFirstChild("Stick") or real
         if isEffect(d) then
             set(d, "Enabled", false)
+            if d:IsA("ParticleEmitter") then set(d, "Transparency", NumberSequence.new(1)) end
             if not hiddenParts[d] then
                 hiddenParts[d] = true
                 rodConns[#rodConns + 1] = d:GetPropertyChangedSignal("Enabled"):Connect(function()
@@ -12292,6 +12293,75 @@ end
         if not ok then warn("[Uzex] FakeCosmetic: " .. tostring(err)) end
     end
 
+    -- ===== Hiệu ứng ném cần: nằm ngay trong nhân vật (Slash, Break, Buoy, RodVFX) =====
+    local CAST_EFFECTS = { Slash = true, Break = true, Buoy = true, RodVFX = true }
+
+    local function fakeActive()
+        local value = PlayerData:FindFirstChild("FishingRod")
+        return Config.FakeRodEnabled and Config.FakeRodName ~= "" and value
+            and tostring(value.Value) ~= Config.FakeRodName
+    end
+
+    -- :Emit() vẫn bắn hạt khi Enabled=false, nên phải làm trong suốt luôn
+    local function mute(d)
+        if d:GetAttribute("UzexFake") or not isEffect(d) then return end
+        if d:IsA("ParticleEmitter") or d:IsA("Beam") or d:IsA("Trail") then
+            d.Transparency = NumberSequence.new(1)
+        end
+        d.Enabled = false
+        d:GetPropertyChangedSignal("Enabled"):Connect(function()
+            if d.Enabled then d.Enabled = false end
+        end)
+    end
+
+    local function castTemplate(name)
+        for _, container in ipairs({ "VFX", "RodSkillVFX" }) do
+            local folder = ReplicatedStorage:FindFirstChild(container)
+            local rod = folder and folder:FindFirstChild(Config.FakeRodName)
+            local found = rod and rod:FindFirstChild(name, true)
+            if found then return found end
+        end
+    end
+
+    local function transplant(src, dst)
+        for _, c in ipairs(src:GetChildren()) do
+            if c:IsA("Attachment") or isEffect(c) then
+                local copy = c:Clone()
+                local all = copy:GetDescendants()
+                all[#all + 1] = copy
+                for _, d in ipairs(all) do d:SetAttribute("UzexFake", true) end
+                copy.Parent = dst
+                for _, d in ipairs(all) do
+                    if d:IsA("ParticleEmitter") and not d.Enabled then
+                        d:Emit(tonumber(d:GetAttribute("EmitCount")) or 10)
+                    end
+                end
+            else
+                local match = dst:FindFirstChild(c.Name)
+                if match then transplant(c, match) end
+            end
+        end
+    end
+
+    local castConn
+    local function hookCast(character)
+        if castConn then castConn:Disconnect() end
+        castConn = character.DescendantAdded:Connect(function(d)
+            if not fakeActive() then return end
+            local top = d
+            while top.Parent and top.Parent ~= character do top = top.Parent end
+            if not CAST_EFFECTS[top.Name] then return end
+            pcall(mute, d)
+            if d == top then
+                for _, inner in ipairs(d:GetDescendants()) do pcall(mute, inner) end
+                local template = castTemplate(top.Name)
+                if template then task.defer(pcall, transplant, template, top) end
+            end
+        end)
+    end
+    LocalPlayer.CharacterAdded:Connect(hookCast)
+    if LocalPlayer.Character then hookCast(LocalPlayer.Character) end
+
     -- Áp dụng ngay khi cầm cần lên
     local equipConn
     local function hookEquip(character)
@@ -12314,7 +12384,7 @@ end
 
     -- ===== Giao diện =====
     local function pick(v) return tostring((type(v) == "table" and v[1]) or v or "") end
-    Tabs.Misc:CreateSection("Giả lập cần / danh hiệu v9")
+    Tabs.Misc:CreateSection("Giả lập cần / danh hiệu v10")
 
     local function toggle(flag, key, name)
         Tabs.Misc:CreateToggle({ Flag = flag, Name = name, CurrentValue = Config[key],
@@ -12356,7 +12426,7 @@ end
 
     Tabs.Misc:CreateButton({ Name = "Sao chép thông tin dò lỗi", Callback = function()
         local value = PlayerData:FindFirstChild("FishingRod")
-        local out = { "UZEX v9 | FishingRod = " .. tostring(value and value.Value) }
+        local out = { "UZEX v10 | FishingRod = " .. tostring(value and value.Value) }
         local folder = ReplicatedStorage:FindFirstChild("Model")
         local template = folder and folder:FindFirstChild(Config.FakeRodName)
         out[#out + 1] = "FakeRod = " .. Config.FakeRodName .. " | found = " .. tostring(template ~= nil)
@@ -12387,12 +12457,19 @@ end
         recording = true
         local out, seen = {}, {}
         local function note(line)
-            if not seen[line] and #out < 150 then seen[line] = true out[#out + 1] = line end
+            if not seen[line] and #out < 350 then seen[line] = true out[#out + 1] = line end
         end
         local value = PlayerData:FindFirstChild("FishingRod")
-        note("UZEX v9 | real = " .. tostring(value and value.Value) .. " | fake = " .. Config.FakeRodName)
-        for _, c in ipairs(ReplicatedStorage:GetChildren()) do
-            note("RS " .. c.ClassName .. " " .. c.Name)
+        note("UZEX v10 | real = " .. tostring(value and value.Value) .. " | fake = " .. Config.FakeRodName)
+        for _, container in ipairs({ "VFX", "RodSkillVFX" }) do
+            local folder = ReplicatedStorage:FindFirstChild(container)
+            for i, c in ipairs(folder and folder:GetChildren() or {}) do
+                if i <= 40 then note(container .. " > " .. c.ClassName .. " " .. c.Name) end
+            end
+            local rod = folder and folder:FindFirstChild(Config.FakeRodName)
+            for i, d in ipairs(rod and rod:GetDescendants() or {}) do
+                if i <= 60 then note("FAKE " .. d.ClassName .. " " .. d:GetFullName()) end
+            end
         end
         local conn = workspace.DescendantAdded:Connect(function(d)
             for _, plr in ipairs(game:GetService("Players"):GetPlayers()) do
