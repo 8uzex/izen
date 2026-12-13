@@ -1863,7 +1863,6 @@ AutoEquipRod = false,
 FakeRodEnabled = false,
 FakeRodName = "",
 FakeAuraAlways = false,
-FakeLineDrop = 1,
 FakeColorEnabled = false,
 FakeColorR = 255,
 FakeColorG = 255,
@@ -6905,7 +6904,7 @@ task.spawn(function()
 task.wait(25)
 while true do
 if Config.HopFeedReport and LocalPlayer.Character and game:IsLoaded()
-and game.PrivateServerId == "" and tostring(game.JobId) ~= "" then
+and tostring(game.JobId) ~= "" then
 local okE, events = pcall(CurrentEvents)
 if okE and #events > 0 then
 FeedCall("POST", "/hop/report", {
@@ -11538,6 +11537,13 @@ return nil
 end
 local result, bestScore = false, -1
 for _, rod in ipairs(ReplicatedStorage:GetDescendants()) do
+if rod.Name == name and not rod:IsDescendantOf(DataFolder) then
+local d = rod:FindFirstChild(Config.FakeRodName)
+if d and (d:IsA("BasePart") or d:IsA("Model") or d:IsA("Folder")) then
+local score = countFx(d)
+if score > bestScore then result, bestScore = d, score end
+end
+end
 if rod.Name == Config.FakeRodName and not rod:IsDescendantOf(DataFolder) then
 for _, d in ipairs(rod:GetDescendants()) do
 if d.Name == name and (d:IsA("BasePart") or d:IsA("Model") or d:IsA("Folder")) then
@@ -11679,6 +11685,7 @@ for _, r in ipairs(ReplicatedStorage:GetDescendants()) do
 if r.Name == Config.FakeRodName and not r:IsDescendantOf(DataFolder)
 and not (modelFolder and r:IsDescendantOf(modelFolder))
 and not (r.Parent and has(r.Parent.Name, "aura"))
+and not string.find(r:GetFullName(), "NPC", 1, true)
 and (r:IsA("Folder") or r:IsA("Model") or r:IsA("BasePart") or r:IsA("Configuration")) then
 if not dumpedRod[r] then
 dumpedRod[r] = true
@@ -11692,6 +11699,7 @@ print("[Uzex] " .. r:GetFullName() .. " -> " .. table.concat(names, ", "))
 end
 for _, c in ipairs(r:GetChildren()) do
 local skip = CAST_EFFECTS[c.Name] or string.sub(c.Name, 1, 5) == "Skill" or c.Name == "Stick"
+or c.Name == "RopeJoint" or c:IsA("JointInstance") or c:IsA("Constraint")
 or c:IsA("Animation") or c:IsA("LuaSourceContainer") or c:IsA("ValueBase")
 if not skip and (c:IsA("Attachment") or isEffect(c) or countFx(c) > 0) then
 c:Clone().Parent = temp
@@ -11908,38 +11916,10 @@ dressBuoy(buoy)
 end)
 end)
 local USE_SKIN_ATTACHMENT = false
-local lineProxies = {}
-local proxyOf = setmetatable({}, { __mode = "k" })
-game:GetService("RunService").Heartbeat:Connect(function()
-local drop = tonumber(Config.FakeLineDrop) or 0
-for proxy, src in pairs(lineProxies) do
-local part = proxy.Parent
-if not (part and part:IsA("BasePart") and src.Parent == part) then
-proxy:Destroy()
-lineProxies[proxy] = nil
-else
-proxy.Position = src.Position + part.CFrame:VectorToObjectSpace(Vector3.new(0, -drop, 0))
-end
-end
-end)
-local function lowered(att)
-if not (att and att.Parent and att.Parent:IsA("BasePart")) then return att end
-local proxy = proxyOf[att]
-if not (proxy and proxy.Parent == att.Parent) then
-proxy = Instance.new("Attachment")
-proxy.Name = "UzexLineProxy"
-proxy:SetAttribute("UzexFake", true)
-proxy.Orientation = att.Orientation
-proxy.Parent = att.Parent
-proxyOf[att] = proxy
-lineProxies[proxy] = att
-end
-return proxy
-end
 local function mapRodAttachment(realAtt, styleAtt)
 if not USE_SKIN_ATTACHMENT and realAtt then
 if realAtt:FindFirstAncestor("Buoy") then return realAtt end
-return lowered(realAtt)
+return realAtt
 end
 if not (rodClone and rodClone.Parent) then return realAtt end
 if (realAtt and realAtt:FindFirstAncestor("Buoy")) or (styleAtt and styleAtt:FindFirstAncestor("Buoy")) then
@@ -12197,9 +12177,6 @@ end })
 toggle("FakeRodToggle", "FakeRodEnabled", "Cần giả")
 Tabs.Misc:CreateButton({ Name = "Báo cáo cần giả (F9)", Callback = fakeReport })
 toggle("FakeAuraToggle", "FakeAuraAlways", "Aura cần giả luôn hiện")
-Tabs.Misc:CreateSlider({ Flag = "FakeLineDropSlider", Name = "Hạ dây câu (stud)", CurrentValue = Config.FakeLineDrop,
-Range = { -5, 5 }, Increment = 0.1,
-Callback = function(v) Config.FakeLineDrop = tonumber(v) or 0 SaveConfig() end })
 toggle("FakeColorToggle", "FakeColorEnabled", "Immortal Rod ss1 Color")
 for _, ch in ipairs({ { "R", "Đỏ (R)" }, { "G", "Xanh lá (G)" }, { "B", "Xanh dương (B)" } }) do
 local key = "FakeColor" .. ch[1]
