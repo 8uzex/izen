@@ -49,7 +49,7 @@ pcall(function()
 end)
 
 print(ProtectionConfig.HubName .. " Loaded Successfully!")
-print("[Uzex] build 2026-12-13-r44 (fake rod / title)")
+print("[Uzex] build 2026-12-13-r46 (fake rod / title)")
 
 local Library = (function()
 
@@ -131,7 +131,7 @@ local EN_TRANSLATIONS = {
 }
 
 local EXTRA_EN_TRANSLATIONS = {
-    ["Giả lập cần / danh hiệu"] = "Fake Rod / Title", ["Cần giả"] = "Fake Rod", ["Aura cần giả luôn hiện"] = "Always Show Fake Rod Aura", ["Chỉnh màu cần giả"] = "Fake Rod Color", ["Đỏ (R)"] = "Red (R)", ["Xanh lá (G)"] = "Green (G)", ["Xanh dương (B)"] = "Blue (B)", ["Chọn cần giả"] = "Select Fake Rod",
+    ["Giả lập cần / danh hiệu"] = "Fake Rod / Title", ["Cần giả"] = "Fake Rod", ["Aura cần giả luôn hiện"] = "Always Show Fake Rod Aura", ["Đỏ (R)"] = "Red (R)", ["Xanh lá (G)"] = "Green (G)", ["Xanh dương (B)"] = "Blue (B)", ["Chọn cần giả"] = "Select Fake Rod",
     ["Danh hiệu giả"] = "Fake Title", ["Chọn danh hiệu giả"] = "Select Fake Title", ["Ẩn guild"] = "Hide Guild", ["Làm mới danh sách cần"] = "Refresh Rod List", ["Làm mới danh sách danh hiệu"] = "Refresh Title List",
     ["Đã ẩn"] = "Hidden",
     ["Hãy đặt liên kết script trong autoExecPayload trước."] = "Set the script link in autoExecPayload first.",
@@ -12477,6 +12477,26 @@ end
         fakeObject, fakeName, hiddenFrame = nil, nil, nil
     end
 
+    -- Mẫu danh hiệu của game để chữ "None" làm placeholder: đừng để nó đè lên tên/danh hiệu
+    local function isNoneText(label)
+        return label:IsA("TextLabel") and string.lower((string.gsub(label.Text, "%s+", ""))) == "none"
+    end
+    local function clearNone(obj, titleName, equipped)
+        local realName = equipped and equipped:FindFirstChild("PlayerName", true)
+        for _, d in ipairs(obj:GetDescendants()) do
+            if d.Name == "PlayerName" and realName and d ~= realName and not realName:IsDescendantOf(obj) then
+                d:Destroy() -- bản sao tên trong mẫu, tên thật đã có sẵn
+            elseif isNoneText(d) then
+                if d.Name == "PlayerName" then
+                    d.Text = LocalPlayer.DisplayName
+                else
+                    d.Text = titleName
+                end
+            end
+        end
+        if isNoneText(obj) then obj.Text = titleName end
+    end
+
     local function updateTags()
         local root = char:FindFirstChild("HumanoidRootPart")
         if not root then return end
@@ -12517,6 +12537,7 @@ end
             fakeName, hiddenFrame = name, real
         end
         if real then set(real, "Visible", false) end
+        pcall(clearNone, fakeObject, name, equipped)
         colorName(equipped, template)
     end
 
@@ -13012,13 +13033,48 @@ end
 
     -- ===== Chỉnh màu hiệu ứng + dây của cần giả =====
     local tinted = setmetatable({}, { __mode = "k" })
+    -- Đổi tông màu theo màu đã chọn nhưng giữ độ sáng/gradient gốc của skin (luôn tính từ màu gốc, không cộng dồn)
+    local function baseOf(d, prop)
+        local o = originals[d]
+        if o and o[prop] ~= nil then return o[prop] end
+        return d[prop]
+    end
+    local function shade(c, color)
+        local th, ts, tv = color:ToHSV()
+        local _, _, v = c:ToHSV()
+        return Color3.fromHSV(th, ts, math.clamp(v * tv, 0, 1))
+    end
+    local function recolor(d, prop, color)
+        local base = baseOf(d, prop)
+        local value
+        if typeof(base) == "ColorSequence" then
+            local points = {}
+            for _, k in ipairs(base.Keypoints) do
+                points[#points + 1] = ColorSequenceKeypoint.new(k.Time, shade(k.Value, color))
+            end
+            value = ColorSequence.new(points)
+        elseif typeof(base) == "Color3" then
+            value = shade(base, color)
+        else
+            return
+        end
+        set(d, prop, value)
+        tinted[d] = true
+    end
+    local TINT_PROPS = {
+        ParticleEmitter = { "Color" }, Trail = { "Color" }, Beam = { "Color" },
+        Fire = { "Color", "SecondaryColor" }, Smoke = { "Color" }, Sparkles = { "SparkleColor" },
+        Highlight = { "FillColor", "OutlineColor" },
+        Decal = { "Color3" }, Texture = { "Color3" },
+    }
     local function tint(d, color)
-        if d:IsA("ParticleEmitter") or d:IsA("Trail") or d:IsA("Beam") then
-            set(d, "Color", ColorSequence.new(color))
-            tinted[d] = true
-        elseif d:IsA("Light") then
-            set(d, "Color", color)
-            tinted[d] = true
+        if d:IsA("Light") then
+            recolor(d, "Color", color)
+        elseif d:IsA("BasePart") then
+            recolor(d, "Color", color)
+        else
+            local props = TINT_PROPS[d.ClassName]
+            for _, prop in ipairs(props or {}) do recolor(d, prop, color) end
         end
     end
     local function tintTree(root, color)
@@ -13095,7 +13151,7 @@ end
     end })
     toggle("FakeRodToggle", "FakeRodEnabled", "Cần giả")
     toggle("FakeAuraToggle", "FakeAuraAlways", "Aura cần giả luôn hiện")
-    toggle("FakeColorToggle", "FakeColorEnabled", "Chỉnh màu cần giả")
+    toggle("FakeColorToggle", "FakeColorEnabled", "Immortal Rod ss1 Color")
     for _, ch in ipairs({ { "R", "Đỏ (R)" }, { "G", "Xanh lá (G)" }, { "B", "Xanh dương (B)" } }) do
         local key = "FakeColor" .. ch[1]
         Tabs.Misc:CreateSlider({ Flag = key .. "Slider", Name = ch[2], CurrentValue = Config[key],
