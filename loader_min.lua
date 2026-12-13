@@ -48,15 +48,15 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Players = game:GetService("Players")
 local Theme = {
-Bg = Color3.fromRGB(13, 20, 28),
-Sidebar = Color3.fromRGB(9, 15, 22),
-Element = Color3.fromRGB(22, 32, 43),
-ElementHover = Color3.fromRGB(32, 46, 60),
-Accent = Color3.fromRGB(72, 209, 190),
-OnAccent = Color3.fromRGB(6, 24, 24),
+Bg = Color3.fromRGB(12, 12, 12),
+Sidebar = Color3.fromRGB(8, 8, 8),
+Element = Color3.fromRGB(24, 24, 24),
+ElementHover = Color3.fromRGB(36, 36, 36),
+Accent = Color3.fromRGB(255, 255, 255),
+OnAccent = Color3.fromRGB(10, 10, 10),
 Text = Color3.fromRGB(240, 240, 240),
-SubText = Color3.fromRGB(137, 158, 172),
-Stroke = Color3.fromRGB(40, 58, 73),
+SubText = Color3.fromRGB(140, 140, 140),
+Stroke = Color3.fromRGB(50, 50, 50),
 }
 local Library = UzexUI
 Library.Language = "English"
@@ -313,8 +313,8 @@ local HasBg = false
 local function Card(o, r)
 Corner(o, r or 11)
 if HasBg then o.BackgroundTransparency = 0.25 end
-local st = Stroke(o, Color3.fromRGB(150, 210, 230), 1)
-st.Transparency = 0.9
+local st = Stroke(o, Color3.fromRGB(255, 255, 255), 1)
+st.Transparency = 0.93
 return st
 end
 local function Tween(o, props, info)
@@ -1203,11 +1203,11 @@ AutoButtonColor = false, ZIndex = 49, Visible = false, Parent = Main,
 })
 local panel = New("Frame", {
 AnchorPoint = Vector2.new(1, 0), Size = UDim2.fromOffset(PW, 100),
-BackgroundColor3 = Color3.fromRGB(13, 20, 28), BorderSizePixel = 0,
+BackgroundColor3 = Color3.fromRGB(15, 15, 15), BorderSizePixel = 0,
 ZIndex = 50, Visible = false, Parent = Main,
 })
 Corner(panel, 12)
-local pStroke = Stroke(panel, Color3.fromRGB(40, 58, 73))
+local pStroke = Stroke(panel, Color3.fromRGB(42, 42, 42))
 local pScale = New("UIScale", { Scale = 1, Parent = panel })
 local list = New("ScrollingFrame", {
 Position = UDim2.fromOffset(5, 5 + HEAD), Size = UDim2.new(1, -10, 1, -10 - HEAD),
@@ -1230,7 +1230,7 @@ end
 if o.Search then
 searchBox = New("TextBox", {
 Position = UDim2.fromOffset(5, 5), Size = UDim2.new(1, -10, 0, ITEM_H),
-BackgroundColor3 = Color3.fromRGB(22, 32, 43), BorderSizePixel = 0,
+BackgroundColor3 = Color3.fromRGB(32, 32, 32), BorderSizePixel = 0,
 Text = "", PlaceholderText = "Tìm cá...", PlaceholderColor3 = Color3.fromRGB(140, 140, 140),
 TextColor3 = Color3.new(1, 1, 1), TextSize = 13, Font = Enum.Font.Gotham,
 ClearTextOnFocus = false, Parent = panel,
@@ -1339,7 +1339,7 @@ end
 table.clear(items)
 for i, opt in ipairs(options) do
 local ob = New("TextButton", {
-Size = UDim2.new(1, 0, 0, ITEM_H), BackgroundColor3 = Color3.fromRGB(22, 32, 43),
+Size = UDim2.new(1, 0, 0, ITEM_H), BackgroundColor3 = Color3.fromRGB(28, 28, 28),
 Text = "", AutoButtonColor = false, LayoutOrder = i, Parent = list,
 })
 Corner(ob, 8)
@@ -1355,8 +1355,8 @@ TextTruncate = Enum.TextTruncate.AtEnd,
 Position = UDim2.fromOffset(16, 0), Size = UDim2.new(1, -24, 1, 0), Parent = ob,
 })
 items[i] = { btn = ob, bar = bar, lbl = lbl }
-ob.MouseEnter:Connect(function() Tween(ob, { BackgroundColor3 = Color3.fromRGB(32, 46, 60) }) end)
-ob.MouseLeave:Connect(function() Tween(ob, { BackgroundColor3 = Color3.fromRGB(22, 32, 43) }) end)
+ob.MouseEnter:Connect(function() Tween(ob, { BackgroundColor3 = Color3.fromRGB(40, 40, 40) }) end)
+ob.MouseLeave:Connect(function() Tween(ob, { BackgroundColor3 = Color3.fromRGB(28, 28, 28) }) end)
 ob.MouseButton1Click:Connect(function()
 if multi then
 selected[opt] = (not selected[opt]) or nil
@@ -6417,7 +6417,6 @@ Hop = Window:CreateTab({ Name = "Chuyển server", Icon = "server" }),
 Shop = Window:CreateTab({ Name = "Cửa hàng", Icon = "shopping-cart" }),
 Upgrade = Window:CreateTab({ Name = "Nâng cấp", Icon = "arrow-up" }),
 PVP = Window:CreateTab({ Name = "PVP", Icon = "swords" }),
-Cosmetic = Window:CreateTab({ Name = "Giả lập", Icon = "sparkles" }),
 Misc = Window:CreateTab({ Name = "Khác", Icon = "layers" }),
 Settings = Window:CreateTab({ Name = "Cài đặt", Icon = "settings" })
 }
@@ -6975,31 +6974,6 @@ if LanguageDropdownObj then
 LanguageDropdownObj:Set(Library.Language, true)
 end
 end)
-end
-})
-Tabs.Main:CreateSection("Bán cá")
-Tabs.Main:CreateToggle({
-Flag = "AutoSellToggle",
-Name = "Tự động bán cá",
-CurrentValue = Config.AutoSell,
-Callback = function(Value)
-Config.AutoSell = Value
-if not Value then
-lastSellTime = 0
-end
-SaveConfig()
-end
-})
-Tabs.Main:CreateDropdown({
-Flag = "AutoSellMethodDropdown",
-Name = "Cách bán cá #1",
-Options = {"Spam", "When full"},
-CurrentOption = Config.AutoSellMethod or "Spam",
-MultipleOptions = false,
-AllowNone = false,
-Callback = function(Value)
-Config.AutoSellMethod = Value or "Spam"
-SaveConfig()
 end
 })
 Tabs.Main:CreateSection("Nhiệm vụ hàng ngày")
@@ -9355,6 +9329,31 @@ Duration = 3
 end)
 end
 })
+Tabs.Fishing:CreateSection("Bán cá")
+Tabs.Fishing:CreateToggle({
+Flag = "AutoSellToggle",
+Name = "Tự động bán cá",
+CurrentValue = Config.AutoSell,
+Callback = function(Value)
+Config.AutoSell = Value
+if not Value then
+lastSellTime = 0
+end
+SaveConfig()
+end
+})
+Tabs.Fishing:CreateDropdown({
+Flag = "AutoSellMethodDropdown",
+Name = "Cách bán cá #1",
+Options = {"Spam", "When full"},
+CurrentOption = Config.AutoSellMethod or "Spam",
+MultipleOptions = false,
+AllowNone = false,
+Callback = function(Value)
+Config.AutoSellMethod = Value or "Spam"
+SaveConfig()
+end
+})
 Tabs.Misc:CreateSection("Mã quà tặng")
 Tabs.Misc:CreateButton({
 Name = "Nhập tất cả mã",
@@ -9775,8 +9774,8 @@ warn("[Uzex] FakeSkin restore: " .. tostring(err))
 notify("Không áp dụng được skin")
 end
 end
-Tabs.Cosmetic:CreateSection("Giả lập skin")
-Tabs.Cosmetic:CreateInput({
+Tabs.Misc:CreateSection("Giả lập skin")
+Tabs.Misc:CreateInput({
 Flag = "FakeSkinNameInput",
 Name = "Tên hoặc ID người chơi",
 CurrentValue = tostring(Config.FakeSkinName or ""),
@@ -9787,7 +9786,7 @@ Callback = function(Value)
 FakeSkin.Input = tostring(Value or "")
 end
 })
-Tabs.Cosmetic:CreateButton({
+Tabs.Misc:CreateButton({
 Name = "Áp dụng skin",
 Callback = function()
 task.spawn(function()
@@ -9816,13 +9815,13 @@ end
 end)
 end
 })
-Tabs.Cosmetic:CreateButton({
+Tabs.Misc:CreateButton({
 Name = "Khôi phục skin gốc",
 Callback = function()
 task.spawn(restoreSkin)
 end
 })
-Tabs.Cosmetic:CreateToggle({
+Tabs.Misc:CreateToggle({
 Flag = "FakeSkinKeepToggle",
 Name = "Giữ skin khi hồi sinh",
 CurrentValue = Config.FakeSkinKeep,
@@ -12164,41 +12163,41 @@ if setclipboard then pcall(setclipboard, text) end
 Library:Notify({ Title = "Fake Rod", Content = "Đã in báo cáo ra F9" .. (setclipboard and " và chép vào clipboard" or ""), Duration = 5 })
 end
 local function pick(v) return tostring((type(v) == "table" and v[1]) or v or "") end
-Tabs.Cosmetic:CreateSection("Giả lập cần / danh hiệu")
+Tabs.Misc:CreateSection("Giả lập cần / danh hiệu")
 local function toggle(flag, key, name)
-Tabs.Cosmetic:CreateToggle({ Flag = flag, Name = name, CurrentValue = Config[key],
+Tabs.Misc:CreateToggle({ Flag = flag, Name = name, CurrentValue = Config[key],
 Callback = function(v) Config[key] = v SaveConfig() apply() end })
 end
 local function dropdown(flag, key, name, list)
 if list[1] and not table.find(list, Config[key]) then Config[key] = list[1] end
-return Tabs.Cosmetic:CreateDropdown({ Flag = flag, Name = name, Options = list,
+return Tabs.Misc:CreateDropdown({ Flag = flag, Name = name, Options = list,
 CurrentOption = Config[key] ~= "" and Config[key] or nil,
 Callback = function(v) Config[key] = pick(v) SaveConfig() apply() end })
 end
 local rodDropdown = dropdown("FakeRodSelect", "FakeRodName", "Chọn cần giả", rodList())
-Tabs.Cosmetic:CreateButton({ Name = "Làm mới danh sách cần", Callback = function()
+Tabs.Misc:CreateButton({ Name = "Làm mới danh sách cần", Callback = function()
 local list = rodList()
 rodDropdown:Refresh(list, true)
 print("[Uzex] skin/rod without model: " .. table.concat(missingModels, ", "))
 Library:Notify({ Title = "Fake Rod", Content = #list .. " rods/skins, " .. #missingModels .. " without model (F9)", Duration = 5 })
 end })
 toggle("FakeRodToggle", "FakeRodEnabled", "Cần giả")
-Tabs.Cosmetic:CreateButton({ Name = "Báo cáo cần giả (F9)", Callback = fakeReport })
+Tabs.Misc:CreateButton({ Name = "Báo cáo cần giả (F9)", Callback = fakeReport })
 toggle("FakeAuraToggle", "FakeAuraAlways", "Aura cần giả luôn hiện")
 toggle("FakeColorToggle", "FakeColorEnabled", "Immortal Rod ss1 Color")
 for _, ch in ipairs({ { "R", "Đỏ (R)" }, { "G", "Xanh lá (G)" }, { "B", "Xanh dương (B)" } }) do
 local key = "FakeColor" .. ch[1]
-Tabs.Cosmetic:CreateSlider({ Flag = key .. "Slider", Name = ch[2], CurrentValue = Config[key],
+Tabs.Misc:CreateSlider({ Flag = key .. "Slider", Name = ch[2], CurrentValue = Config[key],
 Range = { 0, 255 }, Increment = 1,
 Callback = function(v) Config[key] = math.clamp(math.floor(tonumber(v) or 255), 0, 255) SaveConfig() end })
 end
 local titleDropdown = dropdown("FakeTitleSelect", "FakeTitleName", "Chọn danh hiệu giả", titleList())
-Tabs.Cosmetic:CreateButton({ Name = "Làm mới danh sách danh hiệu", Callback = function()
+Tabs.Misc:CreateButton({ Name = "Làm mới danh sách danh hiệu", Callback = function()
 local list = titleList()
 titleDropdown:Refresh(list, true)
 Library:Notify({ Title = "Fake Title", Content = #list .. " titles (Info.Player_Title)", Duration = 4 })
 end })
-Tabs.Cosmetic:CreateToggle({ Flag = "FakeTitleToggle", Name = "Danh hiệu giả", CurrentValue = Config.FakeTitleEnabled,
+Tabs.Misc:CreateToggle({ Flag = "FakeTitleToggle", Name = "Danh hiệu giả", CurrentValue = Config.FakeTitleEnabled,
 Callback = function(v)
 Config.FakeTitleEnabled = v
 SaveConfig()
