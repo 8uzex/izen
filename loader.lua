@@ -51,7 +51,7 @@ pcall(function()
 end)
 
 print(ProtectionConfig.HubName .. " Loaded Successfully!")
-print("[Uzex] build 2026-12-13-r19 (fake rod / title v13)")
+print("[Uzex] build 2026-12-13-r20 (fake rod / title v14)")
 
 local Library = (function()
 
@@ -133,7 +133,7 @@ local EN_TRANSLATIONS = {
 }
 
 local EXTRA_EN_TRANSLATIONS = {
-    ["Giả lập cần / danh hiệu v13"] = "Fake Rod / Title v13", ["Cần giả"] = "Fake Rod", ["Chọn cần giả"] = "Select Fake Rod",
+    ["Giả lập cần / danh hiệu v14"] = "Fake Rod / Title v14", ["Cần giả"] = "Fake Rod", ["Chọn cần giả"] = "Select Fake Rod",
     ["Danh hiệu giả"] = "Fake Title", ["Chọn danh hiệu giả"] = "Select Fake Title", ["Ẩn guild"] = "Hide Guild", ["Làm mới danh sách cần"] = "Refresh Rod List", ["Ghi hiệu ứng ném cần (15s)"] = "Record Cast Effects (15s)", ["Làm mới danh sách danh hiệu"] = "Refresh Title List",
     ["Sao chép thông tin dò lỗi"] = "Copy Debug Info",
     ["Đã ẩn"] = "Hidden",
@@ -12136,7 +12136,7 @@ end
         for _, a in ipairs(realSet:GetDescendants()) do
             if a:IsA("Animation") and a.AnimationId == track.Animation.AnimationId then
                 local other = fakeSet:FindFirstChild(a.Name, true)
-                if other and other:IsA("Animation") and other.AnimationId ~= a.AnimationId then
+                if a.Name ~= "Idle" and other and other:IsA("Animation") and other.AnimationId ~= a.AnimationId then
                     local new = animator:LoadAnimation(other)
                     new.Priority, new.Looped = track.Priority, track.Looped
                     new:Play()
@@ -12148,6 +12148,87 @@ end
             end
         end
     end
+    -- Tướng đứng: phát Animations.<cần giả>.Idle khi đang cầm cần và không ném/kéo
+    local stance, stanceKey, warned = nil, nil, {}
+    local dimmed = {}
+
+    local function stopStance()
+        if stance then stance:Stop(0.15) stance:Destroy() end
+        stance, stanceKey = nil, nil
+        for track in pairs(dimmed) do
+            if track.IsPlaying then track:AdjustWeight(1, 0.15) end
+        end
+        table.clear(dimmed)
+    end
+
+    local function idsOf(set, ids)
+        for _, a in ipairs(set and set:GetDescendants() or {}) do
+            if a:IsA("Animation") then ids[a.AnimationId] = a.Name end
+        end
+    end
+
+    local function updateStance()
+        if not (Config.FakeRodEnabled and rodClone and rodClone.Parent and hookedAnimator) then
+            stopStance()
+            return
+        end
+        local fakeSet = animationsOf(Config.FakeRodName)
+        local idle = fakeSet and fakeSet:FindFirstChild("Idle", true)
+        if not (idle and idle:IsA("Animation")) then
+            if not warned[Config.FakeRodName] then
+                warned[Config.FakeRodName] = true
+                print("[Uzex] no Idle animation for " .. Config.FakeRodName)
+            end
+            stopStance()
+            return
+        end
+        local key = Config.FakeRodName .. tostring(hookedAnimator)
+        if stanceKey ~= key then
+            stopStance()
+            stance, stanceKey = hookedAnimator:LoadAnimation(idle), key
+            stance.Looped = true
+        end
+
+        local value = PlayerData:FindFirstChild("FishingRod")
+        local ids = {}
+        idsOf(value and animationsOf(tostring(value.Value)), ids)
+        idsOf(fakeSet, ids)
+        local generic = ReplicatedStorage:FindFirstChild("RodIdle")
+        if generic and generic:IsA("Animation") then ids[generic.AnimationId] = "Idle" end
+
+        local busyRod = false
+        for _, track in ipairs(hookedAnimator:GetPlayingAnimationTracks()) do
+            local id = track.Animation and track.Animation.AnimationId
+            local kind = id and ids[id]
+            if track ~= stance and kind then
+                if kind == "Idle" then
+                    if id ~= idle.AnimationId then
+                        stance.Priority = track.Priority
+                        dimmed[track] = true
+                        track:AdjustWeight(0.01, 0.1)
+                    end
+                else
+                    busyRod = true
+                end
+            end
+        end
+        if busyRod then
+            if stance.IsPlaying then stance:Stop(0.1) end
+        elseif not stance.IsPlaying then
+            stance:Play(0.15)
+        end
+    end
+
+    task.spawn(function()
+        while task.wait(0.1) do
+            local ok, err = pcall(updateStance)
+            if not ok and not warned.error then
+                warned.error = true
+                warn("[Uzex] FakeStance: " .. tostring(err))
+            end
+        end
+    end)
+
     local function hookAnimator()
         local humanoid = char:FindFirstChildOfClass("Humanoid")
         local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
@@ -12443,7 +12524,7 @@ end
 
     -- ===== Giao diện =====
     local function pick(v) return tostring((type(v) == "table" and v[1]) or v or "") end
-    Tabs.Misc:CreateSection("Giả lập cần / danh hiệu v13")
+    Tabs.Misc:CreateSection("Giả lập cần / danh hiệu v14")
 
     local function toggle(flag, key, name)
         Tabs.Misc:CreateToggle({ Flag = flag, Name = name, CurrentValue = Config[key],
@@ -12491,7 +12572,7 @@ end
 
     Tabs.Misc:CreateButton({ Name = "Sao chép thông tin dò lỗi", Callback = function()
         local value = PlayerData:FindFirstChild("FishingRod")
-        local out = { "UZEX v13 | FishingRod = " .. tostring(value and value.Value) }
+        local out = { "UZEX v14 | FishingRod = " .. tostring(value and value.Value) }
         local folder = ReplicatedStorage:FindFirstChild("Model")
         local template = folder and folder:FindFirstChild(Config.FakeRodName)
         out[#out + 1] = "FakeRod = " .. Config.FakeRodName .. " | found = " .. tostring(template ~= nil)
@@ -12525,7 +12606,7 @@ end
             if not seen[line] and #out < 350 then seen[line] = true out[#out + 1] = line end
         end
         local value = PlayerData:FindFirstChild("FishingRod")
-        note("UZEX v13 | real = " .. tostring(value and value.Value) .. " | fake = " .. Config.FakeRodName)
+        note("UZEX v14 | real = " .. tostring(value and value.Value) .. " | fake = " .. Config.FakeRodName)
         for _, container in ipairs({ "VFX", "RodSkillVFX" }) do
             local folder = ReplicatedStorage:FindFirstChild(container)
             for i, c in ipairs(folder and folder:GetChildren() or {}) do
