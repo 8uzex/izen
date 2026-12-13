@@ -49,7 +49,7 @@ pcall(function()
 end)
 
 print(ProtectionConfig.HubName .. " Loaded Successfully!")
-print("[Uzex] build 2026-12-13-r46 (fake rod / title)")
+print("[Uzex] build 2026-12-13-r50 (fake rod / title)")
 
 local Library = (function()
 
@@ -12437,6 +12437,18 @@ end
     -- ===== Danh hiệu giả + ẩn guild =====
     -- Game: HumanoidRootPart.EquippedTitle { PlayerName, Frame.Title, GuildFrame.Title }
     local fakeObject, fakeName, hiddenFrame, hiddenGuild
+    local raisedGuild -- guild được nâng lên khi danh hiệu fake đứng riêng (không có danh hiệu thật)
+    local function unraiseGuild()
+        local guild = raisedGuild
+        raisedGuild = nil
+        local o = guild and originals[guild]
+        if o and o.Position ~= nil then
+            pcall(function() guild.Position = o.Position end)
+            o.Position = nil -- chỉ trả vị trí, không đụng các thuộc tính khác (vd. Visible của "Ẩn guild")
+        end
+    end
+    local titleConn
+    local hiddenContent = {} -- phần tử của danh hiệu thật được làm trong suốt (giữ nguyên chỗ trong layout)
 
     local nameLabel, nameGradient, offGradient
 
@@ -12472,8 +12484,14 @@ end
 
     local function removeTitle()
         restoreName()
+        unraiseGuild()
         if fakeObject then fakeObject:Destroy() end
         if hiddenFrame then restore(hiddenFrame) end
+        local list = {}
+        for inst in pairs(hiddenContent) do list[#list + 1] = inst end
+        table.clear(hiddenContent)
+        for _, inst in ipairs(list) do restore(inst) end
+        if titleConn then titleConn:Disconnect() titleConn = nil end
         fakeObject, fakeName, hiddenFrame = nil, nil, nil
     end
 
@@ -12495,6 +12513,36 @@ end
             end
         end
         if isNoneText(obj) then obj.Text = titleName end
+    end
+
+    local watchedGui = setmetatable({}, { __mode = "k" })
+    local GUI_HIDE_PROPS = { "BackgroundTransparency", "TextTransparency", "TextStrokeTransparency", "ImageTransparency", "Transparency" }
+    local function hideOneGui(d)
+        if not fakeObject or d == fakeObject or d:IsDescendantOf(fakeObject) then return end
+        local props
+        if d:IsA("GuiObject") then
+            props = { "BackgroundTransparency" }
+            if d:IsA("TextLabel") or d:IsA("TextButton") or d:IsA("TextBox") then
+                props[2], props[3] = "TextTransparency", "TextStrokeTransparency"
+            elseif d:IsA("ImageLabel") or d:IsA("ImageButton") then
+                props[2] = "ImageTransparency"
+            end
+        elseif d:IsA("UIStroke") then
+            props = { "Transparency" }
+        else
+            return
+        end
+        hiddenContent[d] = true
+        for _, prop in ipairs(props) do
+            set(d, prop, 1)
+            if not watchedGui[d] then
+                -- game đặt lại độ trong suốt (ví dụ khi cập nhật chữ) thì ép ẩn lại ngay
+                d:GetPropertyChangedSignal(prop):Connect(function()
+                    if hiddenContent[d] and fakeObject and d[prop] ~= 1 then d[prop] = 1 end
+                end)
+            end
+        end
+        watchedGui[d] = true
     end
 
     local function updateTags()
@@ -12524,10 +12572,11 @@ end
             if real then
                 fakeObject = template.Frame:Clone()
                 fakeObject.Name = "UzexFakeTitle"
-                fakeObject.AnchorPoint = real.AnchorPoint
-                fakeObject.Position, fakeObject.Size = real.Position, real.Size
-                fakeObject.LayoutOrder, fakeObject.Visible = real.LayoutOrder, true
-                fakeObject.Parent = equipped
+                -- đặt đè lên khung thật (không chiếm thêm chỗ trong layout) để tên không bị đẩy lên
+                fakeObject.AnchorPoint = Vector2.zero
+                fakeObject.Position, fakeObject.Size = UDim2.new(0, 0, 0, 0), UDim2.fromScale(1, 1)
+                fakeObject.Visible = true
+                fakeObject.Parent = real
             else
                 fakeObject = template:Clone()
                 fakeObject.Name = "UzexFakeTitle"
@@ -12536,8 +12585,30 @@ end
             end
             fakeName, hiddenFrame = name, real
         end
-        if real then set(real, "Visible", false) end
+        if real then
+            -- không tắt Visible (khung biến mất làm layout co lại, tên bị đẩy lên): chỉ làm trong suốt nội dung
+            hideOneGui(real)
+            for _, d in ipairs(real:GetDescendants()) do hideOneGui(d) end
+            if not titleConn then
+                -- phần tử mới được game thêm vào danh hiệu thật cũng bị ẩn ngay
+                titleConn = real.DescendantAdded:Connect(function(d)
+                    task.defer(function() if fakeObject then hideOneGui(d) end end)
+                end)
+            end
+        end
         pcall(clearNone, fakeObject, name, equipped)
+        -- Không có danh hiệu thật mà có guild: nâng guild lên để danh hiệu fake không đè lên guild
+        if not real and guild and not Config.HideGuild and fakeObject:IsA("BillboardGui") then
+            if raisedGuild and raisedGuild ~= guild then unraiseGuild() end
+            local h = fakeObject.Size.Y.Offset
+            if h <= 0 then h = fakeObject.AbsoluteSize.Y end
+            if h <= 0 then h = 30 end
+            local base = (originals[guild] and originals[guild].Position) or guild.Position
+            set(guild, "Position", base + UDim2.fromOffset(0, -h))
+            raisedGuild = guild
+        elseif raisedGuild then
+            unraiseGuild()
+        end
         colorName(equipped, template)
     end
 
@@ -12862,11 +12933,22 @@ end
 
     -- Hiệu ứng nước lúc cá cắn: workspace.Fishes.<id>.Buoy (chỉ ẩn phao gần mình)
     local function isMyBuoy(buoy)
+        -- 1) dây của phao mang tên PlayerBeam_<UserId>_...: nhìn là biết của ai
+        local mine = "PlayerBeam_" .. LocalPlayer.UserId .. "_"
+        local foreign = false
+        local scope = buoy.Parent
+        if not scope or scope == workspace:FindFirstChild("Fishes") then scope = buoy end
+        for _, d in ipairs(scope:GetDescendants()) do
+            if d:IsA("Beam") and string.sub(d.Name, 1, 11) == "PlayerBeam_" then
+                if string.sub(d.Name, 1, #mine) == mine then return true end
+                foreign = true
+            end
+        end
+        if foreign then return false end
+        -- 2) sát phao của chính mình (phao trong nhân vật)
         if ownBuoy and ownBuoy.Parent and (buoy.Position - ownBuoy.Position).Magnitude < 30 then return true end
-        local root = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-        if not root then return false end
-        -- phao vừa tạo có thể chưa được đặt vị trí (gần gốc toạ độ): vẫn coi là của mình
-        return (buoy.Position - root.Position).Magnitude < 250 or buoy.Position.Magnitude < 5
+        -- 3) phao vừa tạo chưa được đặt vị trí (gần gốc toạ độ): chỉ tính là của mình khi mình vừa ném cần
+        return buoy.Position.Magnitude < 5 and os.clock() - lastThrow < 3
     end
     -- Đang câu: gắn hiệu ứng phao của cần giả lên phao và phát lại liên tục
     local dressed = setmetatable({}, { __mode = "k" })
