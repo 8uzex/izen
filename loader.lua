@@ -9095,6 +9095,31 @@ end
 end
 })
 end
+Tabs.Fishing:CreateSection("Bán cá")
+Tabs.Fishing:CreateToggle({
+Flag = "AutoSellToggle",
+Name = "Tự động bán cá",
+CurrentValue = Config.AutoSell,
+Callback = function(Value)
+Config.AutoSell = Value
+if not Value then
+lastSellTime = 0
+end
+SaveConfig()
+end
+})
+Tabs.Fishing:CreateDropdown({
+Flag = "AutoSellMethodDropdown",
+Name = "Cách bán cá #1",
+Options = {"Spam", "When full"},
+CurrentOption = Config.AutoSellMethod or "Spam",
+MultipleOptions = false,
+AllowNone = false,
+Callback = function(Value)
+Config.AutoSellMethod = Value or "Spam"
+SaveConfig()
+end
+})
 Tabs.Fishing:CreateSection("Cá yêu thích")
 do
 local favNames = UzexFilter.FishNames()
@@ -9319,31 +9344,6 @@ Content = "Đã xóa vị trí!",
 Duration = 3
 })
 end)
-end
-})
-Tabs.Fishing:CreateSection("Bán cá")
-Tabs.Fishing:CreateToggle({
-Flag = "AutoSellToggle",
-Name = "Tự động bán cá",
-CurrentValue = Config.AutoSell,
-Callback = function(Value)
-Config.AutoSell = Value
-if not Value then
-lastSellTime = 0
-end
-SaveConfig()
-end
-})
-Tabs.Fishing:CreateDropdown({
-Flag = "AutoSellMethodDropdown",
-Name = "Cách bán cá #1",
-Options = {"Spam", "When full"},
-CurrentOption = Config.AutoSellMethod or "Spam",
-MultipleOptions = false,
-AllowNone = false,
-Callback = function(Value)
-Config.AutoSellMethod = Value or "Spam"
-SaveConfig()
 end
 })
 Tabs.Misc:CreateSection("Mã quà tặng")
