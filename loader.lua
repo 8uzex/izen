@@ -51,7 +51,7 @@ pcall(function()
 end)
 
 print(ProtectionConfig.HubName .. " Loaded Successfully!")
-print("[Uzex] build 2026-12-13-r28 (fake rod / title v14)")
+print("[Uzex] build 2026-12-13-r38 (fake rod / title)")
 
 local Library = (function()
 
@@ -122,7 +122,7 @@ local EN_TRANSLATIONS = {
     ["Tự vào lại"] = "Auto Rejoin", ["Tự vào lại khi mất kết nối"] = "Auto Rejoin on Disconnect",
     ["Thông báo Discord Webhook"] = "Discord Webhook Notifications", ["Thông báo qua Webhook"] = "Webhook Notifications",
     ["Đường dẫn Webhook"] = "Webhook URL", ["Gửi thử Webhook"] = "Test Webhook", ["Quyền riêng tư"] = "Privacy",
-    ["Ẩn ID của tôi (góc trên phải)"] = "Hide My ID (top-right)", ["ID giả"] = "Fake ID",
+    ["Ẩn ID"] = "Hide ID", ["ID giả"] = "Fake ID",
     ["Số ID giả"] = "Fake ID Number", ["Ẩn tên"] = "Hide Name", ["Tên giả"] = "Fake Name",
     ["Nội dung tên giả"] = "Fake Name Text", ["Language / Ngôn ngữ"] = "Language / Ngôn ngữ",
     ["Tiếng Việt"] = "Tiếng Việt", ["English"] = "English", ["None"] = "None", ["Không có"] = "None",
@@ -133,7 +133,7 @@ local EN_TRANSLATIONS = {
 }
 
 local EXTRA_EN_TRANSLATIONS = {
-    ["Giả lập cần / danh hiệu v14"] = "Fake Rod / Title v14", ["Cần giả"] = "Fake Rod", ["Chọn cần giả"] = "Select Fake Rod",
+    ["Giả lập cần / danh hiệu"] = "Fake Rod / Title", ["Cần giả"] = "Fake Rod", ["Chọn cần giả"] = "Select Fake Rod",
     ["Danh hiệu giả"] = "Fake Title", ["Chọn danh hiệu giả"] = "Select Fake Title", ["Ẩn guild"] = "Hide Guild", ["Làm mới danh sách cần"] = "Refresh Rod List", ["Ghi hiệu ứng ném cần (15s)"] = "Record Cast Effects (15s)", ["Làm mới danh sách danh hiệu"] = "Refresh Title List",
     ["Sao chép thông tin dò lỗi"] = "Copy Debug Info",
     ["Đã ẩn"] = "Hidden",
@@ -1988,7 +1988,7 @@ local Config = {
     WebhookUrl = "",
     WebhookInterval = 0,
     WebhookOnCatch = false,
-    HideId = true,
+    HideId = false,
     FakeNameEnabled = false,
     FakeName = "Player",
     FakeIdEnabled = false,
@@ -11725,24 +11725,15 @@ do
         task.spawn(onCharacter, LocalPlayer.Character)
     end
 
-    Tabs.Settings:CreateSection("Quyền riêng tư")
+    Tabs.Misc:CreateSection("Quyền riêng tư")
 
-    Tabs.Settings:CreateToggle({
-        Flag = "HideIdToggle",
-        Name = "Ẩn ID của tôi (góc trên phải)",
-        Description = "Hides the number that shows your user ID",
-        CurrentValue = Config.HideId,
-        Callback = function(Value)
-            Config.HideId = Value
-            SaveConfig()
-            applyAll()
-        end
-    })
+    Config.HideId = false
+    applyAll()
 
-    Tabs.Settings:CreateToggle({
+    Tabs.Misc:CreateToggle({
         Flag = "FakeIdToggle",
         Name = "ID giả",
-        Description = "Shows another number instead of your ID (turn Hide off to see it)",
+        Description = "Shows another number instead of your ID",
         CurrentValue = Config.FakeIdEnabled,
         Callback = function(Value)
             Config.FakeIdEnabled = Value
@@ -11751,7 +11742,7 @@ do
         end
     })
 
-    Tabs.Settings:CreateInput({
+    Tabs.Misc:CreateInput({
         Flag = "FakeIdInput",
         Name = "Số ID giả",
         CurrentValue = fakeId(),
@@ -11767,7 +11758,7 @@ do
         end
     })
 
-    Tabs.Settings:CreateToggle({
+    Tabs.Misc:CreateToggle({
         Flag = "HideNameToggle",
         Name = "Ẩn tên",
         Description = "Hides your name tag above your character",
@@ -11779,7 +11770,7 @@ do
         end
     })
 
-    Tabs.Settings:CreateToggle({
+    Tabs.Misc:CreateToggle({
         Flag = "FakeNameToggle",
         Name = "Tên giả",
         Description = "Shows another name for you on your own screen",
@@ -11791,7 +11782,7 @@ do
         end
     })
 
-    Tabs.Settings:CreateInput({
+    Tabs.Misc:CreateInput({
         Flag = "FakeNameInput",
         Name = "Nội dung tên giả",
         CurrentValue = Config.FakeName,
@@ -12107,61 +12098,50 @@ end
         end
     end
 
-    -- Hiệu ứng (aura) của cần giả lấy từ ReplicatedStorage.RodAura, đặt đúng chỗ RodVFX thật
-    local auraBase, noAura = nil, {}
-
-    local function findVFX()
-        for _, d in ipairs(char:GetDescendants()) do
-            if d.Name == "RodVFX" and d:IsA("BasePart")
-                and not (rodClone and d:IsDescendantOf(rodClone)) then
-                return d
-            end
-        end
-    end
-
+    -- Hiệu ứng (aura) của cần giả lấy từ ReplicatedStorage.RodAura, gắn vào thân cần
     local function addAura(holder, realAnchor)
-        auraBase = findVFX()
         local folder = ReplicatedStorage:FindFirstChild("RodAura")
         local source = folder and folder:FindFirstChild(Config.FakeRodName)
-        if not source then
-            if not noAura[Config.FakeRodName] then
-                noAura[Config.FakeRodName] = true
-                print("[Uzex] no RodAura for " .. Config.FakeRodName)
-            end
-            return
-        end
-        local target = auraBase or realAnchor
+        if not source then return end
         local aura = source:Clone()
+        -- Skill2 là hiệu ứng chiêu, không hiện khi chỉ cầm cần
+        for _, d in ipairs(aura:GetChildren()) do
+            if string.sub(d.Name, 1, 5) == "Skill" then d:Destroy() end
+        end
+        aura.Parent = holder
         local all = aura:GetDescendants()
         all[#all + 1] = aura
-        local base = aura:IsA("BasePart") and aura.CFrame
         for _, d in ipairs(all) do
-            if d:IsA("LuaSourceContainer") or d:IsA("JointInstance") or d:IsA("WeldConstraint") then
+            if d:IsA("BasePart") then
+                d.Anchored, d.CanCollide, d.CanTouch, d.CanQuery, d.Massless = false, false, false, false, true
+                d.CFrame = realAnchor.CFrame
+                local weld = Instance.new("WeldConstraint")
+                weld.Part0, weld.Part1 = realAnchor, d
+                weld.Parent = d
+            elseif d:IsA("LuaSourceContainer") then
                 d:Destroy()
             end
         end
-        for _, d in ipairs(all) do
-            if d:IsA("BasePart") then
-                local offset = base and base:ToObjectSpace(d.CFrame) or CFrame.new()
-                if offset.Position.Magnitude > 30 then offset = CFrame.new() end
-                d.Anchored, d.CanCollide, d.CanTouch, d.CanQuery, d.Massless = false, false, false, false, true
-                d.CFrame = target.CFrame * offset
-                local weld = Instance.new("WeldConstraint")
-                weld.Part0, weld.Part1 = target, d
-                weld.Parent = d
-            end
-        end
-        aura.Parent = holder
     end
 
     -- Đổi animation ném/kéo cần sang animation cùng tên của cần giả
     local hookedAnimator, animConn
+    local lastThrow = 0
     local function animationsOf(name)
         local folder = ReplicatedStorage:FindFirstChild("Animations")
         return folder and folder:FindFirstChild(name)
     end
     local function onAnimation(animator, track)
         if not Config.FakeRodEnabled then return end
+        -- nhận ra animation ném theo mọi bộ Animations trong game, kể cả khi cần thật không có bộ riêng
+        local all = ReplicatedStorage:FindFirstChild("Animations")
+        local id = track.Animation and track.Animation.AnimationId
+        for _, a in ipairs(id and all and all:GetDescendants() or {}) do
+            if a:IsA("Animation") and a.AnimationId == id and has(a.Name, "throw") then
+                lastThrow = os.clock()
+                break
+            end
+        end
         local value = PlayerData:FindFirstChild("FishingRod")
         local realSet = value and animationsOf(tostring(value.Value))
         local fakeSet = animationsOf(Config.FakeRodName)
@@ -12303,8 +12283,7 @@ end
         local template = Config.FakeRodEnabled and modelOf(Config.FakeRodName)
         local real = template and findRealRod()
         if not real then removeRod() return end
-        if rodClone and rodClone.Parent and rodSource == real and rodFake == Config.FakeRodName
-            and auraBase == findVFX() then
+        if rodClone and rodClone.Parent and rodSource == real and rodFake == Config.FakeRodName then
             hideReal(real)
             return
         end
@@ -12628,6 +12607,7 @@ end
                 local template = top.Name ~= "RodVFX" and castTemplate(top.Name)
                 if template and top.Name == "Slash" and top:IsA("BasePart") and template:IsA("BasePart") then
                     task.delay(0.05, function()
+                        if os.clock() - lastThrow > 3 then return end -- chỉ cầm cần: không phát
                         for _, inner in ipairs(top:GetDescendants()) do
                             if inner:IsA("Sound") then inner.Volume = 0 end
                         end
@@ -12753,7 +12733,7 @@ end
 
     -- ===== Giao diện =====
     local function pick(v) return tostring((type(v) == "table" and v[1]) or v or "") end
-    Tabs.Misc:CreateSection("Giả lập cần / danh hiệu v14")
+    Tabs.Misc:CreateSection("Giả lập cần / danh hiệu")
 
     local function toggle(flag, key, name)
         Tabs.Misc:CreateToggle({ Flag = flag, Name = name, CurrentValue = Config[key],
@@ -12801,7 +12781,7 @@ end
 
     Tabs.Misc:CreateButton({ Name = "Sao chép thông tin dò lỗi", Callback = function()
         local value = PlayerData:FindFirstChild("FishingRod")
-        local out = { "UZEX v14 | FishingRod = " .. tostring(value and value.Value) }
+        local out = { "UZEX | FishingRod = " .. tostring(value and value.Value) }
         local folder = ReplicatedStorage:FindFirstChild("Model")
         local template = folder and folder:FindFirstChild(Config.FakeRodName)
         out[#out + 1] = "FakeRod = " .. Config.FakeRodName .. " | found = " .. tostring(template ~= nil)
@@ -12872,7 +12852,7 @@ end
             if not seen[line] and #out < 350 then seen[line] = true out[#out + 1] = line end
         end
         local value = PlayerData:FindFirstChild("FishingRod")
-        note("UZEX v14 | real = " .. tostring(value and value.Value) .. " | fake = " .. Config.FakeRodName)
+        note("UZEX | real = " .. tostring(value and value.Value) .. " | fake = " .. Config.FakeRodName)
         for _, container in ipairs({ "VFX", "RodSkillVFX" }) do
             local folder = ReplicatedStorage:FindFirstChild(container)
             for i, c in ipairs(folder and folder:GetChildren() or {}) do
