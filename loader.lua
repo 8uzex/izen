@@ -51,7 +51,7 @@ pcall(function()
 end)
 
 print(ProtectionConfig.HubName .. " Loaded Successfully!")
-print("[Uzex] build 2026-12-13-r38 (fake rod / title)")
+print("[Uzex] build 2026-12-13-r40 (fake rod / title)")
 
 local Library = (function()
 
@@ -133,7 +133,7 @@ local EN_TRANSLATIONS = {
 }
 
 local EXTRA_EN_TRANSLATIONS = {
-    ["Giả lập cần / danh hiệu"] = "Fake Rod / Title", ["Cần giả"] = "Fake Rod", ["Chọn cần giả"] = "Select Fake Rod",
+    ["Giả lập cần / danh hiệu"] = "Fake Rod / Title", ["Cần giả"] = "Fake Rod", ["Aura cần giả luôn hiện"] = "Always Show Fake Rod Aura", ["Chọn cần giả"] = "Select Fake Rod",
     ["Danh hiệu giả"] = "Fake Title", ["Chọn danh hiệu giả"] = "Select Fake Title", ["Ẩn guild"] = "Hide Guild", ["Làm mới danh sách cần"] = "Refresh Rod List", ["Ghi hiệu ứng ném cần (15s)"] = "Record Cast Effects (15s)", ["Sao chép data VFX skin"] = "Copy Skin VFX Data", ["Làm mới danh sách danh hiệu"] = "Refresh Title List",
     ["Sao chép thông tin dò lỗi"] = "Copy Debug Info",
     ["Đã ẩn"] = "Hidden",
@@ -2000,6 +2000,7 @@ local Config = {
     AutoEquipRod = false,
     FakeRodEnabled = false,
     FakeRodName = "",
+    FakeAuraAlways = false,
     FakeTitleEnabled = false,
     FakeTitleName = "",
     HideGuild = false,
@@ -12347,14 +12348,39 @@ end
         if not realAnchor then return end
         local holder = Instance.new("Model")
         holder.Name = "UzexFakeVisual"
-        local copy = (template:FindFirstChild("Stick") or template):Clone()
+        local stickTemplate = template:FindFirstChild("Stick") or template
+        local copy = stickTemplate:Clone()
         if not copy then return end
         copy.Parent = holder
+        -- Part/Model chứa hiệu ứng nằm cạnh Stick (không nằm trong Stick) cũng phải mang theo
+        local extraEffects = {}
+        if stickTemplate ~= template then
+            for _, c in ipairs(template:GetChildren()) do
+                if c ~= stickTemplate then
+                    if c:IsA("Attachment") or isEffect(c) then
+                        extraEffects[#extraEffects + 1] = c
+                    elseif c:IsA("BasePart") or c:IsA("Model") or c:IsA("Folder") then
+                        for _, inner in ipairs(c:GetDescendants()) do
+                            if isEffect(inner) then
+                                -- chỉ chép khối chứa hiệu ứng, bỏ qua phần thân cần
+                                local extra = c:Clone()
+                                extra.Parent = holder
+                                break
+                            end
+                        end
+                    end
+                end
+            end
+        end
         for _, d in ipairs(holder:GetDescendants()) do
             if d:IsA("LuaSourceContainer") or d:IsA("Sound") then d:Destroy() end
         end
         local anchor = anchorOf(copy)
         if not anchor then holder:Destroy() return end
+        for _, c in ipairs(extraEffects) do
+            local extra = c:Clone()
+            extra.Parent = anchor
+        end
         local base = anchor.CFrame
         local parts = {}
         for _, d in ipairs(holder:GetDescendants()) do
@@ -12375,6 +12401,23 @@ end
         hideReal(real)
         holder.Parent = char
         rodClone, rodSource, rodFake = holder, real, Config.FakeRodName
+        -- Script của skin đã bị xoá nên emitter kiểu "Enabled=false + EmitCount" không tự phát nữa: phát lại định kỳ
+        task.spawn(function()
+            local SKIP = { Slash = true, Break = true, Buoy = true, Skill = true }
+            while holder.Parent and rodClone == holder do
+                for _, d in ipairs(holder:GetDescendants()) do
+                    if d:IsA("ParticleEmitter") and not d.Enabled and d:GetAttribute("EmitCount") then
+                        local skip, p = false, d.Parent
+                        while p and p ~= holder do
+                            if SKIP[p.Name] then skip = true break end
+                            p = p.Parent
+                        end
+                        if not skip then pcall(d.Emit, d, tonumber(d:GetAttribute("EmitCount")) or 10) end
+                    end
+                end
+                task.wait(1)
+            end
+        end)
         rodConns[#rodConns + 1] = realAnchor.AncestryChanged:Connect(function()
             if not realAnchor:IsDescendantOf(char) then removeRod() end
         end)
@@ -12763,7 +12806,7 @@ end
     task.spawn(function()
         while task.wait(0.1) do
             pcall(function()
-                setAura(Config.FakeRodEnabled and isFishing())
+                setAura(Config.FakeRodEnabled and (Config.FakeAuraAlways or isFishing()))
             end)
         end
     end)
@@ -12822,7 +12865,8 @@ end
 
     -- ===== Dây câu theo skin: lấy kiểu Beam trong Buoy của cần giả =====
     local LINE_PROPS = { "Color", "Texture", "Transparency", "Width0", "Width1", "LightEmission",
-        "LightInfluence", "Brightness", "TextureSpeed", "TextureLength", "TextureMode" }
+        "LightInfluence", "Brightness", "TextureSpeed", "TextureLength", "TextureMode",
+        "Segments", "CurveSize0", "CurveSize1", "FaceCamera", "ZOffset" }
 
     local function styleLine(line, template, name)
         local style = template:FindFirstChild(name, true)
@@ -12911,6 +12955,7 @@ end
         Library:Notify({ Title = "Fake Rod", Content = #list .. " rods/skins, " .. #missingModels .. " without model (F9)", Duration = 5 })
     end })
     toggle("FakeRodToggle", "FakeRodEnabled", "Cần giả")
+    toggle("FakeAuraToggle", "FakeAuraAlways", "Aura cần giả luôn hiện")
     local titleDropdown = dropdown("FakeTitleSelect", "FakeTitleName", "Chọn danh hiệu giả", titleList())
     Tabs.Misc:CreateButton({ Name = "Làm mới danh sách danh hiệu", Callback = function()
         local list = titleList()
