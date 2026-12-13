@@ -1,6 +1,4 @@
 local ProtectionConfig = {
-    SecretKey = "2009",
-
     HubName = "UZEX Hub"
 }
 
@@ -51,7 +49,7 @@ pcall(function()
 end)
 
 print(ProtectionConfig.HubName .. " Loaded Successfully!")
-print("[Uzex] build 2026-12-13-r41 (fake rod / title)")
+print("[Uzex] build 2026-12-13-r42 (fake rod / title)")
 
 local Library = (function()
 
@@ -12053,6 +12051,7 @@ end
     local rodConns, watchedRod = {}, nil
     local lineClones = setmetatable({}, { __mode = "k" }) -- dây thật -> dây giả theo skin
     local lineWatched = setmetatable({}, { __mode = "k" })
+    local rodVFXHook -- gắn hiệu ứng quanh cần của skin (gán sau khi có castTemplate/transplant)
     local auraModel, auraAnchor -- hiệu ứng aura của cần giả: chỉ gắn vào cần khi đang câu
 
     local function removeRod()
@@ -12171,7 +12170,6 @@ end
     -- Đổi animation ném/kéo cần sang animation cùng tên của cần giả
     local hookedAnimator, animConn
     local lastThrow = 0
-    local rodBusyAt = 0
     local biteAt = 0 -- lần cuối cá cắn / kéo cá (bật aura cần)
     local function animationsOf(name)
         local folder = ReplicatedStorage:FindFirstChild("Animations")
@@ -12313,7 +12311,6 @@ end
             end
         end
         if busyRod then
-            rodBusyAt = os.clock()
             if stance.IsPlaying then stance:Stop(0.1) end
         elseif not stance.IsPlaying then
             stance:Play(0.15)
@@ -12408,6 +12405,10 @@ end
         hideReal(real)
         holder.Parent = char
         rodClone, rodSource, rodFake = holder, real, Config.FakeRodName
+        if rodVFXHook then
+            local ok, err = pcall(rodVFXHook, anchor)
+            if not ok then warn("[Uzex] RodVFX: " .. tostring(err)) end
+        end
         -- Script của skin đã bị xoá nên emitter kiểu "Enabled=false + EmitCount" không tự phát nữa: phát lại định kỳ
         task.spawn(function()
             local SKIP = { Slash = true, Break = true, Buoy = true, Skill = true }
@@ -12670,6 +12671,24 @@ end
         end
     end
 
+    -- Hiệu ứng quanh cần: mỗi skin một kiểu, lấy từ mục RodVFX của skin (hoặc ReplicatedStorage.VFX.<cần>)
+    rodVFXHook = function(anchor)
+        local template = castTemplate("RodVFX")
+        if template then
+            transplant(template, anchor)
+            return
+        end
+        local folder = ReplicatedStorage:FindFirstChild("VFX")
+        local rod = folder and folder:FindFirstChild(Config.FakeRodName)
+        if not rod then return end
+        local temp = rod:Clone()
+        for _, c in ipairs(temp:GetChildren()) do
+            if CAST_EFFECTS[c.Name] or string.sub(c.Name, 1, 5) == "Skill" then c:Destroy() end
+        end
+        transplant(temp, anchor)
+        temp:Destroy()
+    end
+
     -- Hiệu ứng ném cần: dựng nguyên khối Slash của skin tại chỗ Slash thật rồi tự phát
     local function burst(template, real)
         if not real.Parent then return end
@@ -12870,9 +12889,20 @@ end
     end)
 
     -- ===== Dây câu theo skin: lấy kiểu Beam trong Buoy của cần giả =====
-    local LINE_PROPS = { "Color", "Texture", "Transparency", "Width0", "Width1", "LightEmission",
-        "LightInfluence", "Brightness", "TextureSpeed", "TextureLength", "TextureMode",
-        "Segments", "CurveSize0", "CurveSize1", "FaceCamera", "ZOffset" }
+    -- Mỗi skin đặt điểm gắn dây ở chỗ khác nhau: đầu dây phía cần lấy Attachment cùng tên trên cần giả
+    local function mapRodAttachment(realAtt, styleAtt)
+        if not (rodClone and rodClone.Parent) then return realAtt end
+        if (realAtt and realAtt:FindFirstAncestor("Buoy")) or (styleAtt and styleAtt:FindFirstAncestor("Buoy")) then
+            return realAtt
+        end
+        for _, att in ipairs({ styleAtt or false, realAtt or false }) do
+            if att then
+                local m = rodClone:FindFirstChild(att.Name, true)
+                if m and m:IsA("Attachment") and m ~= att then return m end
+            end
+        end
+        return realAtt
+    end
 
     local function styleLine(line, template, name)
         local style = template:FindFirstChild(name, true)
@@ -12891,7 +12921,8 @@ end
             fake.Parent = line.Parent
             lineClones[line] = fake
         end
-        fake.Attachment0, fake.Attachment1 = line.Attachment0, line.Attachment1
+        fake.Attachment0 = mapRodAttachment(line.Attachment0, style.Attachment0)
+        fake.Attachment1 = mapRodAttachment(line.Attachment1, style.Attachment1)
         fake.Enabled = true
         -- ẩn dây của cần thật, chỉ hiện dây của skin
         set(line, "Enabled", false)
