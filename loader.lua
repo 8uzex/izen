@@ -49,7 +49,7 @@ pcall(function()
 end)
 
 print(ProtectionConfig.HubName .. " Loaded Successfully!")
-print("[Uzex] build 2026-12-13-r50 (fake rod / title)")
+print("[Uzex] build 2026-12-13-r51 (fake rod / title)")
 
 local Library = (function()
 
@@ -12577,6 +12577,12 @@ end
                 fakeObject.Position, fakeObject.Size = UDim2.new(0, 0, 0, 0), UDim2.fromScale(1, 1)
                 fakeObject.Visible = true
                 fakeObject.Parent = real
+            elseif equipped then
+                -- chưa trang bị title: chèn khung title vào EquippedTitle để tên - title - guild xếp như khi có title thật
+                fakeObject = template.Frame:Clone()
+                fakeObject.Name = "UzexFakeTitle"
+                fakeObject.Visible = true
+                fakeObject.Parent = equipped
             else
                 fakeObject = template:Clone()
                 fakeObject.Name = "UzexFakeTitle"
@@ -12597,15 +12603,22 @@ end
             end
         end
         pcall(clearNone, fakeObject, name, equipped)
-        -- Không có danh hiệu thật mà có guild: nâng guild lên để danh hiệu fake không đè lên guild
-        if not real and guild and not Config.HideGuild and fakeObject:IsA("BillboardGui") then
-            if raisedGuild and raisedGuild ~= guild then unraiseGuild() end
-            local h = fakeObject.Size.Y.Offset
-            if h <= 0 then h = fakeObject.AbsoluteSize.Y end
-            if h <= 0 then h = 30 end
+        -- Không có title thật: nếu EquippedTitle xếp bằng Position (không có UIListLayout) thì title chiếm chỗ cũ của guild,
+        -- guild đẩy xuống dưới title (đúng thứ tự tên - title - guild). Có UIListLayout thì layout tự xếp.
+        local layout = equipped and (equipped:FindFirstChildWhichIsA("UIListLayout") or equipped:FindFirstChildWhichIsA("UIGridLayout"))
+        if not real and guild and not layout and fakeObject.Parent == equipped and fakeObject:IsA("GuiObject") then
             local base = (originals[guild] and originals[guild].Position) or guild.Position
-            set(guild, "Position", base + UDim2.fromOffset(0, -h))
-            raisedGuild = guild
+            fakeObject.AnchorPoint = guild.AnchorPoint
+            fakeObject.Position = base
+            if not Config.HideGuild then
+                local h = fakeObject.AbsoluteSize.Y
+                if h <= 0 then h = fakeObject.Size.Y.Offset end
+                if h <= 0 then h = 30 end
+                set(guild, "Position", base + UDim2.fromOffset(0, h))
+                raisedGuild = guild
+            elseif raisedGuild then
+                unraiseGuild()
+            end
         elseif raisedGuild then
             unraiseGuild()
         end
