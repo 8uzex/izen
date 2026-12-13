@@ -51,7 +51,7 @@ pcall(function()
 end)
 
 print(ProtectionConfig.HubName .. " Loaded Successfully!")
-print("[Uzex] build 2026-12-13-r13 (fake rod / title v7)")
+print("[Uzex] build 2026-12-13-r15 (fake rod / title v9)")
 
 local Library = (function()
 
@@ -133,8 +133,8 @@ local EN_TRANSLATIONS = {
 }
 
 local EXTRA_EN_TRANSLATIONS = {
-    ["Giả lập cần / danh hiệu v7"] = "Fake Rod / Title v7", ["Cần giả"] = "Fake Rod", ["Chọn cần giả"] = "Select Fake Rod",
-    ["Danh hiệu giả"] = "Fake Title", ["Chọn danh hiệu giả"] = "Select Fake Title", ["Ẩn guild"] = "Hide Guild", ["Làm mới danh sách danh hiệu"] = "Refresh Title List",
+    ["Giả lập cần / danh hiệu v9"] = "Fake Rod / Title v9", ["Cần giả"] = "Fake Rod", ["Chọn cần giả"] = "Select Fake Rod",
+    ["Danh hiệu giả"] = "Fake Title", ["Chọn danh hiệu giả"] = "Select Fake Title", ["Ẩn guild"] = "Hide Guild", ["Ghi hiệu ứng ném cần (15s)"] = "Record Cast Effects (15s)", ["Làm mới danh sách danh hiệu"] = "Refresh Title List",
     ["Sao chép thông tin dò lỗi"] = "Copy Debug Info",
     ["Đã ẩn"] = "Hidden",
     ["Hãy đặt liên kết script trong autoExecPayload trước."] = "Set the script link in autoExecPayload first.",
@@ -12147,6 +12147,7 @@ end
             return
         end
         removeRod()
+        if real.Name == "Tool" and not real:FindFirstChild("Stick") then return end
         local realAnchor = anchorOf(real)
         if not realAnchor then return end
         local holder = Instance.new("Model")
@@ -12179,6 +12180,9 @@ end
         hideReal(real)
         holder.Parent = char
         rodClone, rodSource, rodFake = holder, real, Config.FakeRodName
+        rodConns[#rodConns + 1] = realAnchor.AncestryChanged:Connect(function()
+            if not realAnchor:IsDescendantOf(char) then removeRod() end
+        end)
     end
 
     -- ===== Danh hiệu giả + ẩn guild =====
@@ -12288,9 +12292,29 @@ end
         if not ok then warn("[Uzex] FakeCosmetic: " .. tostring(err)) end
     end
 
+    -- Áp dụng ngay khi cầm cần lên
+    local equipConn
+    local function hookEquip(character)
+        if equipConn then equipConn:Disconnect() end
+        equipConn = character.ChildAdded:Connect(function(child)
+            if child.Name ~= "Tool" or not Config.FakeRodEnabled then return end
+            task.spawn(function()
+                -- thử mỗi khung hình trong lúc các phần của cần đang được thêm vào
+                for _ = 1, 60 do
+                    if child.Parent ~= character then return end
+                    apply()
+                    if rodClone and rodSource == child then return end
+                    task.wait()
+                end
+            end)
+        end)
+    end
+    LocalPlayer.CharacterAdded:Connect(hookEquip)
+    if LocalPlayer.Character then hookEquip(LocalPlayer.Character) end
+
     -- ===== Giao diện =====
     local function pick(v) return tostring((type(v) == "table" and v[1]) or v or "") end
-    Tabs.Misc:CreateSection("Giả lập cần / danh hiệu v7")
+    Tabs.Misc:CreateSection("Giả lập cần / danh hiệu v9")
 
     local function toggle(flag, key, name)
         Tabs.Misc:CreateToggle({ Flag = flag, Name = name, CurrentValue = Config[key],
@@ -12332,7 +12356,7 @@ end
 
     Tabs.Misc:CreateButton({ Name = "Sao chép thông tin dò lỗi", Callback = function()
         local value = PlayerData:FindFirstChild("FishingRod")
-        local out = { "UZEX v7 | FishingRod = " .. tostring(value and value.Value) }
+        local out = { "UZEX v9 | FishingRod = " .. tostring(value and value.Value) }
         local folder = ReplicatedStorage:FindFirstChild("Model")
         local template = folder and folder:FindFirstChild(Config.FakeRodName)
         out[#out + 1] = "FakeRod = " .. Config.FakeRodName .. " | found = " .. tostring(template ~= nil)
@@ -12354,6 +12378,40 @@ end
         local text = table.concat(out, "\n")
         print(text)
         pcall(setclipboard, text)
+    end })
+
+    -- Ghi lại hiệu ứng được tạo ra lúc ném cần (15 giây)
+    local recording = false
+    Tabs.Misc:CreateButton({ Name = "Ghi hiệu ứng ném cần (15s)", Callback = function()
+        if recording then return end
+        recording = true
+        local out, seen = {}, {}
+        local function note(line)
+            if not seen[line] and #out < 150 then seen[line] = true out[#out + 1] = line end
+        end
+        local value = PlayerData:FindFirstChild("FishingRod")
+        note("UZEX v9 | real = " .. tostring(value and value.Value) .. " | fake = " .. Config.FakeRodName)
+        for _, c in ipairs(ReplicatedStorage:GetChildren()) do
+            note("RS " .. c.ClassName .. " " .. c.Name)
+        end
+        local conn = workspace.DescendantAdded:Connect(function(d)
+            for _, plr in ipairs(game:GetService("Players"):GetPlayers()) do
+                if plr ~= LocalPlayer and plr.Character and d:IsDescendantOf(plr.Character) then return end
+            end
+            if d:IsA("ParticleEmitter") or d:IsA("Beam") or d:IsA("Trail") or d:IsA("Model")
+                or d:IsA("BasePart") or d:IsA("Sound") then
+                note("NEW " .. d.ClassName .. " " .. d:GetFullName())
+            end
+        end)
+        Library:Notify({ Title = "Fake Rod", Content = "Cast now, recording 15s", Duration = 5 })
+        task.delay(15, function()
+            conn:Disconnect()
+            recording = false
+            local text = table.concat(out, "\n")
+            print(text)
+            pcall(setclipboard, text)
+            Library:Notify({ Title = "Fake Rod", Content = "Copied " .. #out .. " lines", Duration = 5 })
+        end)
     end })
 
     task.spawn(function()
