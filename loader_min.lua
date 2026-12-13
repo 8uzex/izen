@@ -48,15 +48,15 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Players = game:GetService("Players")
 local Theme = {
-Bg = Color3.fromRGB(12, 12, 12),
-Sidebar = Color3.fromRGB(8, 8, 8),
-Element = Color3.fromRGB(24, 24, 24),
-ElementHover = Color3.fromRGB(36, 36, 36),
-Accent = Color3.fromRGB(255, 255, 255),
-OnAccent = Color3.fromRGB(10, 10, 10),
+Bg = Color3.fromRGB(13, 20, 28),
+Sidebar = Color3.fromRGB(9, 15, 22),
+Element = Color3.fromRGB(22, 32, 43),
+ElementHover = Color3.fromRGB(32, 46, 60),
+Accent = Color3.fromRGB(72, 209, 190),
+OnAccent = Color3.fromRGB(6, 24, 24),
 Text = Color3.fromRGB(240, 240, 240),
-SubText = Color3.fromRGB(140, 140, 140),
-Stroke = Color3.fromRGB(50, 50, 50),
+SubText = Color3.fromRGB(137, 158, 172),
+Stroke = Color3.fromRGB(40, 58, 73),
 }
 local Library = UzexUI
 Library.Language = "English"
@@ -90,7 +90,7 @@ local EN_TRANSLATIONS = {
 ["Tăng sáng tối đa"] = "Full Bright", ["Tắt sương mù"] = "Disable Fog", ["Chế độ hiệu năng"] = "Performance Mode",
 ["Bật thông báo"] = "Enable Notifications", ["Thông báo"] = "Notification", ["Đã bật thông báo"] = "Notifications enabled",
 ["Câu cá"] = "Fishing", ["Khóa thanh bắt cá"] = "Lock Catch Bar", ["Tự động thả câu"] = "Auto Cast",
-["Tự động câu cá Boss"] = "Auto Farm Boss", ["Tự động câu cá Secret Boss"] = "Auto Farm Secret Boss", ["Kích hoạt Secret Boss"] = "Secret Boss Activation", ["Chuyển server"] = "Server Hop", ["Tự động kiểm tra trạng thái"] = "Auto Check Status", ["Tự động chuyển server tìm God Spirit"] = "Auto Hop to God Spirit Server", ["Tự động chuyển server tìm Maoshan"] = "Auto Hop to Maoshan Server", ["Tự động chuyển server tìm Taoist"] = "Auto Hop to Taoist Server", ["Chuyển server ngay (God Spirit)"] = "Hop Now (God Spirit)", ["Chuyển server ngay (Maoshan)"] = "Hop Now (Maoshan)", ["Chuyển server ngay (Taoist)"] = "Hop Now (Taoist)", ["Tìm cá"] = "Search Fish", ["Kiểm tra thời tiết hiện tại"] = "Check Current Weather", ["Cá yêu thích"] = "Favourite Fish", ["Chọn cá"] = "Select Fish", ["Tự động yêu thích cá đã chọn"] = "Auto Favourite Selected Fish", ["Tự động bỏ qua cá"] = "Auto Skip Fish", ["Cá cần bỏ qua"] = "Fishes to Skip", ["Tự động bỏ qua cá đã chọn"] = "Auto Skip Selected Fish", ["Black Tortoise Bloodline - vùng an toàn"] = "Black Tortoise Bloodline - Safe Band",
+["Tự động câu cá Boss"] = "Auto Farm Boss", ["Tự động câu cá Secret Boss"] = "Auto Farm Secret Boss", ["Kích hoạt Secret Boss"] = "Secret Boss Activation", ["Chuyển server"] = "Server Hop", ["Tự động kiểm tra trạng thái"] = "Auto Check Status", ["Tự động chuyển server tìm God Spirit"] = "Auto Hop to God Spirit Server", ["Tự động chuyển server tìm Maoshan"] = "Auto Hop to Maoshan Server", ["Tự động chuyển server tìm Taoist"] = "Auto Hop to Taoist Server", ["Chuyển server ngay (God Spirit)"] = "Hop Now (God Spirit)", ["Chuyển server ngay (Maoshan)"] = "Hop Now (Maoshan)", ["Chuyển server ngay (Taoist)"] = "Hop Now (Taoist)", ["Tìm cá"] = "Search Fish", ["Nhiệm vụ"] = "Quests", ["Giả lập"] = "Cosmetics", ["Kiểm tra thời tiết hiện tại"] = "Check Current Weather", ["Cá yêu thích"] = "Favourite Fish", ["Chọn cá"] = "Select Fish", ["Tự động yêu thích cá đã chọn"] = "Auto Favourite Selected Fish", ["Tự động bỏ qua cá"] = "Auto Skip Fish", ["Cá cần bỏ qua"] = "Fishes to Skip", ["Tự động bỏ qua cá đã chọn"] = "Auto Skip Selected Fish", ["Black Tortoise Bloodline - vùng an toàn"] = "Black Tortoise Bloodline - Safe Band",
 ["Cách thả câu"] = "Cast Method", ["Độ trễ thả câu"] = "Cast Delay", ["Tự trang bị mồi tốt nhất"] = "Auto Equip Best Bait",
 ["Tự trang bị cần câu"] = "Auto Equip Rod", ["Kỹ năng"] = "Skills", ["Tự động dùng kỹ năng"] = "Auto Use Skills",
 ["Chọn kỹ năng"] = "Select Skills", ["Boss"] = "Boss", ["Chọn chế độ Boss"] = "Select Boss Mode",
@@ -311,10 +311,10 @@ ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = o,
 end
 local HasBg = false
 local function Card(o, r)
-Corner(o, r or 9)
+Corner(o, r or 11)
 if HasBg then o.BackgroundTransparency = 0.25 end
-local st = Stroke(o, Color3.fromRGB(255, 255, 255), 1)
-st.Transparency = 0.93
+local st = Stroke(o, Color3.fromRGB(150, 210, 230), 1)
+st.Transparency = 0.9
 return st
 end
 local function Tween(o, props, info)
@@ -908,12 +908,12 @@ end
 function Window:AddTab(name)
 local Tab = {}
 local btn = New("TextButton", {
-Size = UDim2.new(1, 0, 0, 32), BackgroundColor3 = Theme.Element,
+Size = UDim2.new(1, 0, 0, 34), BackgroundColor3 = Theme.Element,
 Text = "", AutoButtonColor = false, Parent = Side,
 })
-Corner(btn, 8)
+Corner(btn, 10)
 local txt = Label({
-Text = name, TextColor3 = Color3.fromRGB(140, 140, 140),
+Text = name, TextColor3 = Theme.SubText,
 Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -16, 1, 0), Parent = btn,
 })
 local Page = New("ScrollingFrame", {
@@ -935,7 +935,7 @@ local function setActive(on)
 Page.Visible = on
 if not on and Window.OpenDD then Window.OpenDD(true) end
 Tween(btn, { BackgroundColor3 = on and Theme.Accent or Theme.Element })
-Tween(txt, { TextColor3 = on and Theme.OnAccent or Color3.fromRGB(140, 140, 140) })
+Tween(txt, { TextColor3 = on and Theme.OnAccent or Theme.SubText })
 txt.Font = on and Enum.Font.GothamBold or Enum.Font.GothamMedium
 end
 Tab.SetActive = setActive
@@ -1131,6 +1131,9 @@ local options = table.clone(o.Options or {})
 local multi = o.Multi == true
 local ITEM_H, GAP, MAX_VIS, PW = 30, 4, 5, 190
 local open, openId = false, 0
+local HEAD = o.Search and (ITEM_H + GAP) or 0
+local searchBox
+local dirty, rebuild = true, nil
 local selected, current = {}, nil
 local function has(list, v)
 for _, x in ipairs(list) do if x == v then return true end end
@@ -1200,20 +1203,41 @@ AutoButtonColor = false, ZIndex = 49, Visible = false, Parent = Main,
 })
 local panel = New("Frame", {
 AnchorPoint = Vector2.new(1, 0), Size = UDim2.fromOffset(PW, 100),
-BackgroundColor3 = Color3.fromRGB(15, 15, 15), BorderSizePixel = 0,
+BackgroundColor3 = Color3.fromRGB(13, 20, 28), BorderSizePixel = 0,
 ZIndex = 50, Visible = false, Parent = Main,
 })
 Corner(panel, 12)
-local pStroke = Stroke(panel, Color3.fromRGB(42, 42, 42))
+local pStroke = Stroke(panel, Color3.fromRGB(40, 58, 73))
 local pScale = New("UIScale", { Scale = 1, Parent = panel })
 local list = New("ScrollingFrame", {
-Position = UDim2.fromOffset(5, 5), Size = UDim2.new(1, -10, 1, -10),
+Position = UDim2.fromOffset(5, 5 + HEAD), Size = UDim2.new(1, -10, 1, -10 - HEAD),
 BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 3,
 ScrollBarImageColor3 = Theme.Accent, ScrollBarImageTransparency = 0.6,
 CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, Parent = panel,
 })
 New("UIListLayout", { Padding = UDim.new(0, GAP), SortOrder = Enum.SortOrder.LayoutOrder, Parent = list })
 local items = {}
+local function applyFilter()
+local q = searchBox and string.lower((searchBox.Text:gsub("^%s+", ""):gsub("%s+$", ""))) or ""
+local pinned = {}
+for _, v in ipairs(o.Pinned or {}) do pinned[v] = true end
+for i, it in ipairs(items) do
+local opt = options[i]
+it.btn.Visible = q == "" or pinned[opt] == true or string.find(string.lower(tostring(opt)), q, 1, true) ~= nil
+end
+list.CanvasPosition = Vector2.new(0, 0)
+end
+if o.Search then
+searchBox = New("TextBox", {
+Position = UDim2.fromOffset(5, 5), Size = UDim2.new(1, -10, 0, ITEM_H),
+BackgroundColor3 = Color3.fromRGB(22, 32, 43), BorderSizePixel = 0,
+Text = "", PlaceholderText = "Tìm cá...", PlaceholderColor3 = Color3.fromRGB(140, 140, 140),
+TextColor3 = Color3.new(1, 1, 1), TextSize = 13, Font = Enum.Font.Gotham,
+ClearTextOnFocus = false, Parent = panel,
+})
+Corner(searchBox, 8)
+searchBox:GetPropertyChangedSignal("Text"):Connect(applyFilter)
+end
 local function itemOn(i)
 local opt = options[i]
 return (multi and selected[opt] == true) or (not multi and opt == current)
@@ -1226,7 +1250,7 @@ end
 end
 local function place()
 local n = math.max(1, math.min(#options, MAX_VIS))
-local h = n * ITEM_H + (n - 1) * GAP + 10
+local h = n * ITEM_H + (n - 1) * GAP + 10 + HEAD
 local sc = introScale.Scale
 if sc <= 0 then sc = 1 end
 local mp = Main.AbsolutePosition
@@ -1254,6 +1278,8 @@ Tween(arrow, { Rotation = v and 180 or 0 }, TweenInfo.new(0.2, Enum.EasingStyle.
 if v then
 if Window.OpenDD and Window.OpenDD ~= closeSelf then Window.OpenDD() end
 Window.OpenDD = closeSelf
+if dirty then rebuild() end
+if searchBox then searchBox.Text = "" end
 place()
 blocker.Visible = true
 panel.Visible = true
@@ -1264,6 +1290,11 @@ Tween(panel, { BackgroundTransparency = 0 }, TweenInfo.new(0.15))
 Tween(pStroke, { Transparency = 0 }, TweenInfo.new(0.15))
 Tween(pScale, { Scale = 1 }, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out))
 for i, it in ipairs(items) do
+if #items > 15 then
+it.btn.BackgroundTransparency = 0
+it.lbl.TextTransparency = 0
+it.bar.BackgroundTransparency = itemOn(i) and 0 or 1
+else
 it.btn.BackgroundTransparency = 1
 it.lbl.TextTransparency = 1
 it.bar.BackgroundTransparency = 1
@@ -1274,10 +1305,11 @@ Tween(it.lbl, { TextTransparency = 0 }, TweenInfo.new(0.18))
 Tween(it.bar, { BackgroundTransparency = itemOn(i) and 0 or 1 }, TweenInfo.new(0.18))
 end)
 end
+end
 else
 if Window.OpenDD == closeSelf then Window.OpenDD = nil end
 blocker.Visible = false
-if instant then
+if instant or #items > 15 then
 panel.Visible = false
 return
 end
@@ -1299,14 +1331,15 @@ end)
 end)
 end
 end
-local function rebuild()
+rebuild = function()
+dirty = false
 for _, c in ipairs(list:GetChildren()) do
 if c:IsA("TextButton") then c:Destroy() end
 end
 table.clear(items)
 for i, opt in ipairs(options) do
 local ob = New("TextButton", {
-Size = UDim2.new(1, 0, 0, ITEM_H), BackgroundColor3 = Color3.fromRGB(28, 28, 28),
+Size = UDim2.new(1, 0, 0, ITEM_H), BackgroundColor3 = Color3.fromRGB(22, 32, 43),
 Text = "", AutoButtonColor = false, LayoutOrder = i, Parent = list,
 })
 Corner(ob, 8)
@@ -1322,8 +1355,8 @@ TextTruncate = Enum.TextTruncate.AtEnd,
 Position = UDim2.fromOffset(16, 0), Size = UDim2.new(1, -24, 1, 0), Parent = ob,
 })
 items[i] = { btn = ob, bar = bar, lbl = lbl }
-ob.MouseEnter:Connect(function() Tween(ob, { BackgroundColor3 = Color3.fromRGB(40, 40, 40) }) end)
-ob.MouseLeave:Connect(function() Tween(ob, { BackgroundColor3 = Color3.fromRGB(28, 28, 28) }) end)
+ob.MouseEnter:Connect(function() Tween(ob, { BackgroundColor3 = Color3.fromRGB(32, 46, 60) }) end)
+ob.MouseLeave:Connect(function() Tween(ob, { BackgroundColor3 = Color3.fromRGB(22, 32, 43) }) end)
 ob.MouseButton1Click:Connect(function()
 if multi then
 selected[opt] = (not selected[opt]) or nil
@@ -1339,9 +1372,10 @@ end
 end
 end)
 end
+applyFilter()
 paint()
 end
-rebuild()
+paint()
 function obj:Get()
 if multi then return selectedList() end
 return current
@@ -1371,8 +1405,8 @@ selected = kept
 elseif not (keep and current ~= nil and has(options, current)) then
 current = options[1]
 end
-rebuild()
-if open then place() end
+dirty = true
+if open then rebuild() place() else paint() end
 if fire ~= false then fireCb() end
 end
 box.MouseButton1Click:Connect(function() setOpen(not open) end)
@@ -1668,6 +1702,7 @@ if cur == nil then cur = o.Default end
 local el = tab:AddDropdown({
 Name = TitleOf(o), Options = o.Options or o.Values or o.Items or {},
 Default = cur, Multi = (o.MultipleOptions or o.Multi) == true, Callback = o.Callback,
+Search = o.Search, Pinned = o.Pinned,
 })
 local w = {}
 function w:Get() return el:Get() end
@@ -3931,74 +3966,25 @@ table.sort(list)
 return list
 end
 function UzexFilter.CreateFishSearchDropdown(o)
-local all = o.Options
-local filter = ""
-local dropdown
-local function toList(value)
-local out = {}
-if type(value) == "table" then
-for _, v in ipairs(value) do out[#out + 1] = v end
-elseif type(value) == "string" and value ~= "" then
-out[1] = value
-end
-return out
-end
-local function visibleOptions()
-if filter == "" then return all end
-local pinned, out = {}, {}
-for _, n in ipairs(o.Pinned or {}) do pinned[n] = true end
-for _, n in ipairs(all) do
-if pinned[n] or string.find(string.lower(n), filter, 1, true) then
-out[#out + 1] = n
-end
-end
-return out
-end
-o.Tab:CreateInput({
-Flag = o.Flag .. "Search",
-Name = "Tìm cá",
-Placeholder = "Nhập tên cá...",
-Finished = false,
-Callback = function(Value)
-filter = string.lower((tostring(Value or ""):gsub("^%s+", ""):gsub("%s+$", "")))
-if not dropdown then return end
-local visible = visibleOptions()
-dropdown:Refresh(visible, true, true)
-local chosen, inVisible = {}, {}
-for _, n in ipairs(visible) do inVisible[n] = true end
-for _, n in ipairs(o.GetSelected()) do
-if inVisible[n] then chosen[#chosen + 1] = n end
-end
-if o.Multi then
-dropdown:Set(chosen, true)
-else
-dropdown:Set(chosen[1] or visible[1], true)
-end
-end
-})
-dropdown = o.Tab:CreateDropdown({
+return o.Tab:CreateDropdown({
 Flag = o.Flag,
 Name = o.Name,
-Options = all,
+Options = o.Options,
 CurrentOption = o.Current,
 MultipleOptions = o.Multi == true,
 AllowNone = false,
-Callback = function(Value)
-local picked = toList(Value)
-if o.Multi then
-local shown = {}
-for _, n in ipairs(visibleOptions()) do shown[n] = true end
-local merged = {}
-for _, n in ipairs(o.GetSelected()) do
-if not shown[n] then merged[#merged + 1] = n end
-end
-for _, n in ipairs(picked) do merged[#merged + 1] = n end
-picked = merged
+Search = true,
+Pinned = o.Pinned,
+Callback = function(value)
+local picked = {}
+if type(value) == "table" then
+for _, v in ipairs(value) do picked[#picked + 1] = v end
+elseif type(value) == "string" and value ~= "" then
+picked[1] = value
 end
 o.SetSelected(picked)
 end
 })
-return dropdown
 end
 local function FavoriteSelectedFish()
 local selected = Config.FavoriteFish
@@ -6423,13 +6409,15 @@ ToggleButton = false,
 OpenButton = false
 })
 local Tabs = {
-Main = Window:CreateTab({ Name = "Chính", Icon = "home" }),
+Fishing = Window:CreateTab({ Name = "Câu cá", Icon = "fish" }),
+Main = Window:CreateTab({ Name = "Nhiệm vụ", Icon = "home" }),
 LimitedEvent = Window:CreateTab({ Name = "Sự kiện giới hạn", Icon = "gift" }),
 Teleport = Window:CreateTab({ Name = "Dịch chuyển", Icon = "map-pin" }),
 Hop = Window:CreateTab({ Name = "Chuyển server", Icon = "server" }),
 Shop = Window:CreateTab({ Name = "Cửa hàng", Icon = "shopping-cart" }),
 Upgrade = Window:CreateTab({ Name = "Nâng cấp", Icon = "arrow-up" }),
 PVP = Window:CreateTab({ Name = "PVP", Icon = "swords" }),
+Cosmetic = Window:CreateTab({ Name = "Giả lập", Icon = "sparkles" }),
 Misc = Window:CreateTab({ Name = "Khác", Icon = "layers" }),
 Settings = Window:CreateTab({ Name = "Cài đặt", Icon = "settings" })
 }
@@ -9016,8 +9004,8 @@ end)
 end
 end
 })
-Tabs.Main:CreateSection("Câu cá")
-Tabs.Main:CreateToggle({
+Tabs.Fishing:CreateSection("Câu cá")
+Tabs.Fishing:CreateToggle({
 Flag = "AutoReelToggle",
 Name = "Khóa thanh bắt cá",
 CurrentValue = Config.AutoReel,
@@ -9026,7 +9014,7 @@ Config.AutoReel = Value
 SaveConfig()
 end
 })
-Tabs.Main:CreateToggle({
+Tabs.Fishing:CreateToggle({
 Flag = "AutoCastToggle",
 Name = "Tự động thả câu",
 CurrentValue = Config.AutoCast,
@@ -9035,7 +9023,7 @@ Config.AutoCast = Value
 SaveConfig()
 end
 })
-Tabs.Main:CreateToggle({
+Tabs.Fishing:CreateToggle({
 Flag = "FilterBossFishToggle",
 Name = "Tự động câu cá Boss",
 CurrentValue = Config.FilterBossFish,
@@ -9044,7 +9032,7 @@ Config.FilterBossFish = Value
 SaveConfig()
 end
 })
-Tabs.Main:CreateToggle({
+Tabs.Fishing:CreateToggle({
 Flag = "AutoFarmSecretBossToggle",
 Name = "Tự động câu cá Secret Boss",
 CurrentValue = Config.AutoFarmSecretBoss,
@@ -9056,7 +9044,7 @@ end
 SaveConfig()
 end
 })
-Tabs.Main:CreateDropdown({
+Tabs.Fishing:CreateDropdown({
 Flag = "AutoSecretBossModeDropdown",
 Name = "Kích hoạt Secret Boss",
 Options = {"Always Active", "Only When Weather"},
@@ -9068,7 +9056,7 @@ Config.AutoSecretBossMode = Value == "Only When Weather" and Value or "Always Ac
 SaveConfig()
 end
 })
-Tabs.Main:CreateDropdown({
+Tabs.Fishing:CreateDropdown({
 Flag = "AutoCastMethodDropdown",
 Name = "Cách thả câu",
 Options = {"Instant", "Delay"},
@@ -9080,7 +9068,7 @@ Config.AutoCastMethod = Value or "Instant"
 SaveConfig()
 end
 })
-Tabs.Main:CreateSlider({
+Tabs.Fishing:CreateSlider({
 Flag = "CastDelaySlider",
 Name = "Độ trễ thả câu",
 CurrentValue = Config.CastDelay or 1,
@@ -9091,7 +9079,7 @@ Config.CastDelay = Value
 SaveConfig()
 end
 })
-Tabs.Main:CreateToggle({
+Tabs.Fishing:CreateToggle({
 Flag = "AutoEquipBestBaitToggle",
 Name = "Tự trang bị mồi tốt nhất",
 CurrentValue = Config.AutoEquipBestBait,
@@ -9123,7 +9111,7 @@ end
 end
 end
 end)
-Tabs.Main:CreateToggle({
+Tabs.Fishing:CreateToggle({
 Flag = "AutoEquipRodToggle",
 Name = "Tự trang bị cần câu",
 CurrentValue = Config.AutoEquipRod,
@@ -9141,12 +9129,12 @@ end
 end
 })
 end
-Tabs.Main:CreateSection("Cá yêu thích")
+Tabs.Fishing:CreateSection("Cá yêu thích")
 do
 local favNames = UzexFilter.FishNames()
 table.insert(favNames, 1, "No Selection")
 UzexFilter.CreateFishSearchDropdown({
-Tab = Tabs.Main,
+Tab = Tabs.Fishing,
 Flag = "FavoriteFishDropdown",
 Name = "Chọn cá",
 Options = favNames,
@@ -9164,7 +9152,7 @@ SaveConfig()
 end,
 })
 end
-Tabs.Main:CreateToggle({
+Tabs.Fishing:CreateToggle({
 Flag = "AutoFavoriteFishToggle",
 Name = "Tự động yêu thích cá đã chọn",
 CurrentValue = Config.AutoFavoriteFish,
@@ -9173,9 +9161,9 @@ Config.AutoFavoriteFish = Value
 SaveConfig()
 end
 })
-Tabs.Main:CreateSection("Tự động bỏ qua cá")
+Tabs.Fishing:CreateSection("Tự động bỏ qua cá")
 UzexFilter.CreateFishSearchDropdown({
-Tab = Tabs.Main,
+Tab = Tabs.Fishing,
 Flag = "SkipFishListDropdown",
 Name = "Cá cần bỏ qua",
 Options = UzexFilter.FishNames(),
@@ -9189,7 +9177,7 @@ Config.SkipFishList = list
 SaveConfig()
 end,
 })
-Tabs.Main:CreateToggle({
+Tabs.Fishing:CreateToggle({
 Flag = "AutoSkipFishToggle",
 Name = "Tự động bỏ qua cá đã chọn",
 CurrentValue = Config.AutoSkipFish,
@@ -9198,8 +9186,8 @@ Config.AutoSkipFish = Value
 SaveConfig()
 end
 })
-Tabs.Main:CreateSection("Kỹ năng")
-Tabs.Main:CreateToggle({
+Tabs.Fishing:CreateSection("Kỹ năng")
+Tabs.Fishing:CreateToggle({
 Flag = "AutoSkillToggle",
 Name = "Tự động dùng kỹ năng",
 CurrentValue = Config.AutoSkill,
@@ -9223,7 +9211,7 @@ end
 end
 return options
 end
-SkillDropdown = Tabs.Main:CreateDropdown({
+SkillDropdown = Tabs.Fishing:CreateDropdown({
 Flag = "SelectSkillDropdown",
 Name = "Chọn kỹ năng",
 Options = OrderedSkillOptions(),
@@ -9252,13 +9240,13 @@ SaveConfig()
 end
 })
 end
-Tabs.Main:CreateSection("Boss")
+Tabs.Fishing:CreateSection("Boss")
 do
 local bossModes = {"Normal", "Hard", "Nightmare"}
 if not table.find(bossModes, Config.BossMode) then
 Config.BossMode = "Normal"
 end
-Tabs.Main:CreateDropdown({
+Tabs.Fishing:CreateDropdown({
 Flag = "SelectBossModeDropdown",
 Name = "Chọn chế độ Boss",
 Options = bossModes,
@@ -9271,7 +9259,7 @@ SaveConfig()
 end
 })
 end
-Tabs.Main:CreateToggle({
+Tabs.Fishing:CreateToggle({
 Flag = "AutoBossToggle",
 Name = "Tự động Enzo",
 CurrentValue = Config.AutoBoss,
@@ -9285,7 +9273,7 @@ end)
 end
 end
 })
-Tabs.Main:CreateToggle({
+Tabs.Fishing:CreateToggle({
 Flag = "AutoSecretBossToggle",
 Name = "Tự động Long DiaoHai",
 CurrentValue = Config.AutoSecretBoss,
@@ -9299,7 +9287,7 @@ end)
 end
 end
 })
-Tabs.Main:CreateToggle({
+Tabs.Fishing:CreateToggle({
 Flag = "AutoMiniGameToggle",
 Name = "Tự động chơi mini game",
 CurrentValue = Config.AutoMiniGame,
@@ -9311,7 +9299,7 @@ end
 SaveConfig()
 end
 })
-Tabs.Main:CreateSlider({
+Tabs.Fishing:CreateSlider({
 Flag = "BlackTortoiseBandSlider",
 Name = "Black Tortoise Bloodline - vùng an toàn",
 CurrentValue = tonumber(Config.BlackTortoiseBand) or 0.12,
@@ -9322,8 +9310,8 @@ Config.BlackTortoiseBand = math.clamp(tonumber(Value) or 0.12, 0.03, 0.17)
 SaveConfig()
 end
 })
-Tabs.Main:CreateSection("Vị trí")
-Tabs.Main:CreateButton({
+Tabs.Fishing:CreateSection("Vị trí")
+Tabs.Fishing:CreateButton({
 Name = "Lưu vị trí",
 Callback = function()
 local char = LocalPlayer.Character
@@ -9341,7 +9329,7 @@ end)
 end
 end
 })
-Tabs.Main:CreateToggle({
+Tabs.Fishing:CreateToggle({
 Flag = "AutoTPPosToggle",
 Name = "Tự dịch chuyển đến vị trí",
 CurrentValue = Config.AutoTPPos,
@@ -9353,7 +9341,7 @@ StepAutoTPPos(LocalPlayer.Character)
 end
 end
 })
-Tabs.Main:CreateButton({
+Tabs.Fishing:CreateButton({
 Name = "Xóa vị trí",
 Callback = function()
 Config.SavedPos = false
@@ -9787,8 +9775,8 @@ warn("[Uzex] FakeSkin restore: " .. tostring(err))
 notify("Không áp dụng được skin")
 end
 end
-Tabs.Misc:CreateSection("Giả lập skin")
-Tabs.Misc:CreateInput({
+Tabs.Cosmetic:CreateSection("Giả lập skin")
+Tabs.Cosmetic:CreateInput({
 Flag = "FakeSkinNameInput",
 Name = "Tên hoặc ID người chơi",
 CurrentValue = tostring(Config.FakeSkinName or ""),
@@ -9799,7 +9787,7 @@ Callback = function(Value)
 FakeSkin.Input = tostring(Value or "")
 end
 })
-Tabs.Misc:CreateButton({
+Tabs.Cosmetic:CreateButton({
 Name = "Áp dụng skin",
 Callback = function()
 task.spawn(function()
@@ -9828,13 +9816,13 @@ end
 end)
 end
 })
-Tabs.Misc:CreateButton({
+Tabs.Cosmetic:CreateButton({
 Name = "Khôi phục skin gốc",
 Callback = function()
 task.spawn(restoreSkin)
 end
 })
-Tabs.Misc:CreateToggle({
+Tabs.Cosmetic:CreateToggle({
 Flag = "FakeSkinKeepToggle",
 Name = "Giữ skin khi hồi sinh",
 CurrentValue = Config.FakeSkinKeep,
@@ -11799,15 +11787,35 @@ end)
 end
 LocalPlayer.CharacterAdded:Connect(hookCast)
 if LocalPlayer.Character then hookCast(LocalPlayer.Character) end
-local AURA_TAIL = 2.5
+local auraHook = { on = false, at = -100, tail = 0.3 }
 local biteBuoy
+do
+local minigame = Events:FindFirstChild("FishingMinigame")
+if minigame then
+minigame.OnClientEvent:Connect(function(data)
+if data ~= nil then auraHook.on = true end
+end)
+end
+local caught = Events:FindFirstChild("ReplicateFishCaught")
+if caught then
+caught.OnClientEvent:Connect(function(charModel)
+if charModel == LocalPlayer.Character and auraHook.on then
+auraHook.on, auraHook.at = false, os.clock()
+end
+end)
+end
+end
 local function isFishing()
 local now = os.clock()
-if biteBuoy and biteBuoy.Parent then
-biteAt = now
+if auraHook.on then
+local character = LocalPlayer.Character
+if character and character:GetAttribute("Fishing") then
+auraHook.at = now
 return true
 end
-return now - biteAt < AURA_TAIL
+auraHook.on = false
+end
+return now - auraHook.at < auraHook.tail
 end
 local function setAura(show)
 if not (auraModel and rodClone and rodClone.Parent) then return end
@@ -12156,41 +12164,41 @@ if setclipboard then pcall(setclipboard, text) end
 Library:Notify({ Title = "Fake Rod", Content = "Đã in báo cáo ra F9" .. (setclipboard and " và chép vào clipboard" or ""), Duration = 5 })
 end
 local function pick(v) return tostring((type(v) == "table" and v[1]) or v or "") end
-Tabs.Misc:CreateSection("Giả lập cần / danh hiệu")
+Tabs.Cosmetic:CreateSection("Giả lập cần / danh hiệu")
 local function toggle(flag, key, name)
-Tabs.Misc:CreateToggle({ Flag = flag, Name = name, CurrentValue = Config[key],
+Tabs.Cosmetic:CreateToggle({ Flag = flag, Name = name, CurrentValue = Config[key],
 Callback = function(v) Config[key] = v SaveConfig() apply() end })
 end
 local function dropdown(flag, key, name, list)
 if list[1] and not table.find(list, Config[key]) then Config[key] = list[1] end
-return Tabs.Misc:CreateDropdown({ Flag = flag, Name = name, Options = list,
+return Tabs.Cosmetic:CreateDropdown({ Flag = flag, Name = name, Options = list,
 CurrentOption = Config[key] ~= "" and Config[key] or nil,
 Callback = function(v) Config[key] = pick(v) SaveConfig() apply() end })
 end
 local rodDropdown = dropdown("FakeRodSelect", "FakeRodName", "Chọn cần giả", rodList())
-Tabs.Misc:CreateButton({ Name = "Làm mới danh sách cần", Callback = function()
+Tabs.Cosmetic:CreateButton({ Name = "Làm mới danh sách cần", Callback = function()
 local list = rodList()
 rodDropdown:Refresh(list, true)
 print("[Uzex] skin/rod without model: " .. table.concat(missingModels, ", "))
 Library:Notify({ Title = "Fake Rod", Content = #list .. " rods/skins, " .. #missingModels .. " without model (F9)", Duration = 5 })
 end })
 toggle("FakeRodToggle", "FakeRodEnabled", "Cần giả")
-Tabs.Misc:CreateButton({ Name = "Báo cáo cần giả (F9)", Callback = fakeReport })
+Tabs.Cosmetic:CreateButton({ Name = "Báo cáo cần giả (F9)", Callback = fakeReport })
 toggle("FakeAuraToggle", "FakeAuraAlways", "Aura cần giả luôn hiện")
 toggle("FakeColorToggle", "FakeColorEnabled", "Immortal Rod ss1 Color")
 for _, ch in ipairs({ { "R", "Đỏ (R)" }, { "G", "Xanh lá (G)" }, { "B", "Xanh dương (B)" } }) do
 local key = "FakeColor" .. ch[1]
-Tabs.Misc:CreateSlider({ Flag = key .. "Slider", Name = ch[2], CurrentValue = Config[key],
+Tabs.Cosmetic:CreateSlider({ Flag = key .. "Slider", Name = ch[2], CurrentValue = Config[key],
 Range = { 0, 255 }, Increment = 1,
 Callback = function(v) Config[key] = math.clamp(math.floor(tonumber(v) or 255), 0, 255) SaveConfig() end })
 end
 local titleDropdown = dropdown("FakeTitleSelect", "FakeTitleName", "Chọn danh hiệu giả", titleList())
-Tabs.Misc:CreateButton({ Name = "Làm mới danh sách danh hiệu", Callback = function()
+Tabs.Cosmetic:CreateButton({ Name = "Làm mới danh sách danh hiệu", Callback = function()
 local list = titleList()
 titleDropdown:Refresh(list, true)
 Library:Notify({ Title = "Fake Title", Content = #list .. " titles (Info.Player_Title)", Duration = 4 })
 end })
-Tabs.Misc:CreateToggle({ Flag = "FakeTitleToggle", Name = "Danh hiệu giả", CurrentValue = Config.FakeTitleEnabled,
+Tabs.Cosmetic:CreateToggle({ Flag = "FakeTitleToggle", Name = "Danh hiệu giả", CurrentValue = Config.FakeTitleEnabled,
 Callback = function(v)
 Config.FakeTitleEnabled = v
 SaveConfig()
