@@ -134,7 +134,7 @@ local EN_TRANSLATIONS = {
 
 local EXTRA_EN_TRANSLATIONS = {
     ["Giả lập cần / danh hiệu"] = "Fake Rod / Title", ["Cần giả"] = "Fake Rod", ["Chọn cần giả"] = "Select Fake Rod",
-    ["Danh hiệu giả"] = "Fake Title", ["Chọn danh hiệu giả"] = "Select Fake Title", ["Ẩn guild"] = "Hide Guild", ["Làm mới danh sách cần"] = "Refresh Rod List", ["Ghi hiệu ứng ném cần (15s)"] = "Record Cast Effects (15s)", ["Làm mới danh sách danh hiệu"] = "Refresh Title List",
+    ["Danh hiệu giả"] = "Fake Title", ["Chọn danh hiệu giả"] = "Select Fake Title", ["Ẩn guild"] = "Hide Guild", ["Làm mới danh sách cần"] = "Refresh Rod List", ["Ghi hiệu ứng ném cần (15s)"] = "Record Cast Effects (15s)", ["Sao chép data VFX skin"] = "Copy Skin VFX Data", ["Làm mới danh sách danh hiệu"] = "Refresh Title List",
     ["Sao chép thông tin dò lỗi"] = "Copy Debug Info",
     ["Đã ẩn"] = "Hidden",
     ["Hãy đặt liên kết script trong autoExecPayload trước."] = "Set the script link in autoExecPayload first.",
@@ -12491,17 +12491,22 @@ end
     local function castTemplate(name)
         local key = Config.FakeRodName .. "/" .. name
         if castCache[key] ~= nil then return castCache[key] or nil end
-        local result = false
+        local result, bestScore = false, -1
         for _, rod in ipairs(ReplicatedStorage:GetDescendants()) do
             if rod.Name == Config.FakeRodName and not rod:IsDescendantOf(DataFolder) then
                 for _, d in ipairs(rod:GetDescendants()) do
                     if d.Name == name and (d:IsA("BasePart") or d:IsA("Model") or d:IsA("Folder")) then
-                        result = d
-                        break
+                        -- cùng tên có thể nằm ở Model (không có hiệu ứng) và Animations (có hiệu ứng): lấy bản nhiều hiệu ứng nhất
+                        local score = 0
+                        for _, inner in ipairs(d:GetDescendants()) do
+                            if inner:IsA("ParticleEmitter") or inner:IsA("Beam") or inner:IsA("Trail") then
+                                score = score + 1
+                            end
+                        end
+                        if score > bestScore then result, bestScore = d, score end
                     end
                 end
             end
-            if result then break end
         end
         castCache[key] = result
         print("[Uzex] cast VFX " .. key .. " = " .. (result and result:GetFullName() or "none"))
@@ -12605,13 +12610,22 @@ end
             end
         end
         all = markFake(copy)
+        -- vòng xoáy đặt dưới chân: lấy vị trí mặt đất dưới nhân vật, giữ hướng của Slash thật
+        local anchor = real.CFrame
+        local character = LocalPlayer.Character
+        local root = character and character:FindFirstChild("HumanoidRootPart")
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        if root and humanoid then
+            local feet = root.Position - Vector3.new(0, humanoid.HipHeight + root.Size.Y / 2, 0)
+            anchor = CFrame.new(feet) * (real.CFrame - real.CFrame.Position)
+        end
         local base = copy.CFrame
         for _, d in ipairs(all) do
             if d:IsA("BasePart") then
                 local offset = base:ToObjectSpace(d.CFrame)
                 if offset.Position.Magnitude > 30 then offset = CFrame.new() end
                 d.Anchored, d.CanCollide, d.CanTouch, d.CanQuery = true, false, false, false
-                d.CFrame = real.CFrame * offset
+                d.CFrame = anchor * offset
             end
         end
         copy.Parent = workspace
@@ -12733,9 +12747,11 @@ end
 
     -- Hiệu ứng nước lúc cá cắn: workspace.Fishes.<id>.Buoy (chỉ ẩn phao gần mình)
     local function isMyBuoy(buoy)
-        if ownBuoy and (buoy.Position - ownBuoy.Position).Magnitude < 30 then return true end
+        if ownBuoy and ownBuoy.Parent and (buoy.Position - ownBuoy.Position).Magnitude < 30 then return true end
         local root = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-        return not ownBuoy and root ~= nil and (buoy.Position - root.Position).Magnitude < 80
+        if not root then return false end
+        -- phao vừa tạo có thể chưa được đặt vị trí (gần gốc toạ độ): vẫn coi là của mình
+        return (buoy.Position - root.Position).Magnitude < 250 or buoy.Position.Magnitude < 5
     end
     -- Đang câu: gắn hiệu ứng phao của cần giả lên phao và phát lại liên tục
     local dressed = setmetatable({}, { __mode = "k" })
@@ -12762,12 +12778,19 @@ end
         if not fishes then return end
         fishes.DescendantAdded:Connect(function(d)
             if not fakeActive() then return end
+            -- cá cắn: Model con cá xuất hiện trong Fishes.<id> (cùng id với phao của mình)
+            if d.Name == "Model" and d:IsA("Model") and d.Parent and d.Parent.Parent == fishes then
+                task.defer(function()
+                    local mine = d.Parent:FindFirstChild("Buoy")
+                    if mine and mine:IsA("BasePart") and isMyBuoy(mine) then
+                        biteBuoy, biteAt = d, os.clock() -- bật aura cần + animation cá cắn
+                        pcall(playBiteAnim)
+                    end
+                end)
+            end
             local buoy = d
             while buoy and buoy ~= fishes and buoy.Name ~= "Buoy" do buoy = buoy.Parent end
             if not (buoy and buoy ~= fishes and buoy:IsA("BasePart") and isMyBuoy(buoy)) then return end
-            local newBite = biteBuoy ~= buoy
-            biteBuoy, biteAt = buoy, os.clock() -- cá cắn: bật aura cần
-            if newBite then task.defer(pcall, playBiteAnim) end
             pcall(mute, d)
             for _, inner in ipairs(d:GetDescendants()) do pcall(mute, inner) end
             dressBuoy(buoy)
@@ -12947,6 +12970,70 @@ end
                 beam("LIVE", d)
             end
         end
+        local text = table.concat(out, "\n")
+        print(text)
+        pcall(setclipboard, text)
+        Library:Notify({ Title = "Fake Rod", Content = "Copied " .. #out .. " lines", Duration = 5 })
+    end })
+
+    -- Xuất data skin của cần giả: Info.Skin.<cần> và module VFX bên trong (bảng, giá trị, tên hiệu ứng)
+    Tabs.Misc:CreateButton({ Name = "Sao chép data VFX skin", Callback = function()
+        local out = { "UZEX skin data | fake = " .. Config.FakeRodName }
+        local function add(line)
+            if #out < 600 then out[#out + 1] = line end
+        end
+        local function dump(value, indent, depth, seen)
+            local pad = string.rep("  ", indent)
+            local kind = typeof(value)
+            if kind == "table" then
+                if seen[value] or depth > 6 then add(pad .. "<table, bỏ qua>") return end
+                seen[value] = true
+                local keys = {}
+                for k in pairs(value) do keys[#keys + 1] = k end
+                table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+                for _, k in ipairs(keys) do
+                    local v = value[k]
+                    if typeof(v) == "table" then
+                        add(pad .. tostring(k) .. " = {")
+                        dump(v, indent + 1, depth + 1, seen)
+                        add(pad .. "}")
+                    elseif typeof(v) == "Instance" then
+                        add(pad .. tostring(k) .. " = [" .. v.ClassName .. "] " .. v:GetFullName())
+                    else
+                        add(pad .. tostring(k) .. " = " .. tostring(v) .. " (" .. typeof(v) .. ")")
+                    end
+                end
+            else
+                add(pad .. tostring(value) .. " (" .. kind .. ")")
+            end
+        end
+        local function dumpModule(module, label)
+            add("")
+            add("== " .. label .. ": " .. module:GetFullName())
+            local ok, data = pcall(require, module)
+            if not ok then add("require lỗi: " .. tostring(data)) return end
+            dump(data, 1, 0, {})
+        end
+        local found = false
+        for _, rod in ipairs(ReplicatedStorage:GetDescendants()) do
+            if rod.Name == Config.FakeRodName and not rod:IsDescendantOf(DataFolder)
+                and rod:IsDescendantOf(Info) then
+                found = true
+                add("")
+                add("ROD " .. rod.ClassName .. " " .. rod:GetFullName())
+                if rod:IsA("ModuleScript") then dumpModule(rod, "SKIN") end
+                for _, d in ipairs(rod:GetDescendants()) do
+                    if d:IsA("ModuleScript") then
+                        dumpModule(d, "MODULE")
+                    elseif d:IsA("ValueBase") then
+                        add("VALUE " .. d:GetFullName() .. " = " .. tostring(d.Value))
+                    else
+                        add("CHILD " .. d.ClassName .. " " .. d:GetFullName())
+                    end
+                end
+            end
+        end
+        if not found then add("Không thấy Info.Skin." .. Config.FakeRodName) end
         local text = table.concat(out, "\n")
         print(text)
         pcall(setclipboard, text)
