@@ -51,7 +51,7 @@ pcall(function()
 end)
 
 print(ProtectionConfig.HubName .. " Loaded Successfully!")
-print("[Uzex] build 2026-12-13-r26 (fake rod / title v14)")
+print("[Uzex] build 2026-12-13-r28 (fake rod / title v14)")
 
 local Library = (function()
 
@@ -12107,26 +12107,51 @@ end
         end
     end
 
-    -- Hiệu ứng (aura) của cần giả lấy từ ReplicatedStorage.RodAura
+    -- Hiệu ứng (aura) của cần giả lấy từ ReplicatedStorage.RodAura, đặt đúng chỗ RodVFX thật
+    local auraBase, noAura = nil, {}
+
+    local function findVFX()
+        for _, d in ipairs(char:GetDescendants()) do
+            if d.Name == "RodVFX" and d:IsA("BasePart")
+                and not (rodClone and d:IsDescendantOf(rodClone)) then
+                return d
+            end
+        end
+    end
+
     local function addAura(holder, realAnchor)
+        auraBase = findVFX()
         local folder = ReplicatedStorage:FindFirstChild("RodAura")
         local source = folder and folder:FindFirstChild(Config.FakeRodName)
-        if not source then return end
+        if not source then
+            if not noAura[Config.FakeRodName] then
+                noAura[Config.FakeRodName] = true
+                print("[Uzex] no RodAura for " .. Config.FakeRodName)
+            end
+            return
+        end
+        local target = auraBase or realAnchor
         local aura = source:Clone()
-        aura.Parent = holder
         local all = aura:GetDescendants()
         all[#all + 1] = aura
+        local base = aura:IsA("BasePart") and aura.CFrame
         for _, d in ipairs(all) do
-            if d:IsA("BasePart") then
-                d.Anchored, d.CanCollide, d.CanTouch, d.CanQuery, d.Massless = false, false, false, false, true
-                d.CFrame = realAnchor.CFrame
-                local weld = Instance.new("WeldConstraint")
-                weld.Part0, weld.Part1 = realAnchor, d
-                weld.Parent = d
-            elseif d:IsA("LuaSourceContainer") then
+            if d:IsA("LuaSourceContainer") or d:IsA("JointInstance") or d:IsA("WeldConstraint") then
                 d:Destroy()
             end
         end
+        for _, d in ipairs(all) do
+            if d:IsA("BasePart") then
+                local offset = base and base:ToObjectSpace(d.CFrame) or CFrame.new()
+                if offset.Position.Magnitude > 30 then offset = CFrame.new() end
+                d.Anchored, d.CanCollide, d.CanTouch, d.CanQuery, d.Massless = false, false, false, false, true
+                d.CFrame = target.CFrame * offset
+                local weld = Instance.new("WeldConstraint")
+                weld.Part0, weld.Part1 = target, d
+                weld.Parent = d
+            end
+        end
+        aura.Parent = holder
     end
 
     -- Đổi animation ném/kéo cần sang animation cùng tên của cần giả
@@ -12278,7 +12303,8 @@ end
         local template = Config.FakeRodEnabled and modelOf(Config.FakeRodName)
         local real = template and findRealRod()
         if not real then removeRod() return end
-        if rodClone and rodClone.Parent and rodSource == real and rodFake == Config.FakeRodName then
+        if rodClone and rodClone.Parent and rodSource == real and rodFake == Config.FakeRodName
+            and auraBase == findVFX() then
             hideReal(real)
             return
         end
@@ -12545,6 +12571,41 @@ end
         end
     end
 
+    -- Hiệu ứng ném cần: dựng nguyên khối Slash của skin tại chỗ Slash thật rồi tự phát
+    local function burst(template, real)
+        if not real.Parent then return end
+        local copy = template:Clone()
+        copy.Name = "UzexFakeSlash"
+        local all = markFake(copy)
+        for _, d in ipairs(all) do
+            if d:IsA("LuaSourceContainer") or d:IsA("JointInstance") or d:IsA("WeldConstraint") then
+                d:Destroy()
+            end
+        end
+        all = markFake(copy)
+        local base = copy.CFrame
+        for _, d in ipairs(all) do
+            if d:IsA("BasePart") then
+                local offset = base:ToObjectSpace(d.CFrame)
+                if offset.Position.Magnitude > 30 then offset = CFrame.new() end
+                d.Anchored, d.CanCollide, d.CanTouch, d.CanQuery = true, false, false, false
+                d.CFrame = real.CFrame * offset
+            end
+        end
+        copy.Parent = workspace
+        for _, d in ipairs(all) do
+            if d:IsA("ParticleEmitter") then
+                task.delay(tonumber(d:GetAttribute("EmitDelay")) or 0.1, function()
+                    if d.Parent then d:Emit(tonumber(d:GetAttribute("EmitCount")) or 10) end
+                end)
+                if d.Enabled then task.delay(0.6, function() d.Enabled = false end) end
+            elseif d:IsA("Sound") then
+                d:Play()
+            end
+        end
+        task.delay(5, function() copy:Destroy() end)
+    end
+
     local castConn, ownBuoy
     local function hookCast(character)
         if castConn then castConn:Disconnect() end
@@ -12560,11 +12621,22 @@ end
             if not top then return end
             if top.Name == "Buoy" and top:IsA("BasePart") then ownBuoy = top end
             pcall(mute, d)
+            if d:IsA("Sound") and top.Name == "Slash" then d.Volume = 0 end
             if d == top then
                 for _, inner in ipairs(d:GetDescendants()) do pcall(mute, inner) end
                 -- aura (RodVFX) đã gắn sẵn trên cần giả
                 local template = top.Name ~= "RodVFX" and castTemplate(top.Name)
-                if template then task.defer(pcall, transplant, template, top) end
+                if template and top.Name == "Slash" and top:IsA("BasePart") and template:IsA("BasePart") then
+                    task.delay(0.05, function()
+                        for _, inner in ipairs(top:GetDescendants()) do
+                            if inner:IsA("Sound") then inner.Volume = 0 end
+                        end
+                        local ok, err = pcall(burst, template, top)
+                        if not ok then warn("[Uzex] FakeSlash: " .. tostring(err)) end
+                    end)
+                elseif template then
+                    task.defer(pcall, transplant, template, top)
+                end
             end
         end)
     end
