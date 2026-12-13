@@ -12113,6 +12113,14 @@ end
     end
 
     -- Hiệu ứng (aura) của cần giả lấy từ ReplicatedStorage.RodAura, gắn vào thân cần
+    -- Vị trí mặt đất dưới chân nhân vật (tâm RootPart trừ độ cao hông), kèm RootPart để hàn
+    local function feetCFrame(fallback)
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if not (root and hum) then return fallback, nil end
+        return root.CFrame * CFrame.new(0, -(hum.HipHeight + root.Size.Y / 2), 0), root
+    end
+
     local function addAura(holder, realAnchor)
         local folder = ReplicatedStorage:FindFirstChild("RodAura")
         local source = folder and folder:FindFirstChild(Config.FakeRodName)
@@ -12134,10 +12142,13 @@ end
         end
         local all = aura:GetDescendants()
         all[#all + 1] = aura
+        -- vòng xoáy/aura nằm dưới chân người chơi, không gắn vào cần
+        local feet, root = feetCFrame(realAnchor.CFrame)
+        realAnchor = root or realAnchor
         for _, d in ipairs(all) do
             if d:IsA("BasePart") then
                 d.Anchored, d.CanCollide, d.CanTouch, d.CanQuery, d.Massless = false, false, false, false, true
-                d.CFrame = realAnchor.CFrame
+                d.CFrame = feet
                 local weld = Instance.new("WeldConstraint")
                 weld.Part0, weld.Part1 = realAnchor, d
                 weld.Parent = d
@@ -12173,23 +12184,26 @@ end
                 break
             end
         end
-        local value = PlayerData:FindFirstChild("FishingRod")
-        local realSet = value and animationsOf(tostring(value.Value))
         local fakeSet = animationsOf(Config.FakeRodName)
-        if not (realSet and fakeSet and realSet ~= fakeSet and track.Animation) then return end
-        for _, a in ipairs(realSet:GetDescendants()) do
-            if a:IsA("Animation") and a.AnimationId == track.Animation.AnimationId then
-                local other = fakeSet:FindFirstChild(a.Name, true)
-                if a.Name ~= "Idle" and other and other:IsA("Animation") and other.AnimationId ~= a.AnimationId then
-                    local new = animator:LoadAnimation(other)
-                    new.Priority, new.Looped = track.Priority, track.Looped
-                    new:Play()
-                    -- giữ track gốc chạy (game vẫn nhận sự kiện) nhưng gần như vô hình
-                    task.defer(function() track:AdjustWeight(0.01, 0) end)
-                    track.Stopped:Once(function() new:Stop() end)
-                end
-                return
+        if not (fakeSet and track.Animation) then return end
+        local trackId = track.Animation.AnimationId
+        -- tên animation (Throw / Pull / Waiting...) tìm trong mọi bộ Animations, kể cả khi cần thật không có bộ riêng
+        local matched
+        for _, a in ipairs(all and all:GetDescendants() or {}) do
+            if a:IsA("Animation") and a.AnimationId == trackId then
+                if a:IsDescendantOf(fakeSet) then return end -- đã là animation của cần giả
+                matched = matched or a
             end
+        end
+        if not matched or matched.Name == "Idle" then return end
+        local other = fakeSet:FindFirstChild(matched.Name, true)
+        if other and other:IsA("Animation") and other.AnimationId ~= trackId then
+            local new = animator:LoadAnimation(other)
+            new.Priority, new.Looped = track.Priority, track.Looped
+            new:Play()
+            -- giữ track gốc chạy (game vẫn nhận sự kiện) nhưng gần như vô hình
+            task.defer(function() track:AdjustWeight(0.01, 0) end)
+            track.Stopped:Once(function() new:Stop() end)
         end
     end
     -- Tướng đứng: phát Animations.<cần giả>.Idle khi đang cầm cần và không ném/kéo
@@ -12230,6 +12244,16 @@ end
         end
     end
 
+    -- id animation của mọi cần trong Animations (làm mới mỗi 15s, tránh quét liên tục)
+    local knownIds, knownAt = nil, 0
+    local function knownRodIds()
+        if not knownIds or os.clock() - knownAt > 15 then
+            knownIds, knownAt = {}, os.clock()
+            idsOf(ReplicatedStorage:FindFirstChild("Animations"), knownIds)
+        end
+        return knownIds
+    end
+
     local function updateStance()
         if not (Config.FakeRodEnabled and rodClone and rodClone.Parent and hookedAnimator) then
             stopStance()
@@ -12259,9 +12283,7 @@ end
             return
         end
 
-        local value = PlayerData:FindFirstChild("FishingRod")
-        local ids = {}
-        idsOf(value and animationsOf(tostring(value.Value)), ids)
+        local ids = knownRodIds()
         idsOf(fakeSet, ids)
         local generic = ReplicatedStorage:FindFirstChild("RodIdle")
         if generic and generic:IsA("Animation") then ids[generic.AnimationId] = "Idle" end
@@ -12700,8 +12722,9 @@ end
             if not (auraAnchor and auraAnchor.Parent) then return end
             local all = auraModel:GetDescendants()
             all[#all + 1] = auraModel
+            local feet = feetCFrame(auraAnchor.CFrame)
             for _, d in ipairs(all) do
-                if d:IsA("BasePart") then d.CFrame = auraAnchor.CFrame end
+                if d:IsA("BasePart") then d.CFrame = feet end
             end
             auraModel.Parent = rodClone
         else
