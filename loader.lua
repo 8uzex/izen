@@ -51,7 +51,7 @@ pcall(function()
 end)
 
 print(ProtectionConfig.HubName .. " Loaded Successfully!")
-print("[Uzex] build 2026-12-13-r20 (fake rod / title v14)")
+print("[Uzex] build 2026-12-13-r26 (fake rod / title v14)")
 
 local Library = (function()
 
@@ -12061,8 +12061,16 @@ end
 
     local function isEffect(d)
         if d:IsA("Beam") then
+            -- dây câu: không bao giờ ẩn
             local n = string.lower(d.Name)
-            return not (has(n, "line") or has(n, "rope"))
+            if has(n, "line") or has(n, "rope") or has(n, "playerbeam") then return false end
+            if d:FindFirstAncestor("Buoy") or d:FindFirstAncestor("RopeJoint") then return false end
+            local a0, a1 = d.Attachment0, d.Attachment1
+            local tool = d:FindFirstAncestor("Tool")
+            if tool and a0 and a1 and not (a0:IsDescendantOf(tool) and a1:IsDescendantOf(tool)) then
+                return false
+            end
+            return true
         end
         return d:IsA("ParticleEmitter") or d:IsA("Trail") or d:IsA("Light")
             or d:IsA("Fire") or d:IsA("Smoke") or d:IsA("Sparkles")
@@ -12152,13 +12160,32 @@ end
     local stance, stanceKey, warned = nil, nil, {}
     local dimmed = {}
 
-    local function stopStance()
-        if stance then stance:Stop(0.15) stance:Destroy() end
-        stance, stanceKey = nil, nil
+    local function restoreIdle()
         for track in pairs(dimmed) do
             if track.IsPlaying then track:AdjustWeight(1, 0.15) end
         end
         table.clear(dimmed)
+    end
+
+    local function stopStance()
+        if stance then stance:Stop(0.15) stance:Destroy() end
+        stance, stanceKey = nil, nil
+        restoreIdle()
+    end
+
+    -- Đang đi / nhảy / rơi / bơi
+    local function isMoving()
+        local character = LocalPlayer.Character
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        local root = character and character:FindFirstChild("HumanoidRootPart")
+        if not (humanoid and root) then return false end
+        local state = humanoid:GetState()
+        if state == Enum.HumanoidStateType.Jumping or state == Enum.HumanoidStateType.Freefall
+            or state == Enum.HumanoidStateType.Swimming then
+            return true
+        end
+        local v = root.AssemblyLinearVelocity
+        return humanoid.MoveDirection.Magnitude > 0.1 or Vector3.new(v.X, 0, v.Z).Magnitude > 1.5
     end
 
     local function idsOf(set, ids)
@@ -12187,6 +12214,13 @@ end
             stopStance()
             stance, stanceKey = hookedAnimator:LoadAnimation(idle), key
             stance.Looped = true
+        end
+
+        -- Đi thì dùng animation bình thường, đứng mới phát tư thế của skin
+        if isMoving() then
+            if stance.IsPlaying then stance:Stop(0.15) end
+            restoreIdle()
+            return
         end
 
         local value = PlayerData:FindFirstChild("FishingRod")
@@ -12437,22 +12471,76 @@ end
         return result or nil
     end
 
+    local function emitOnce(all)
+        for _, d in ipairs(all) do
+            if d:IsA("ParticleEmitter") and not d.Enabled then
+                d:Emit(tonumber(d:GetAttribute("EmitCount")) or 10)
+            end
+        end
+    end
+
+    local function markFake(copy)
+        local all = copy:GetDescendants()
+        all[#all + 1] = copy
+        for _, d in ipairs(all) do d:SetAttribute("UzexFake", true) end
+        return all
+    end
+
+    -- Part/Model của cần giả không có ở cần thật (vd. Slash.2, Slash.Sonic): chép cả khối và hàn vào dst
+    local function graft(src, child, dst)
+        if not dst:IsA("BasePart") then return end
+        local copy = child:Clone()
+        local all = markFake(copy)
+        for _, d in ipairs(all) do
+            if d:IsA("LuaSourceContainer") or d:IsA("JointInstance") or d:IsA("WeldConstraint") then
+                d:Destroy()
+            end
+        end
+        all = markFake(copy)
+        for _, d in ipairs(all) do
+            if d:IsA("BasePart") then
+                local offset = src:IsA("BasePart") and src.CFrame:ToObjectSpace(d.CFrame) or CFrame.new()
+                if offset.Position.Magnitude > 30 then offset = CFrame.new() end
+                d.Anchored, d.CanCollide, d.CanTouch, d.CanQuery, d.Massless = false, false, false, false, true
+                d.CFrame = dst.CFrame * offset
+                local weld = Instance.new("WeldConstraint")
+                weld.Part0, weld.Part1 = dst, d
+                weld.Parent = d
+            end
+        end
+        copy.Parent = dst
+        emitOnce(all)
+    end
+
+    local function sameChild(dst, c)
+        for _, m in ipairs(dst:GetChildren()) do
+            if m.Name == c.Name and m.ClassName == c.ClassName and not m:GetAttribute("UzexFake") then
+                return m
+            end
+        end
+    end
+
     local function transplant(src, dst)
         for _, c in ipairs(src:GetChildren()) do
             if c:IsA("Attachment") or isEffect(c) then
                 local copy = c:Clone()
-                local all = copy:GetDescendants()
-                all[#all + 1] = copy
-                for _, d in ipairs(all) do d:SetAttribute("UzexFake", true) end
+                local all = markFake(copy)
                 copy.Parent = dst
-                for _, d in ipairs(all) do
-                    if d:IsA("ParticleEmitter") and not d.Enabled then
-                        d:Emit(tonumber(d:GetAttribute("EmitCount")) or 10)
-                    end
+                emitOnce(all)
+            elseif c:IsA("Sound") then
+                local sound = sameChild(dst, c)
+                if sound then
+                    local playing = sound.IsPlaying
+                    sound.SoundId = c.SoundId
+                    if playing then sound:Stop() sound:Play() end
                 end
             else
-                local match = dst:FindFirstChild(c.Name)
-                if match then transplant(c, match) end
+                local match = sameChild(dst, c)
+                if match then
+                    transplant(c, match)
+                elseif c:IsA("BasePart") or c:IsA("Model") or c:IsA("Folder") then
+                    graft(src, c, dst)
+                end
             end
         end
     end
@@ -12489,6 +12577,26 @@ end
         local root = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
         return not ownBuoy and root ~= nil and (buoy.Position - root.Position).Magnitude < 80
     end
+    -- Đang câu: gắn hiệu ứng phao của cần giả lên phao và phát lại liên tục
+    local dressed = setmetatable({}, { __mode = "k" })
+    local function dressBuoy(buoy)
+        if dressed[buoy] then return end
+        dressed[buoy] = true
+        task.delay(0.1, function()
+            local template = fakeActive() and castTemplate("Buoy")
+            if not (template and buoy.Parent) then return end
+            local ok, err = pcall(transplant, template, buoy)
+            if not ok then warn("[Uzex] FakeBuoy: " .. tostring(err)) return end
+            while task.wait(0.6) and buoy.Parent and fakeActive() do
+                for _, d in ipairs(buoy:GetDescendants()) do
+                    if d:IsA("ParticleEmitter") and d:GetAttribute("UzexFake") and not d.Enabled then
+                        d:Emit(tonumber(d:GetAttribute("EmitCount")) or 3)
+                    end
+                end
+            end
+        end)
+    end
+
     task.spawn(function()
         local fishes = workspace:WaitForChild("Fishes", 30)
         if not fishes then return end
@@ -12499,7 +12607,56 @@ end
             if not (buoy and buoy ~= fishes and buoy:IsA("BasePart") and isMyBuoy(buoy)) then return end
             pcall(mute, d)
             for _, inner in ipairs(d:GetDescendants()) do pcall(mute, inner) end
+            dressBuoy(buoy)
         end)
+    end)
+
+    -- ===== Dây câu theo skin: lấy kiểu Beam trong Buoy của cần giả =====
+    local LINE_PROPS = { "Color", "Texture", "Transparency", "Width0", "Width1", "LightEmission",
+        "LightInfluence", "Brightness", "TextureSpeed", "TextureLength", "TextureMode" }
+
+    local function styleLine(line, template, name)
+        local style = template:FindFirstChild(name, true)
+        if not (style and style:IsA("Beam")) then style = template:FindFirstChild("Beam", true) end
+        if not (style and style:IsA("Beam")) then return end
+        for _, prop in ipairs(LINE_PROPS) do set(line, prop, style[prop]) end
+        set(line, "Enabled", true)
+        hiddenParts[line] = true -- removeRod sẽ khôi phục dây gốc
+    end
+
+    local function updateLines()
+        local character = LocalPlayer.Character
+        local template = fakeActive() and character and castTemplate("Buoy")
+        if not template then return end
+        local mine = "PlayerBeam_" .. LocalPlayer.UserId .. "_"
+        local function scan(container, inBuoy)
+            for _, d in ipairs(container and container:GetDescendants() or {}) do
+                if d:IsA("Beam") and not d:GetAttribute("UzexFake") then
+                    if string.sub(d.Name, 1, #mine) == mine then
+                        styleLine(d, template, string.sub(d.Name, #mine + 1))
+                    elseif inBuoy then
+                        local buoy = d:FindFirstAncestor("Buoy")
+                        if buoy and (container == character or (buoy:IsA("BasePart") and isMyBuoy(buoy))) then
+                            styleLine(d, template, d.Name)
+                        end
+                    end
+                end
+            end
+        end
+        scan(character, true)
+        scan(workspace:FindFirstChild("Fishes"), true)
+        scan(workspace:FindFirstChild("Trash"), false)
+    end
+
+    task.spawn(function()
+        local warned = false
+        while task.wait(0.2) do
+            local ok, err = pcall(updateLines)
+            if not ok and not warned then
+                warned = true
+                warn("[Uzex] FakeLine: " .. tostring(err))
+            end
+        end
     end)
 
     -- Áp dụng ngay khi cầm cần lên
@@ -12594,6 +12751,43 @@ end
         local text = table.concat(out, "\n")
         print(text)
         pcall(setclipboard, text)
+    end })
+
+    -- Ghi thông tin dây câu: dữ liệu của skin + dây đang hiện (bấm khi đang thả câu)
+    Tabs.Misc:CreateButton({ Name = "Sao chép thông tin dây câu", Callback = function()
+        local out = { "UZEX line | fake = " .. Config.FakeRodName }
+        local function beam(tag, d)
+            if #out >= 200 then return end
+            local k = d.Color.Keypoints
+            out[#out + 1] = ("%s %s | tex=%s | c1=%s c2=%s | w=%.2f/%.2f | a0=%s a1=%s"):format(
+                tag, d:GetFullName(), d.Texture, tostring(k[1].Value), tostring(k[#k].Value),
+                d.Width0, d.Width1,
+                d.Attachment0 and d.Attachment0:GetFullName() or "nil",
+                d.Attachment1 and d.Attachment1:GetFullName() or "nil")
+        end
+        for _, rod in ipairs(ReplicatedStorage:GetDescendants()) do
+            if rod.Name == Config.FakeRodName then
+                out[#out + 1] = "ROD " .. rod.ClassName .. " " .. rod:GetFullName()
+                for _, d in ipairs(rod:GetDescendants()) do
+                    if d:IsA("Beam") then beam("SKIN", d) end
+                end
+                if rod:IsA("ModuleScript") then
+                    local ok, data = pcall(require, rod)
+                    for k, v in pairs(ok and type(data) == "table" and data or {}) do
+                        out[#out + 1] = "  " .. tostring(k) .. " = " .. tostring(v)
+                    end
+                end
+            end
+        end
+        for _, d in ipairs(workspace:GetDescendants()) do
+            if d:IsA("Beam") and (d:FindFirstAncestor("Buoy") or d:FindFirstAncestor("RopeJoint")) then
+                beam("LIVE", d)
+            end
+        end
+        local text = table.concat(out, "\n")
+        print(text)
+        pcall(setclipboard, text)
+        Library:Notify({ Title = "Fake Rod", Content = "Copied " .. #out .. " lines", Duration = 5 })
     end })
 
     -- Ghi lại hiệu ứng được tạo ra lúc ném cần (15 giây)
