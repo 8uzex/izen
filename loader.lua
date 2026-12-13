@@ -8615,6 +8615,15 @@ end)
 end
 Tabs.Misc:CreateSection("Hiển thị")
 Tabs.Misc:CreateToggle({
+Flag = "AntiAFKToggle",
+Name = "Chống AFK",
+CurrentValue = Config.AntiAFK,
+Callback = function(Value)
+Config.AntiAFK = Value
+SaveConfig()
+end
+})
+Tabs.Misc:CreateToggle({
 Flag = "AntiStaffToggle",
 Name = "Chống quản trị viên",
 Description = "Leaves the server when a staff member is in it",
@@ -11806,6 +11815,9 @@ end
 end
 local function isFishing()
 local now = os.clock()
+if lastThrow > (auraHook.since or 0) then
+auraHook.on, auraHook.at = false, -100
+end
 if auraHook.on then
 local character = LocalPlayer.Character
 local bar = MainGui and MainGui:FindFirstChild("Fishing")
@@ -11822,6 +11834,13 @@ local function setAura(show)
 if not (auraModel and rodClone and rodClone.Parent) then return end
 local shown = auraModel.Parent ~= nil
 if show == shown then return end
+do
+local c = LocalPlayer.Character
+local bar = MainGui and MainGui:FindFirstChild("Fishing")
+print(string.format("[Uzex] aura %s fishing=%s bar=%s hook=%s sinceBite=%.1f sinceThrow=%.1f always=%s",
+show and "ON" or "OFF", tostring(c and c:GetAttribute("Fishing")), tostring(bar and bar.Visible),
+tostring(auraHook.on), os.clock() - (auraHook.since or 0), os.clock() - lastThrow, tostring(Config.FakeAuraAlways)))
+end
 if show then
 if not (auraAnchor and auraAnchor.Parent) then return end
 local all = auraModel:GetDescendants()
