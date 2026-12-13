@@ -49,7 +49,7 @@ pcall(function()
 end)
 
 print(ProtectionConfig.HubName .. " Loaded Successfully!")
-print("[Uzex] build 2026-12-13-r51 (fake rod / title)")
+print("[Uzex] build 2026-12-13-r52 (fake rod / title, line 0 stud)")
 
 local Library = (function()
 
@@ -12055,6 +12055,18 @@ end
     local lineClones = setmetatable({}, { __mode = "k" }) -- dây thật -> dây giả theo skin
     local lineWatched = setmetatable({}, { __mode = "k" })
     local rodVFXHook -- gắn hiệu ứng quanh cần của skin (gán sau khi có castTemplate/transplant)
+    local vfxAnchor, vfxDone
+    local tintHook -- tô màu ngay cho hiệu ứng vừa tạo (gán ở phần chỉnh màu bên dưới)
+    local function tryVFX()
+        if vfxDone or not (rodVFXHook and vfxAnchor and vfxAnchor.Parent) then return end
+        local ok, res = pcall(rodVFXHook, vfxAnchor)
+        if not ok then
+            warn("[Uzex] RodVFX: " .. tostring(res))
+            vfxDone = true
+        elseif res then
+            vfxDone = true
+        end
+    end
     local auraModel, auraAnchor -- hiệu ứng aura của cần giả: chỉ gắn vào cần khi đang câu
 
     local function removeRod()
@@ -12063,6 +12075,7 @@ end
         watchedRod = nil
         if auraModel then auraModel:Destroy() end
         auraModel, auraAnchor = nil, nil
+        vfxAnchor, vfxDone = nil, nil
         for real, fake in pairs(lineClones) do
             fake:Destroy()
             pcall(restore, real)
@@ -12347,6 +12360,7 @@ end
         if not real then removeRod() return end
         if rodClone and rodClone.Parent and rodSource == real and rodFake == Config.FakeRodName then
             hideReal(real)
+            tryVFX()
             return
         end
         removeRod()
@@ -12405,13 +12419,12 @@ end
             weld.Parent = part
         end
         addAura(holder, realAnchor)
+        if tintHook then tintHook(holder:GetDescendants()) end
         hideReal(real)
         holder.Parent = char
         rodClone, rodSource, rodFake = holder, real, Config.FakeRodName
-        if rodVFXHook then
-            local ok, err = pcall(rodVFXHook, anchor)
-            if not ok then warn("[Uzex] RodVFX: " .. tostring(err)) end
-        end
+        vfxAnchor, vfxDone = anchor, false
+        tryVFX()
         -- Script của skin đã bị xoá nên emitter kiểu "Enabled=false + EmitCount" không tự phát nữa: phát lại định kỳ
         task.spawn(function()
             local SKIP = { Slash = true, Break = true, Buoy = true, Skill = true }
@@ -12668,10 +12681,16 @@ end
     end
 
     -- Tìm hiệu ứng cùng tên trong mọi mục mang tên cần giả (Animations, RodAura, Model...)
-    local castCache = {}
+    local castCache, castMissAt, castPrinted = {}, {}, {}
     local function castTemplate(name)
         local key = Config.FakeRodName .. "/" .. name
-        if castCache[key] ~= nil then return castCache[key] or nil end
+        local hit = castCache[key]
+        if hit then
+            if hit.Parent then return hit end
+            castCache[key] = nil
+        elseif castMissAt[key] and os.clock() - castMissAt[key] < 3 then
+            return nil -- vừa quét mà chưa thấy: thử lại sau 3s thay vì nhớ "không có" mãi
+        end
         local result, bestScore = false, -1
         for _, rod in ipairs(ReplicatedStorage:GetDescendants()) do
             if rod.Name == Config.FakeRodName and not rod:IsDescendantOf(DataFolder) then
@@ -12689,12 +12708,21 @@ end
                 end
             end
         end
-        castCache[key] = result
-        print("[Uzex] cast VFX " .. key .. " = " .. (result and result:GetFullName() or "none"))
+        if result then
+            castCache[key], castMissAt[key] = result, nil
+        else
+            castMissAt[key] = os.clock()
+        end
+        local shown = result and result:GetFullName() or "none"
+        if castPrinted[key] ~= shown then
+            castPrinted[key] = shown
+            print("[Uzex] cast VFX " .. key .. " = " .. shown)
+        end
         return result or nil
     end
 
     local function emitOnce(all)
+        if tintHook then tintHook(all) end -- có màu ngay từ hạt đầu tiên
         for _, d in ipairs(all) do
             if d:IsA("ParticleEmitter") and not d.Enabled then
                 d:Emit(tonumber(d:GetAttribute("EmitCount")) or 10)
@@ -12784,17 +12812,18 @@ end
         local template = castTemplate("RodVFX")
         if template then
             transplant(template, anchor)
-            return
+            return true
         end
         local folder = ReplicatedStorage:FindFirstChild("VFX")
         local rod = folder and folder:FindFirstChild(Config.FakeRodName)
-        if not rod then return end
+        if not rod then return false end
         local temp = rod:Clone()
         for _, c in ipairs(temp:GetChildren()) do
             if CAST_EFFECTS[c.Name] or string.sub(c.Name, 1, 5) == "Skill" then c:Destroy() end
         end
         transplant(temp, anchor)
         temp:Destroy()
+        return true
     end
 
     -- Hiệu ứng ném cần: dựng nguyên khối Slash của skin tại chỗ Slash thật rồi tự phát
@@ -12826,6 +12855,7 @@ end
                 d.CFrame = anchor * offset
             end
         end
+        if tintHook then tintHook(all) end
         copy.Parent = workspace
         for _, d in ipairs(all) do
             if d:IsA("ParticleEmitter") then
@@ -12903,6 +12933,7 @@ end
                 if d:IsA("BasePart") then d.CFrame = feet end
             end
             auraModel.Parent = rodClone
+            if tintHook then tintHook(all) end
         else
             auraModel.Parent = nil
         end
@@ -13009,35 +13040,8 @@ end
 
     -- ===== Dây câu theo skin: lấy kiểu Beam trong Buoy của cần giả =====
     -- Mỗi skin đặt điểm gắn dây ở chỗ khác nhau: đầu dây phía cần lấy Attachment cùng tên trên cần giả
-    -- Hạ điểm gắn dây xuống Config.FakeLineDrop stud (theo trục Y thế giới) bằng Attachment phụ bám theo từng khung hình
-    local LINE_DROP = 0 -- stud hạ điểm gắn dây phía cần (0 = giữ đúng vị trí của skin)
-    local lineProxies = {}
-    local proxyOf = setmetatable({}, { __mode = "k" })
-    game:GetService("RunService").Heartbeat:Connect(function()
-        for proxy, src in pairs(lineProxies) do
-            local part = proxy.Parent
-            if not (part and part:IsA("BasePart") and src.Parent == part) then
-                proxy:Destroy()
-                lineProxies[proxy] = nil
-            else
-                proxy.Position = src.Position + part.CFrame:VectorToObjectSpace(Vector3.new(0, -LINE_DROP, 0))
-            end
-        end
-    end)
-    local function lowered(att)
-        if LINE_DROP == 0 or not (att and att.Parent and att.Parent:IsA("BasePart")) then return att end
-        local proxy = proxyOf[att]
-        if not (proxy and proxy.Parent == att.Parent) then
-            proxy = Instance.new("Attachment")
-            proxy.Name = "UzexLineProxy"
-            proxy:SetAttribute("UzexFake", true)
-            proxy.Orientation = att.Orientation
-            proxy.Parent = att.Parent
-            proxyOf[att] = proxy
-            lineProxies[proxy] = att
-        end
-        return proxy
-    end
+    -- Dây gắn đúng điểm Attachment của skin (0 stud, không hạ/không dịch)
+    local function lowered(att) return att end
 
     local function mapRodAttachment(realAtt, styleAtt)
         if not (rodClone and rodClone.Parent) then return realAtt end
@@ -13069,6 +13073,7 @@ end
             fake:SetAttribute("UzexFake", true)
             fake.Parent = line.Parent
             lineClones[line] = fake
+            if tintHook then tintHook({ fake }) end
         end
         fake.Attachment0 = mapRodAttachment(line.Attachment0, style.Attachment0)
         fake.Attachment1 = mapRodAttachment(line.Attachment1, style.Attachment1)
@@ -13182,6 +13187,24 @@ end
             if d:GetAttribute("UzexFake") then tint(d, color) end
         end
     end
+    tintHook = function(list)
+        if not (Config.FakeRodEnabled and Config.FakeColorEnabled) then return end
+        local color = Color3.fromRGB(Config.FakeColorR or 255, Config.FakeColorG or 255, Config.FakeColorB or 255)
+        for _, d in ipairs(list) do pcall(tint, d, color) end
+    end
+    -- cần/aura/dây: kiểm tra mỗi 0.1s để đổi màu gần như tức thì
+    task.spawn(function()
+        while task.wait(0.1) do
+            pcall(function()
+                if Config.FakeRodEnabled and Config.FakeColorEnabled then
+                    local color = Color3.fromRGB(Config.FakeColorR or 255, Config.FakeColorG or 255, Config.FakeColorB or 255)
+                    tintTree(rodClone, color)
+                    tintTree(auraModel, color)
+                    for _, fake in pairs(lineClones) do tint(fake, color) end
+                end
+            end)
+        end
+    end)
     task.spawn(function()
         while task.wait(0.5) do
             pcall(function()
