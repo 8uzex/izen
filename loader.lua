@@ -11727,8 +11727,19 @@ do
 
     Tabs.Misc:CreateSection("Quyền riêng tư")
 
-    Config.HideId = false
     applyAll()
+
+    Tabs.Misc:CreateToggle({
+        Flag = "HideIdToggle",
+        Name = "Ẩn ID",
+        Description = "Hides any text that shows your ID",
+        CurrentValue = Config.HideId,
+        Callback = function(Value)
+            Config.HideId = Value
+            SaveConfig()
+            applyAll()
+        end
+    })
 
     Tabs.Misc:CreateToggle({
         Flag = "FakeIdToggle",
@@ -12039,11 +12050,14 @@ end
     end
 
     local rodConns, watchedRod = {}, nil
+    local auraModel, auraAnchor -- hiệu ứng aura của cần giả: chỉ gắn vào cần khi đang câu
 
     local function removeRod()
         for _, c in ipairs(rodConns) do c:Disconnect() end
         table.clear(rodConns)
         watchedRod = nil
+        if auraModel then auraModel:Destroy() end
+        auraModel, auraAnchor = nil, nil
         if rodClone then rodClone:Destroy() end
         for inst in pairs(hiddenParts) do restore(inst) end
         table.clear(hiddenParts)
@@ -12108,7 +12122,6 @@ end
         for _, d in ipairs(aura:GetChildren()) do
             if string.sub(d.Name, 1, 5) == "Skill" then d:Destroy() end
         end
-        aura.Parent = holder
         local all = aura:GetDescendants()
         all[#all + 1] = aura
         for _, d in ipairs(all) do
@@ -12122,11 +12135,15 @@ end
                 d:Destroy()
             end
         end
+        -- mặc định ẩn: chỉ gắn lên cần (setAura) khi đang câu cá
+        auraModel, auraAnchor = aura, realAnchor
     end
 
     -- Đổi animation ném/kéo cần sang animation cùng tên của cần giả
     local hookedAnimator, animConn
     local lastThrow = 0
+    local rodBusyAt = 0
+    local biteAt = 0 -- lần cuối cá cắn / kéo cá (bật aura cần)
     local function animationsOf(name)
         local folder = ReplicatedStorage:FindFirstChild("Animations")
         return folder and folder:FindFirstChild(name)
@@ -12137,8 +12154,12 @@ end
         local all = ReplicatedStorage:FindFirstChild("Animations")
         local id = track.Animation and track.Animation.AnimationId
         for _, a in ipairs(id and all and all:GetDescendants() or {}) do
-            if a:IsA("Animation") and a.AnimationId == id and has(a.Name, "throw") then
-                lastThrow = os.clock()
+            if a:IsA("Animation") and a.AnimationId == id then
+                if has(a.Name, "throw") then
+                    lastThrow = os.clock()
+                elseif has(a.Name, "pull") or has(a.Name, "reel") or has(a.Name, "catch") then
+                    biteAt = os.clock() -- kéo cá: giữ aura
+                end
                 break
             end
         end
@@ -12252,6 +12273,7 @@ end
             end
         end
         if busyRod then
+            rodBusyAt = os.clock()
             if stance.IsPlaying then stance:Stop(0.1) end
         elseif not stance.IsPlaying then
             stance:Play(0.15)
@@ -12623,6 +12645,43 @@ end
     LocalPlayer.CharacterAdded:Connect(hookCast)
     if LocalPlayer.Character then hookCast(LocalPlayer.Character) end
 
+    -- Aura của cần giả chỉ hiện khi đang câu (ném cần / thả câu / kéo cá), cầm cần bình thường thì ẩn
+    local AURA_TAIL = 2.5 -- giây giữ aura sau khi cá hết cắn / kéo xong
+    local biteBuoy
+    local function isFishing()
+        local now = os.clock()
+        if biteBuoy and biteBuoy.Parent then
+            biteAt = now
+            return true
+        end
+        return now - biteAt < AURA_TAIL
+    end
+
+    local function setAura(show)
+        if not (auraModel and rodClone and rodClone.Parent) then return end
+        local shown = auraModel.Parent ~= nil
+        if show == shown then return end
+        if show then
+            if not (auraAnchor and auraAnchor.Parent) then return end
+            local all = auraModel:GetDescendants()
+            all[#all + 1] = auraModel
+            for _, d in ipairs(all) do
+                if d:IsA("BasePart") then d.CFrame = auraAnchor.CFrame end
+            end
+            auraModel.Parent = rodClone
+        else
+            auraModel.Parent = nil
+        end
+    end
+
+    task.spawn(function()
+        while task.wait(0.1) do
+            pcall(function()
+                setAura(Config.FakeRodEnabled and isFishing())
+            end)
+        end
+    end)
+
     -- Hiệu ứng nước lúc cá cắn: workspace.Fishes.<id>.Buoy (chỉ ẩn phao gần mình)
     local function isMyBuoy(buoy)
         if ownBuoy and (buoy.Position - ownBuoy.Position).Magnitude < 30 then return true end
@@ -12657,6 +12716,7 @@ end
             local buoy = d
             while buoy and buoy ~= fishes and buoy.Name ~= "Buoy" do buoy = buoy.Parent end
             if not (buoy and buoy ~= fishes and buoy:IsA("BasePart") and isMyBuoy(buoy)) then return end
+            biteBuoy, biteAt = buoy, os.clock() -- cá cắn: bật aura cần
             pcall(mute, d)
             for _, inner in ipairs(d:GetDescendants()) do pcall(mute, inner) end
             dressBuoy(buoy)
