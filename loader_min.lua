@@ -1863,6 +1863,7 @@ AutoEquipRod = false,
 FakeRodEnabled = false,
 FakeRodName = "",
 FakeAuraAlways = false,
+FakeLineDrop = 1,
 FakeColorEnabled = false,
 FakeColorR = 255,
 FakeColorG = 255,
@@ -10884,6 +10885,7 @@ end
 local rodConns, watchedRod = {}, nil
 local lineClones = setmetatable({}, { __mode = "k" })
 local lineWatched = setmetatable({}, { __mode = "k" })
+local lineStyle = setmetatable({}, { __mode = "k" })
 local rodVFXHook
 local vfxAnchor, vfxDone
 local tintHook
@@ -11135,16 +11137,25 @@ local ids = knownRodIds()
 idsOf(fakeSet, ids)
 local generic = ReplicatedStorage:FindFirstChild("RodIdle")
 if generic and generic:IsA("Animation") then ids[generic.AnimationId] = "Idle" end
+local fakeIds = {}
+idsOf(fakeSet, fakeIds)
 local busyRod = false
 for _, track in ipairs(hookedAnimator:GetPlayingAnimationTracks()) do
 local id = track.Animation and track.Animation.AnimationId
 local kind = id and ids[id]
 if track ~= stance and kind then
-if kind == "Idle" then
+local lower = string.lower(kind)
+local standing = kind == "Idle" or string.find(lower, "wait", 1, true)
+or string.find(lower, "stand", 1, true) or string.find(lower, "hold", 1, true)
+if standing then
 if id ~= idle.AnimationId then
+if kind ~= "Idle" and fakeIds[id] then
+busyRod = true
+else
 stance.Priority = track.Priority
 dimmed[track] = true
 track:AdjustWeight(0.01, 0.1)
+end
 end
 else
 busyRod = true
@@ -11274,6 +11285,19 @@ elseif d:IsA("Trail") then t = t + 1
 elseif d:IsA("Light") then l = l + 1 end
 end
 print(string.format("[Uzex] fake rod %s clone fx: emitters=%d (enabled=%d) beams=%d trails=%d lights=%d", Config.FakeRodName, e, en, b, t, l))
+if e > 0 and en == 0 and b == 0 and t == 0 then
+local SKIPN = { Slash = true, Break = true, Buoy = true, Hit = true }
+for _, d in ipairs(holder:GetDescendants()) do
+if d:IsA("ParticleEmitter") and not d.Enabled and not d:GetAttribute("EmitCount") then
+local skip, par = false, d.Parent
+while par and par ~= holder do
+if SKIPN[par.Name] or string.sub(par.Name, 1, 5) == "Skill" then skip = true break end
+par = par.Parent
+end
+if not skip then d.Enabled = true end
+end
+end
+end
 end
 tryVFX()
 task.spawn(function()
@@ -11775,7 +11799,6 @@ if biteBuoy and biteBuoy.Parent then
 biteAt = now
 return true
 end
-if char and char:GetAttribute("Fishing") then return true end
 return now - biteAt < AURA_TAIL
 end
 local function setAura(show)
@@ -11885,8 +11908,39 @@ dressBuoy(buoy)
 end)
 end)
 local USE_SKIN_ATTACHMENT = false
+local lineProxies = {}
+local proxyOf = setmetatable({}, { __mode = "k" })
+game:GetService("RunService").Heartbeat:Connect(function()
+local drop = tonumber(Config.FakeLineDrop) or 0
+for proxy, src in pairs(lineProxies) do
+local part = proxy.Parent
+if not (part and part:IsA("BasePart") and src.Parent == part) then
+proxy:Destroy()
+lineProxies[proxy] = nil
+else
+proxy.Position = src.Position + part.CFrame:VectorToObjectSpace(Vector3.new(0, -drop, 0))
+end
+end
+end)
+local function lowered(att)
+if not (att and att.Parent and att.Parent:IsA("BasePart")) then return att end
+local proxy = proxyOf[att]
+if not (proxy and proxy.Parent == att.Parent) then
+proxy = Instance.new("Attachment")
+proxy.Name = "UzexLineProxy"
+proxy:SetAttribute("UzexFake", true)
+proxy.Orientation = att.Orientation
+proxy.Parent = att.Parent
+proxyOf[att] = proxy
+lineProxies[proxy] = att
+end
+return proxy
+end
 local function mapRodAttachment(realAtt, styleAtt)
-if not USE_SKIN_ATTACHMENT and realAtt then return realAtt end
+if not USE_SKIN_ATTACHMENT and realAtt then
+if realAtt:FindFirstAncestor("Buoy") then return realAtt end
+return lowered(realAtt)
+end
 if not (rodClone and rodClone.Parent) then return realAtt end
 if (realAtt and realAtt:FindFirstAncestor("Buoy")) or (styleAtt and styleAtt:FindFirstAncestor("Buoy")) then
 return realAtt
@@ -11915,6 +11969,7 @@ fake.Name = "UzexFakeLine"
 fake:SetAttribute("UzexFake", true)
 fake.Parent = line.Parent
 lineClones[line] = fake
+lineStyle[fake] = style
 if tintHook then tintHook({ fake }) end
 end
 fake.Attachment0 = mapRodAttachment(line.Attachment0, style.Attachment0)
@@ -12076,6 +12131,50 @@ end)
 end
 LocalPlayer.CharacterAdded:Connect(hookEquip)
 if LocalPlayer.Character then hookEquip(LocalPlayer.Character) end
+local function fakeReport()
+local out = {}
+local function add(...) out[#out + 1] = table.concat({ ... }, "") end
+add("== FAKE ROD REPORT: ", tostring(Config.FakeRodName), " | fakeActive=", tostring(fakeActive()), " ==")
+for _, name in ipairs({ "RodVFX", "Buoy", "Slash", "Break" }) do
+local tpl = castTemplate(name)
+add("template ", name, " = ", tpl and (tpl:GetFullName() .. " fx=" .. countFx(tpl)) or "none")
+end
+local buoyTpl = castTemplate("Buoy")
+if buoyTpl then
+for i, c in ipairs(buoyTpl:GetChildren()) do
+if i > 25 then add("  ...") break end
+add("  Buoy.", c.Name, " (", c.ClassName, ") fx=", countFx(c))
+end
+end
+if rodClone and rodClone.Parent then
+add("rodClone fx=", countFx(rodClone))
+local n = 0
+for _, d in ipairs(rodClone:GetDescendants()) do
+if d:IsA("ParticleEmitter") or d:IsA("Beam") or d:IsA("Trail") or d:IsA("Light") then
+n = n + 1
+if n > 30 then add("  ...") break end
+add("  ", d.ClassName, " ", d:GetFullName(), " Enabled=", tostring(d.Enabled), " EmitCount=", tostring(d:GetAttribute("EmitCount")))
+end
+end
+else
+add("rodClone = none (chưa cầm cần hoặc chưa tạo được)")
+end
+add("aura = ", auraModel and (auraModel.Name .. " fx=" .. countFx(auraModel) .. " shown=" .. tostring(auraModel.Parent ~= nil)) or "none")
+local lines = 0
+for _, fake in pairs(lineClones) do
+lines = lines + 1
+if lines <= 4 then
+local st = lineStyle[fake]
+add("line ", fake:GetFullName(), " enabled=", tostring(fake.Enabled), " att0=", tostring(fake.Attachment0 and fake.Attachment0:GetFullName()),
+" att1=", tostring(fake.Attachment1 and fake.Attachment1:GetFullName()), " style=", tostring(st and st:GetFullName()))
+end
+end
+add("lineClones=", tostring(lines))
+local text = table.concat(out, "\n")
+print("[Uzex] " .. text)
+if setclipboard then pcall(setclipboard, text) end
+Library:Notify({ Title = "Fake Rod", Content = "Đã in báo cáo ra F9" .. (setclipboard and " và chép vào clipboard" or ""), Duration = 5 })
+end
 local function pick(v) return tostring((type(v) == "table" and v[1]) or v or "") end
 Tabs.Misc:CreateSection("Giả lập cần / danh hiệu")
 local function toggle(flag, key, name)
@@ -12096,7 +12195,11 @@ print("[Uzex] skin/rod without model: " .. table.concat(missingModels, ", "))
 Library:Notify({ Title = "Fake Rod", Content = #list .. " rods/skins, " .. #missingModels .. " without model (F9)", Duration = 5 })
 end })
 toggle("FakeRodToggle", "FakeRodEnabled", "Cần giả")
+Tabs.Misc:CreateButton({ Name = "Báo cáo cần giả (F9)", Callback = fakeReport })
 toggle("FakeAuraToggle", "FakeAuraAlways", "Aura cần giả luôn hiện")
+Tabs.Misc:CreateSlider({ Flag = "FakeLineDropSlider", Name = "Hạ dây câu (stud)", CurrentValue = Config.FakeLineDrop,
+Range = { -5, 5 }, Increment = 0.1,
+Callback = function(v) Config.FakeLineDrop = tonumber(v) or 0 SaveConfig() end })
 toggle("FakeColorToggle", "FakeColorEnabled", "Immortal Rod ss1 Color")
 for _, ch in ipairs({ { "R", "Đỏ (R)" }, { "G", "Xanh lá (G)" }, { "B", "Xanh dương (B)" } }) do
 local key = "FakeColor" .. ch[1]
