@@ -51,7 +51,7 @@ pcall(function()
 end)
 
 print(ProtectionConfig.HubName .. " Loaded Successfully!")
-print("[Uzex] build 2026-12-13-r16 (fake rod / title v10)")
+print("[Uzex] build 2026-12-13-r17 (fake rod / title v11)")
 
 local Library = (function()
 
@@ -133,7 +133,7 @@ local EN_TRANSLATIONS = {
 }
 
 local EXTRA_EN_TRANSLATIONS = {
-    ["Giả lập cần / danh hiệu v10"] = "Fake Rod / Title v10", ["Cần giả"] = "Fake Rod", ["Chọn cần giả"] = "Select Fake Rod",
+    ["Giả lập cần / danh hiệu v11"] = "Fake Rod / Title v11", ["Cần giả"] = "Fake Rod", ["Chọn cần giả"] = "Select Fake Rod",
     ["Danh hiệu giả"] = "Fake Title", ["Chọn danh hiệu giả"] = "Select Fake Title", ["Ẩn guild"] = "Hide Guild", ["Ghi hiệu ứng ném cần (15s)"] = "Record Cast Effects (15s)", ["Làm mới danh sách danh hiệu"] = "Refresh Title List",
     ["Sao chép thông tin dò lỗi"] = "Copy Debug Info",
     ["Đã ẩn"] = "Hidden",
@@ -12314,13 +12314,26 @@ end
         end)
     end
 
+    -- Tìm hiệu ứng cùng tên trong mọi mục mang tên cần giả (Animations, RodAura, Model...)
+    local castCache = {}
     local function castTemplate(name)
-        for _, container in ipairs({ "VFX", "RodSkillVFX" }) do
-            local folder = ReplicatedStorage:FindFirstChild(container)
-            local rod = folder and folder:FindFirstChild(Config.FakeRodName)
-            local found = rod and rod:FindFirstChild(name, true)
-            if found then return found end
+        local key = Config.FakeRodName .. "/" .. name
+        if castCache[key] ~= nil then return castCache[key] or nil end
+        local result = false
+        for _, rod in ipairs(ReplicatedStorage:GetDescendants()) do
+            if rod.Name == Config.FakeRodName and not rod:IsDescendantOf(DataFolder) then
+                for _, d in ipairs(rod:GetDescendants()) do
+                    if d.Name == name and (d:IsA("BasePart") or d:IsA("Model") or d:IsA("Folder")) then
+                        result = d
+                        break
+                    end
+                end
+            end
+            if result then break end
         end
+        castCache[key] = result
+        print("[Uzex] cast VFX " .. key .. " = " .. (result and result:GetFullName() or "none"))
+        return result or nil
     end
 
     local function transplant(src, dst)
@@ -12348,13 +12361,19 @@ end
         if castConn then castConn:Disconnect() end
         castConn = character.DescendantAdded:Connect(function(d)
             if not fakeActive() then return end
-            local top = d
-            while top.Parent and top.Parent ~= character do top = top.Parent end
-            if not CAST_EFFECTS[top.Name] then return end
+            -- hiệu ứng có thể nằm sâu (vd. HumanoidRootPart.Break)
+            local top, p = nil, d
+            while p and p ~= character do
+                if p.Name == "Tool" or p.Name == "UzexFakeVisual" then return end
+                if CAST_EFFECTS[p.Name] then top = p end
+                p = p.Parent
+            end
+            if not top then return end
             pcall(mute, d)
             if d == top then
                 for _, inner in ipairs(d:GetDescendants()) do pcall(mute, inner) end
-                local template = castTemplate(top.Name)
+                -- aura (RodVFX) đã gắn sẵn trên cần giả
+                local template = top.Name ~= "RodVFX" and castTemplate(top.Name)
                 if template then task.defer(pcall, transplant, template, top) end
             end
         end)
@@ -12384,7 +12403,7 @@ end
 
     -- ===== Giao diện =====
     local function pick(v) return tostring((type(v) == "table" and v[1]) or v or "") end
-    Tabs.Misc:CreateSection("Giả lập cần / danh hiệu v10")
+    Tabs.Misc:CreateSection("Giả lập cần / danh hiệu v11")
 
     local function toggle(flag, key, name)
         Tabs.Misc:CreateToggle({ Flag = flag, Name = name, CurrentValue = Config[key],
@@ -12426,7 +12445,7 @@ end
 
     Tabs.Misc:CreateButton({ Name = "Sao chép thông tin dò lỗi", Callback = function()
         local value = PlayerData:FindFirstChild("FishingRod")
-        local out = { "UZEX v10 | FishingRod = " .. tostring(value and value.Value) }
+        local out = { "UZEX v11 | FishingRod = " .. tostring(value and value.Value) }
         local folder = ReplicatedStorage:FindFirstChild("Model")
         local template = folder and folder:FindFirstChild(Config.FakeRodName)
         out[#out + 1] = "FakeRod = " .. Config.FakeRodName .. " | found = " .. tostring(template ~= nil)
@@ -12460,7 +12479,7 @@ end
             if not seen[line] and #out < 350 then seen[line] = true out[#out + 1] = line end
         end
         local value = PlayerData:FindFirstChild("FishingRod")
-        note("UZEX v10 | real = " .. tostring(value and value.Value) .. " | fake = " .. Config.FakeRodName)
+        note("UZEX v11 | real = " .. tostring(value and value.Value) .. " | fake = " .. Config.FakeRodName)
         for _, container in ipairs({ "VFX", "RodSkillVFX" }) do
             local folder = ReplicatedStorage:FindFirstChild(container)
             for i, c in ipairs(folder and folder:GetChildren() or {}) do
@@ -12469,6 +12488,14 @@ end
             local rod = folder and folder:FindFirstChild(Config.FakeRodName)
             for i, d in ipairs(rod and rod:GetDescendants() or {}) do
                 if i <= 60 then note("FAKE " .. d.ClassName .. " " .. d:GetFullName()) end
+            end
+        end
+        for _, rod in ipairs(ReplicatedStorage:GetDescendants()) do
+            if rod.Name == Config.FakeRodName and not rod:IsDescendantOf(DataFolder) then
+                note("ROD " .. rod.ClassName .. " " .. rod:GetFullName())
+                for i, d in ipairs(rod:GetDescendants()) do
+                    if i <= 80 then note("FAKE " .. d.ClassName .. " " .. d:GetFullName()) end
+                end
             end
         end
         local conn = workspace.DescendantAdded:Connect(function(d)
