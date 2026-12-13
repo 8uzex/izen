@@ -49,7 +49,7 @@ pcall(function()
 end)
 
 print(ProtectionConfig.HubName .. " Loaded Successfully!")
-print("[Uzex] build 2026-12-13-r42 (fake rod / title)")
+print("[Uzex] build 2026-12-13-r43 (fake rod / title)")
 
 local Library = (function()
 
@@ -131,7 +131,7 @@ local EN_TRANSLATIONS = {
 }
 
 local EXTRA_EN_TRANSLATIONS = {
-    ["Giả lập cần / danh hiệu"] = "Fake Rod / Title", ["Cần giả"] = "Fake Rod", ["Aura cần giả luôn hiện"] = "Always Show Fake Rod Aura", ["Chọn cần giả"] = "Select Fake Rod",
+    ["Giả lập cần / danh hiệu"] = "Fake Rod / Title", ["Cần giả"] = "Fake Rod", ["Aura cần giả luôn hiện"] = "Always Show Fake Rod Aura", ["Hạ dây cần giả (stud)"] = "Lower Fake Rod Line (studs)", ["Chọn cần giả"] = "Select Fake Rod",
     ["Danh hiệu giả"] = "Fake Title", ["Chọn danh hiệu giả"] = "Select Fake Title", ["Ẩn guild"] = "Hide Guild", ["Làm mới danh sách cần"] = "Refresh Rod List", ["Ghi hiệu ứng ném cần (15s)"] = "Record Cast Effects (15s)", ["Sao chép data VFX skin"] = "Copy Skin VFX Data", ["Làm mới danh sách danh hiệu"] = "Refresh Title List",
     ["Sao chép thông tin dò lỗi"] = "Copy Debug Info",
     ["Đã ẩn"] = "Hidden",
@@ -1999,6 +1999,7 @@ local Config = {
     FakeRodEnabled = false,
     FakeRodName = "",
     FakeAuraAlways = false,
+    FakeLineDrop = 1,
     FakeTitleEnabled = false,
     FakeTitleName = "",
     HideGuild = false,
@@ -12890,6 +12891,35 @@ end
 
     -- ===== Dây câu theo skin: lấy kiểu Beam trong Buoy của cần giả =====
     -- Mỗi skin đặt điểm gắn dây ở chỗ khác nhau: đầu dây phía cần lấy Attachment cùng tên trên cần giả
+    -- Hạ điểm gắn dây xuống Config.FakeLineDrop stud (theo trục Y thế giới) bằng Attachment phụ bám theo từng khung hình
+    local lineProxies = {}
+    local proxyOf = setmetatable({}, { __mode = "k" })
+    game:GetService("RunService").Heartbeat:Connect(function()
+        for proxy, src in pairs(lineProxies) do
+            local part = proxy.Parent
+            if not (part and part:IsA("BasePart") and src.Parent == part) then
+                proxy:Destroy()
+                lineProxies[proxy] = nil
+            else
+                proxy.Position = src.Position + part.CFrame:VectorToObjectSpace(Vector3.new(0, -(Config.FakeLineDrop or 0), 0))
+            end
+        end
+    end)
+    local function lowered(att)
+        if not (att and att.Parent and att.Parent:IsA("BasePart")) or (Config.FakeLineDrop or 0) == 0 then return att end
+        local proxy = proxyOf[att]
+        if not (proxy and proxy.Parent == att.Parent) then
+            proxy = Instance.new("Attachment")
+            proxy.Name = "UzexLineProxy"
+            proxy:SetAttribute("UzexFake", true)
+            proxy.Orientation = att.Orientation
+            proxy.Parent = att.Parent
+            proxyOf[att] = proxy
+            lineProxies[proxy] = att
+        end
+        return proxy
+    end
+
     local function mapRodAttachment(realAtt, styleAtt)
         if not (rodClone and rodClone.Parent) then return realAtt end
         if (realAtt and realAtt:FindFirstAncestor("Buoy")) or (styleAtt and styleAtt:FindFirstAncestor("Buoy")) then
@@ -12898,10 +12928,10 @@ end
         for _, att in ipairs({ styleAtt or false, realAtt or false }) do
             if att then
                 local m = rodClone:FindFirstChild(att.Name, true)
-                if m and m:IsA("Attachment") and m ~= att then return m end
+                if m and m:IsA("Attachment") and m ~= att then return lowered(m) end
             end
         end
-        return realAtt
+        return lowered(realAtt)
     end
 
     local function styleLine(line, template, name)
@@ -13021,6 +13051,9 @@ end
     end })
     toggle("FakeRodToggle", "FakeRodEnabled", "Cần giả")
     toggle("FakeAuraToggle", "FakeAuraAlways", "Aura cần giả luôn hiện")
+    Tabs.Misc:CreateSlider({ Flag = "FakeLineDropSlider", Name = "Hạ dây cần giả (stud)", CurrentValue = Config.FakeLineDrop,
+        Range = { 0, 5 }, Increment = 0.1,
+        Callback = function(v) Config.FakeLineDrop = tonumber(v) or 0 SaveConfig() end })
     local titleDropdown = dropdown("FakeTitleSelect", "FakeTitleName", "Chọn danh hiệu giả", titleList())
     Tabs.Misc:CreateButton({ Name = "Làm mới danh sách danh hiệu", Callback = function()
         local list = titleList()
