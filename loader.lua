@@ -11783,10 +11783,18 @@ local biteBuoy
 do
 local minigame = Events:FindFirstChild("FishingMinigame")
 if minigame then
-minigame.OnClientEvent:Connect(function(data)
-if data ~= nil then auraHook.on = true end
+minigame.OnClientEvent:Connect(function(target, second)
+if target and second then auraHook.on, auraHook.since = true, os.clock() end
 end)
 end
+local function watchCast(character)
+character:GetAttributeChangedSignal("Fishing"):Connect(function()
+auraHook.on = false
+if character:GetAttribute("Fishing") then auraHook.at = -100 end
+end)
+end
+LocalPlayer.CharacterAdded:Connect(watchCast)
+if LocalPlayer.Character then watchCast(LocalPlayer.Character) end
 local caught = Events:FindFirstChild("ReplicateFishCaught")
 if caught then
 caught.OnClientEvent:Connect(function(charModel)
@@ -11800,7 +11808,9 @@ local function isFishing()
 local now = os.clock()
 if auraHook.on then
 local character = LocalPlayer.Character
-if character and character:GetAttribute("Fishing") then
+local bar = MainGui and MainGui:FindFirstChild("Fishing")
+local inGame = (bar and bar.Visible) or now - (auraHook.since or 0) < 1
+if inGame and character and character:GetAttribute("Fishing") then
 auraHook.at = now
 return true
 end
@@ -11861,6 +11871,7 @@ local usingSkill = false
 for _, v in ipairs(skills and skills:GetChildren() or {}) do
 if v:IsA("NumberValue") and (v:GetAttribute("UsingSkill") or 0) > 0 then usingSkill = true break end
 end
+if usingSkill then auraHook.since = os.clock() end
 setAura(Config.FakeRodEnabled and not usingSkill and (Config.FakeAuraAlways or isFishing()))
 end)
 end
