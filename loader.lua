@@ -12116,6 +12116,16 @@ end
     local function addAura(holder, realAnchor)
         local folder = ReplicatedStorage:FindFirstChild("RodAura")
         local source = folder and folder:FindFirstChild(Config.FakeRodName)
+        if not source then
+            -- không có RodAura: tìm mục cùng tên cần giả nằm trong thư mục có chữ "aura"
+            for _, d in ipairs(ReplicatedStorage:GetDescendants()) do
+                if d.Name == Config.FakeRodName and not d:IsDescendantOf(DataFolder)
+                    and d.Parent and has(d.Parent.Name, "aura") then
+                    source = d
+                    break
+                end
+            end
+        end
         if not source then return end
         local aura = source:Clone()
         -- Skill2 là hiệu ứng chiêu, không hiện khi chỉ cầm cần
@@ -12506,6 +12516,11 @@ end
         end
     end
 
+    -- Hiệu ứng phao: đặt đúng tâm phao thật (giống cần thường), không dùng độ lệch của mẫu skin
+    local function inBuoy(inst)
+        return inst.Name == "Buoy" or inst:FindFirstAncestor("Buoy") ~= nil
+    end
+
     local function markFake(copy)
         local all = copy:GetDescendants()
         all[#all + 1] = copy
@@ -12528,6 +12543,7 @@ end
             if d:IsA("BasePart") then
                 local offset = src:IsA("BasePart") and src.CFrame:ToObjectSpace(d.CFrame) or CFrame.new()
                 if offset.Position.Magnitude > 30 then offset = CFrame.new() end
+                if inBuoy(dst) then offset = offset - offset.Position end
                 d.Anchored, d.CanCollide, d.CanTouch, d.CanQuery, d.Massless = false, false, false, false, true
                 d.CFrame = dst.CFrame * offset
                 local weld = Instance.new("WeldConstraint")
@@ -12552,6 +12568,11 @@ end
             if c:IsA("Attachment") or isEffect(c) then
                 local copy = c:Clone()
                 local all = markFake(copy)
+                if copy:IsA("Attachment") and inBuoy(dst) then
+                    local same = sameChild(dst, c)
+                    copy.Position = same and same.Position or Vector3.zero
+                    if same then copy.Orientation = same.Orientation end
+                end
                 copy.Parent = dst
                 emitOnce(all)
             elseif c:IsA("Sound") then
@@ -12674,6 +12695,34 @@ end
         end
     end
 
+    -- Animation lúc cá cắn: lấy từ Animations.<cần giả> trong data game
+    local BITE_WORDS = { "bite", "hook", "strike", "catch", "pull", "reel", "fight" }
+    local biteTrack
+    local function playBiteAnim()
+        if not (Config.FakeRodEnabled and hookedAnimator) then return end
+        local set = animationsOf(Config.FakeRodName)
+        if not set then return end
+        local pickAnim
+        for _, word in ipairs(BITE_WORDS) do
+            for _, a in ipairs(set:GetDescendants()) do
+                if a:IsA("Animation") and has(a.Name, word) then pickAnim = a break end
+            end
+            if pickAnim then break end
+        end
+        if not pickAnim then
+            if not warned.bite then
+                warned.bite = true
+                print("[Uzex] no bite animation for " .. Config.FakeRodName)
+            end
+            return
+        end
+        if biteTrack then biteTrack:Stop(0.1) end
+        biteTrack = hookedAnimator:LoadAnimation(pickAnim)
+        biteTrack.Priority = Enum.AnimationPriority.Action
+        biteTrack.Looped = false
+        biteTrack:Play(0.1)
+    end
+
     task.spawn(function()
         while task.wait(0.1) do
             pcall(function()
@@ -12716,7 +12765,9 @@ end
             local buoy = d
             while buoy and buoy ~= fishes and buoy.Name ~= "Buoy" do buoy = buoy.Parent end
             if not (buoy and buoy ~= fishes and buoy:IsA("BasePart") and isMyBuoy(buoy)) then return end
+            local newBite = biteBuoy ~= buoy
             biteBuoy, biteAt = buoy, os.clock() -- cá cắn: bật aura cần
+            if newBite then task.defer(pcall, playBiteAnim) end
             pcall(mute, d)
             for _, inner in ipairs(d:GetDescendants()) do pcall(mute, inner) end
             dressBuoy(buoy)
