@@ -51,7 +51,7 @@ pcall(function()
 end)
 
 print(ProtectionConfig.HubName .. " Loaded Successfully!")
-print("[Uzex] build 2026-12-13-r40 (fake rod / title)")
+print("[Uzex] build 2026-12-13-r41 (fake rod / title)")
 
 local Library = (function()
 
@@ -12051,6 +12051,8 @@ end
     end
 
     local rodConns, watchedRod = {}, nil
+    local lineClones = setmetatable({}, { __mode = "k" }) -- dây thật -> dây giả theo skin
+    local lineWatched = setmetatable({}, { __mode = "k" })
     local auraModel, auraAnchor -- hiệu ứng aura của cần giả: chỉ gắn vào cần khi đang câu
 
     local function removeRod()
@@ -12059,6 +12061,11 @@ end
         watchedRod = nil
         if auraModel then auraModel:Destroy() end
         auraModel, auraAnchor = nil, nil
+        for real, fake in pairs(lineClones) do
+            fake:Destroy()
+            pcall(restore, real)
+            lineClones[real] = nil
+        end
         if rodClone then rodClone:Destroy() end
         for inst in pairs(hiddenParts) do restore(inst) end
         table.clear(hiddenParts)
@@ -12119,7 +12126,7 @@ end
         local root = char and char:FindFirstChild("HumanoidRootPart")
         local hum = char and char:FindFirstChildOfClass("Humanoid")
         if not (root and hum) then return fallback, nil end
-        return root.CFrame * CFrame.new(0, -(hum.HipHeight + root.Size.Y / 2), 0), root
+        return root.CFrame, root -- tâm thân người chơi (không còn dưới chân)
     end
 
     local function addAura(holder, realAnchor)
@@ -12681,8 +12688,7 @@ end
         local root = character and character:FindFirstChild("HumanoidRootPart")
         local humanoid = character and character:FindFirstChildOfClass("Humanoid")
         if root and humanoid then
-            local feet = root.Position - Vector3.new(0, humanoid.HipHeight + root.Size.Y / 2, 0)
-            anchor = CFrame.new(feet) * (real.CFrame - real.CFrame.Position)
+            anchor = CFrame.new(root.Position) * (real.CFrame - real.CFrame.Position)
         end
         local base = copy.CFrame
         for _, d in ipairs(all) do
@@ -12872,15 +12878,43 @@ end
         local style = template:FindFirstChild(name, true)
         if not (style and style:IsA("Beam")) then style = template:FindFirstChild("Beam", true) end
         if not (style and style:IsA("Beam")) then return end
-        for _, prop in ipairs(LINE_PROPS) do set(line, prop, style[prop]) end
-        set(line, "Enabled", true)
+        if not line.Parent then return end
+        local fake = lineClones[line]
+        if not (fake and fake.Parent) then
+            if fake then fake:Destroy() end
+            fake = style:Clone()
+            for _, d in ipairs(fake:GetDescendants()) do
+                if d:IsA("LuaSourceContainer") then d:Destroy() end
+            end
+            fake.Name = "UzexFakeLine"
+            fake:SetAttribute("UzexFake", true)
+            fake.Parent = line.Parent
+            lineClones[line] = fake
+        end
+        fake.Attachment0, fake.Attachment1 = line.Attachment0, line.Attachment1
+        fake.Enabled = true
+        -- ẩn dây của cần thật, chỉ hiện dây của skin
+        set(line, "Enabled", false)
         hiddenParts[line] = true -- removeRod sẽ khôi phục dây gốc
+        if not lineWatched[line] then
+            lineWatched[line] = true
+            line:GetPropertyChangedSignal("Enabled"):Connect(function()
+                if line.Enabled and lineClones[line] and fakeActive() then line.Enabled = false end
+            end)
+        end
     end
 
     local function updateLines()
         local character = LocalPlayer.Character
         local template = fakeActive() and character and castTemplate("Buoy")
-        if not template then return end
+        if not template then
+            for real, fake in pairs(lineClones) do
+                fake:Destroy()
+                pcall(restore, real)
+                lineClones[real] = nil
+            end
+            return
+        end
         local mine = "PlayerBeam_" .. LocalPlayer.UserId .. "_"
         local function scan(container, inBuoy)
             for _, d in ipairs(container and container:GetDescendants() or {}) do
