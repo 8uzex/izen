@@ -51,7 +51,7 @@ pcall(function()
 end)
 
 print(ProtectionConfig.HubName .. " Loaded Successfully!")
-print("[Uzex] build 2026-12-13-r17 (fake rod / title v11)")
+print("[Uzex] build 2026-12-13-r19 (fake rod / title v13)")
 
 local Library = (function()
 
@@ -133,8 +133,8 @@ local EN_TRANSLATIONS = {
 }
 
 local EXTRA_EN_TRANSLATIONS = {
-    ["Giả lập cần / danh hiệu v11"] = "Fake Rod / Title v11", ["Cần giả"] = "Fake Rod", ["Chọn cần giả"] = "Select Fake Rod",
-    ["Danh hiệu giả"] = "Fake Title", ["Chọn danh hiệu giả"] = "Select Fake Title", ["Ẩn guild"] = "Hide Guild", ["Ghi hiệu ứng ném cần (15s)"] = "Record Cast Effects (15s)", ["Làm mới danh sách danh hiệu"] = "Refresh Title List",
+    ["Giả lập cần / danh hiệu v13"] = "Fake Rod / Title v13", ["Cần giả"] = "Fake Rod", ["Chọn cần giả"] = "Select Fake Rod",
+    ["Danh hiệu giả"] = "Fake Title", ["Chọn danh hiệu giả"] = "Select Fake Title", ["Ẩn guild"] = "Hide Guild", ["Làm mới danh sách cần"] = "Refresh Rod List", ["Ghi hiệu ứng ném cần (15s)"] = "Record Cast Effects (15s)", ["Làm mới danh sách danh hiệu"] = "Refresh Title List",
     ["Sao chép thông tin dò lỗi"] = "Copy Debug Info",
     ["Đã ẩn"] = "Hidden",
     ["Hãy đặt liên kết script trong autoExecPayload trước."] = "Set the script link in autoExecPayload first.",
@@ -11971,14 +11971,39 @@ end
     local function has(name, word) return string.find(string.lower(name), word, 1, true) ~= nil end
 
     -- ===== Đọc dữ liệu từ game =====
+    local function modelOf(name)
+        local folder = ReplicatedStorage:FindFirstChild("Model")
+        if not folder or name == "" then return nil end
+        return folder:FindFirstChild(name) or folder:FindFirstChild(name, true)
+    end
+
+    -- Gộp: cần trong Info.Inventory, skin trong Info.Skin / SkinExist, và mọi model có Stick
+    local missingModels = {}
     local function rodList()
-        local list = {}
+        local list, seen = {}, {}
+        table.clear(missingModels)
+        local function add(name)
+            if seen[name] then return end
+            seen[name] = true
+            if modelOf(name) then list[#list + 1] = name else missingModels[#missingModels + 1] = name end
+        end
         local inv = Info:FindFirstChild("Inventory")
         for _, m in ipairs(inv and inv:GetChildren() or {}) do
             local data = GetModuleData(m)
-            if data and data.Type == "Fishing Rod" then list[#list + 1] = m.Name end
+            if data and data.Type == "Fishing Rod" then add(m.Name) end
+        end
+        local skins = Info:FindFirstChild("Skin")
+        for _, d in ipairs(skins and skins:GetDescendants() or {}) do
+            if d:IsA("ModuleScript") then add(d.Name) end
+        end
+        local exist = ReplicatedStorage:FindFirstChild("SkinExist")
+        for _, d in ipairs(exist and exist:GetChildren() or {}) do add(d.Name) end
+        local models = ReplicatedStorage:FindFirstChild("Model")
+        for _, d in ipairs(models and models:GetDescendants() or {}) do
+            if d:FindFirstChild("Stick") then add(d.Name) end
         end
         table.sort(list)
+        table.sort(missingModels)
         return list
     end
 
@@ -11997,11 +12022,6 @@ end
     end
 
     -- ===== Cần giả =====
-    local function findTemplate(name)
-        local folder = ReplicatedStorage:FindFirstChild("Model")
-        return folder and name ~= "" and folder:FindFirstChild(name) or nil
-    end
-
     local function findRealRod()
         local value = PlayerData:FindFirstChild("FishingRod")
         local name = value and tostring(value.Value) or ""
@@ -12140,7 +12160,7 @@ end
     end
 
     local function updateRod()
-        local template = Config.FakeRodEnabled and findTemplate(Config.FakeRodName)
+        local template = Config.FakeRodEnabled and modelOf(Config.FakeRodName)
         local real = template and findRealRod()
         if not real then removeRod() return end
         if rodClone and rodClone.Parent and rodSource == real and rodFake == Config.FakeRodName then
@@ -12153,7 +12173,7 @@ end
         if not realAnchor then return end
         local holder = Instance.new("Model")
         holder.Name = "UzexFakeVisual"
-        local copy = template:Clone()
+        local copy = (template:FindFirstChild("Stick") or template):Clone()
         if not copy then return end
         copy.Parent = holder
         for _, d in ipairs(holder:GetDescendants()) do
@@ -12356,7 +12376,7 @@ end
         end
     end
 
-    local castConn
+    local castConn, ownBuoy
     local function hookCast(character)
         if castConn then castConn:Disconnect() end
         castConn = character.DescendantAdded:Connect(function(d)
@@ -12369,6 +12389,7 @@ end
                 p = p.Parent
             end
             if not top then return end
+            if top.Name == "Buoy" and top:IsA("BasePart") then ownBuoy = top end
             pcall(mute, d)
             if d == top then
                 for _, inner in ipairs(d:GetDescendants()) do pcall(mute, inner) end
@@ -12380,6 +12401,25 @@ end
     end
     LocalPlayer.CharacterAdded:Connect(hookCast)
     if LocalPlayer.Character then hookCast(LocalPlayer.Character) end
+
+    -- Hiệu ứng nước lúc cá cắn: workspace.Fishes.<id>.Buoy (chỉ ẩn phao gần mình)
+    local function isMyBuoy(buoy)
+        if ownBuoy and (buoy.Position - ownBuoy.Position).Magnitude < 30 then return true end
+        local root = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+        return not ownBuoy and root ~= nil and (buoy.Position - root.Position).Magnitude < 80
+    end
+    task.spawn(function()
+        local fishes = workspace:WaitForChild("Fishes", 30)
+        if not fishes then return end
+        fishes.DescendantAdded:Connect(function(d)
+            if not fakeActive() then return end
+            local buoy = d
+            while buoy and buoy ~= fishes and buoy.Name ~= "Buoy" do buoy = buoy.Parent end
+            if not (buoy and buoy ~= fishes and buoy:IsA("BasePart") and isMyBuoy(buoy)) then return end
+            pcall(mute, d)
+            for _, inner in ipairs(d:GetDescendants()) do pcall(mute, inner) end
+        end)
+    end)
 
     -- Áp dụng ngay khi cầm cần lên
     local equipConn
@@ -12403,7 +12443,7 @@ end
 
     -- ===== Giao diện =====
     local function pick(v) return tostring((type(v) == "table" and v[1]) or v or "") end
-    Tabs.Misc:CreateSection("Giả lập cần / danh hiệu v11")
+    Tabs.Misc:CreateSection("Giả lập cần / danh hiệu v13")
 
     local function toggle(flag, key, name)
         Tabs.Misc:CreateToggle({ Flag = flag, Name = name, CurrentValue = Config[key],
@@ -12416,7 +12456,13 @@ end
             Callback = function(v) Config[key] = pick(v) SaveConfig() apply() end })
     end
 
-    dropdown("FakeRodSelect", "FakeRodName", "Chọn cần giả", rodList())
+    local rodDropdown = dropdown("FakeRodSelect", "FakeRodName", "Chọn cần giả", rodList())
+    Tabs.Misc:CreateButton({ Name = "Làm mới danh sách cần", Callback = function()
+        local list = rodList()
+        rodDropdown:Refresh(list, true)
+        print("[Uzex] skin/rod without model: " .. table.concat(missingModels, ", "))
+        Library:Notify({ Title = "Fake Rod", Content = #list .. " rods/skins, " .. #missingModels .. " without model (F9)", Duration = 5 })
+    end })
     toggle("FakeRodToggle", "FakeRodEnabled", "Cần giả")
     local titleDropdown = dropdown("FakeTitleSelect", "FakeTitleName", "Chọn danh hiệu giả", titleList())
     Tabs.Misc:CreateButton({ Name = "Làm mới danh sách danh hiệu", Callback = function()
@@ -12445,7 +12491,7 @@ end
 
     Tabs.Misc:CreateButton({ Name = "Sao chép thông tin dò lỗi", Callback = function()
         local value = PlayerData:FindFirstChild("FishingRod")
-        local out = { "UZEX v11 | FishingRod = " .. tostring(value and value.Value) }
+        local out = { "UZEX v13 | FishingRod = " .. tostring(value and value.Value) }
         local folder = ReplicatedStorage:FindFirstChild("Model")
         local template = folder and folder:FindFirstChild(Config.FakeRodName)
         out[#out + 1] = "FakeRod = " .. Config.FakeRodName .. " | found = " .. tostring(template ~= nil)
@@ -12479,7 +12525,7 @@ end
             if not seen[line] and #out < 350 then seen[line] = true out[#out + 1] = line end
         end
         local value = PlayerData:FindFirstChild("FishingRod")
-        note("UZEX v11 | real = " .. tostring(value and value.Value) .. " | fake = " .. Config.FakeRodName)
+        note("UZEX v13 | real = " .. tostring(value and value.Value) .. " | fake = " .. Config.FakeRodName)
         for _, container in ipairs({ "VFX", "RodSkillVFX" }) do
             local folder = ReplicatedStorage:FindFirstChild(container)
             for i, c in ipairs(folder and folder:GetChildren() or {}) do
