@@ -49,7 +49,7 @@ pcall(function()
 end)
 
 print(ProtectionConfig.HubName .. " Loaded Successfully!")
-print("[Uzex] build 2026-12-13-r43 (fake rod / title)")
+print("[Uzex] build 2026-12-13-r44 (fake rod / title)")
 
 local Library = (function()
 
@@ -131,9 +131,8 @@ local EN_TRANSLATIONS = {
 }
 
 local EXTRA_EN_TRANSLATIONS = {
-    ["Giả lập cần / danh hiệu"] = "Fake Rod / Title", ["Cần giả"] = "Fake Rod", ["Aura cần giả luôn hiện"] = "Always Show Fake Rod Aura", ["Hạ dây cần giả (stud)"] = "Lower Fake Rod Line (studs)", ["Chọn cần giả"] = "Select Fake Rod",
-    ["Danh hiệu giả"] = "Fake Title", ["Chọn danh hiệu giả"] = "Select Fake Title", ["Ẩn guild"] = "Hide Guild", ["Làm mới danh sách cần"] = "Refresh Rod List", ["Ghi hiệu ứng ném cần (15s)"] = "Record Cast Effects (15s)", ["Sao chép data VFX skin"] = "Copy Skin VFX Data", ["Làm mới danh sách danh hiệu"] = "Refresh Title List",
-    ["Sao chép thông tin dò lỗi"] = "Copy Debug Info",
+    ["Giả lập cần / danh hiệu"] = "Fake Rod / Title", ["Cần giả"] = "Fake Rod", ["Aura cần giả luôn hiện"] = "Always Show Fake Rod Aura", ["Chỉnh màu cần giả"] = "Fake Rod Color", ["Đỏ (R)"] = "Red (R)", ["Xanh lá (G)"] = "Green (G)", ["Xanh dương (B)"] = "Blue (B)", ["Chọn cần giả"] = "Select Fake Rod",
+    ["Danh hiệu giả"] = "Fake Title", ["Chọn danh hiệu giả"] = "Select Fake Title", ["Ẩn guild"] = "Hide Guild", ["Làm mới danh sách cần"] = "Refresh Rod List", ["Làm mới danh sách danh hiệu"] = "Refresh Title List",
     ["Đã ẩn"] = "Hidden",
     ["Hãy đặt liên kết script trong autoExecPayload trước."] = "Set the script link in autoExecPayload first.",
     ["Nhập tên cá..."] = "Enter fish name...",
@@ -1999,7 +1998,10 @@ local Config = {
     FakeRodEnabled = false,
     FakeRodName = "",
     FakeAuraAlways = false,
-    FakeLineDrop = 1,
+    FakeColorEnabled = false,
+    FakeColorR = 255,
+    FakeColorG = 255,
+    FakeColorB = 255,
     FakeTitleEnabled = false,
     FakeTitleName = "",
     HideGuild = false,
@@ -12014,7 +12016,7 @@ end
         local list = {}
         local folder = Info:FindFirstChild("Player_Title") or Info:WaitForChild("Player_Title", 10)
         for _, c in ipairs(folder and folder:GetChildren() or {}) do
-            if c.Name ~= "Default" then
+            if c.Name ~= "Default" and string.lower(c.Name) ~= "none" then
                 titles[c.Name] = c
                 list[#list + 1] = c.Name
             end
@@ -12892,6 +12894,7 @@ end
     -- ===== Dây câu theo skin: lấy kiểu Beam trong Buoy của cần giả =====
     -- Mỗi skin đặt điểm gắn dây ở chỗ khác nhau: đầu dây phía cần lấy Attachment cùng tên trên cần giả
     -- Hạ điểm gắn dây xuống Config.FakeLineDrop stud (theo trục Y thế giới) bằng Attachment phụ bám theo từng khung hình
+    local LINE_DROP = 0 -- stud hạ điểm gắn dây phía cần (0 = giữ đúng vị trí của skin)
     local lineProxies = {}
     local proxyOf = setmetatable({}, { __mode = "k" })
     game:GetService("RunService").Heartbeat:Connect(function()
@@ -12901,12 +12904,12 @@ end
                 proxy:Destroy()
                 lineProxies[proxy] = nil
             else
-                proxy.Position = src.Position + part.CFrame:VectorToObjectSpace(Vector3.new(0, -(Config.FakeLineDrop or 0), 0))
+                proxy.Position = src.Position + part.CFrame:VectorToObjectSpace(Vector3.new(0, -LINE_DROP, 0))
             end
         end
     end)
     local function lowered(att)
-        if not (att and att.Parent and att.Parent:IsA("BasePart")) or (Config.FakeLineDrop or 0) == 0 then return att end
+        if LINE_DROP == 0 or not (att and att.Parent and att.Parent:IsA("BasePart")) then return att end
         local proxy = proxyOf[att]
         if not (proxy and proxy.Parent == att.Parent) then
             proxy = Instance.new("Attachment")
@@ -13007,6 +13010,47 @@ end
         end
     end)
 
+    -- ===== Chỉnh màu hiệu ứng + dây của cần giả =====
+    local tinted = setmetatable({}, { __mode = "k" })
+    local function tint(d, color)
+        if d:IsA("ParticleEmitter") or d:IsA("Trail") or d:IsA("Beam") then
+            set(d, "Color", ColorSequence.new(color))
+            tinted[d] = true
+        elseif d:IsA("Light") then
+            set(d, "Color", color)
+            tinted[d] = true
+        end
+    end
+    local function tintTree(root, color)
+        if not root then return end
+        tint(root, color)
+        for _, d in ipairs(root:GetDescendants()) do tint(d, color) end
+    end
+    local function tintOnlyFake(root, color)
+        for _, d in ipairs(root and root:GetDescendants() or {}) do
+            if d:GetAttribute("UzexFake") then tint(d, color) end
+        end
+    end
+    task.spawn(function()
+        while task.wait(0.5) do
+            pcall(function()
+                if Config.FakeRodEnabled and Config.FakeColorEnabled then
+                    local color = Color3.fromRGB(Config.FakeColorR or 255, Config.FakeColorG or 255, Config.FakeColorB or 255)
+                    tintTree(rodClone, color)
+                    tintTree(auraModel, color)
+                    for _, fake in pairs(lineClones) do tint(fake, color) end
+                    tintOnlyFake(LocalPlayer.Character, color)
+                    tintOnlyFake(workspace:FindFirstChild("Fishes"), color)
+                else
+                    for d in pairs(tinted) do
+                        pcall(restore, d)
+                        tinted[d] = nil
+                    end
+                end
+            end)
+        end
+    end)
+
     -- Áp dụng ngay khi cầm cần lên
     local equipConn
     local function hookEquip(character)
@@ -13051,9 +13095,13 @@ end
     end })
     toggle("FakeRodToggle", "FakeRodEnabled", "Cần giả")
     toggle("FakeAuraToggle", "FakeAuraAlways", "Aura cần giả luôn hiện")
-    Tabs.Misc:CreateSlider({ Flag = "FakeLineDropSlider", Name = "Hạ dây cần giả (stud)", CurrentValue = Config.FakeLineDrop,
-        Range = { 0, 5 }, Increment = 0.1,
-        Callback = function(v) Config.FakeLineDrop = tonumber(v) or 0 SaveConfig() end })
+    toggle("FakeColorToggle", "FakeColorEnabled", "Chỉnh màu cần giả")
+    for _, ch in ipairs({ { "R", "Đỏ (R)" }, { "G", "Xanh lá (G)" }, { "B", "Xanh dương (B)" } }) do
+        local key = "FakeColor" .. ch[1]
+        Tabs.Misc:CreateSlider({ Flag = key .. "Slider", Name = ch[2], CurrentValue = Config[key],
+            Range = { 0, 255 }, Increment = 1,
+            Callback = function(v) Config[key] = math.clamp(math.floor(tonumber(v) or 255), 0, 255) SaveConfig() end })
+    end
     local titleDropdown = dropdown("FakeTitleSelect", "FakeTitleName", "Chọn danh hiệu giả", titleList())
     Tabs.Misc:CreateButton({ Name = "Làm mới danh sách danh hiệu", Callback = function()
         local list = titleList()
@@ -13078,182 +13126,6 @@ end
             Library:Notify({ Title = "Fake Title", Content = status, Duration = 5 })
         end })
     toggle("HideGuildToggle", "HideGuild", "Ẩn guild")
-
-    Tabs.Misc:CreateButton({ Name = "Sao chép thông tin dò lỗi", Callback = function()
-        local value = PlayerData:FindFirstChild("FishingRod")
-        local out = { "UZEX | FishingRod = " .. tostring(value and value.Value) }
-        local folder = ReplicatedStorage:FindFirstChild("Model")
-        local template = folder and folder:FindFirstChild(Config.FakeRodName)
-        out[#out + 1] = "FakeRod = " .. Config.FakeRodName .. " | found = " .. tostring(template ~= nil)
-        for _, d in ipairs(template and template:GetDescendants() or {}) do
-            out[#out + 1] = "Template " .. d.ClassName .. " " .. d:GetFullName()
-        end
-        for _, d in ipairs(LocalPlayer.Character and LocalPlayer.Character:GetDescendants() or {}) do
-            if d:IsA("BasePart") or d:IsA("Model") or d:IsA("Tool") or d:IsA("Folder") then
-                out[#out + 1] = d.ClassName .. " " .. d:GetFullName()
-            end
-        end
-        local root = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-        local equipped = root and root:FindFirstChild("EquippedTitle")
-        out[#out + 1] = "FakeTitle = " .. Config.FakeTitleName .. " | enabled = " .. tostring(Config.FakeTitleEnabled)
-        for _, d in ipairs(equipped and equipped:GetDescendants() or {}) do
-            out[#out + 1] = d.ClassName .. " " .. d:GetFullName()
-                .. (d:IsA("GuiObject") and (" visible=" .. tostring(d.Visible)) or "")
-        end
-        local text = table.concat(out, "\n")
-        print(text)
-        pcall(setclipboard, text)
-    end })
-
-    -- Ghi thông tin dây câu: dữ liệu của skin + dây đang hiện (bấm khi đang thả câu)
-    Tabs.Misc:CreateButton({ Name = "Sao chép thông tin dây câu", Callback = function()
-        local out = { "UZEX line | fake = " .. Config.FakeRodName }
-        local function beam(tag, d)
-            if #out >= 200 then return end
-            local k = d.Color.Keypoints
-            out[#out + 1] = ("%s %s | tex=%s | c1=%s c2=%s | w=%.2f/%.2f | a0=%s a1=%s"):format(
-                tag, d:GetFullName(), d.Texture, tostring(k[1].Value), tostring(k[#k].Value),
-                d.Width0, d.Width1,
-                d.Attachment0 and d.Attachment0:GetFullName() or "nil",
-                d.Attachment1 and d.Attachment1:GetFullName() or "nil")
-        end
-        for _, rod in ipairs(ReplicatedStorage:GetDescendants()) do
-            if rod.Name == Config.FakeRodName then
-                out[#out + 1] = "ROD " .. rod.ClassName .. " " .. rod:GetFullName()
-                for _, d in ipairs(rod:GetDescendants()) do
-                    if d:IsA("Beam") then beam("SKIN", d) end
-                end
-                if rod:IsA("ModuleScript") then
-                    local ok, data = pcall(require, rod)
-                    for k, v in pairs(ok and type(data) == "table" and data or {}) do
-                        out[#out + 1] = "  " .. tostring(k) .. " = " .. tostring(v)
-                    end
-                end
-            end
-        end
-        for _, d in ipairs(workspace:GetDescendants()) do
-            if d:IsA("Beam") and (d:FindFirstAncestor("Buoy") or d:FindFirstAncestor("RopeJoint")) then
-                beam("LIVE", d)
-            end
-        end
-        local text = table.concat(out, "\n")
-        print(text)
-        pcall(setclipboard, text)
-        Library:Notify({ Title = "Fake Rod", Content = "Copied " .. #out .. " lines", Duration = 5 })
-    end })
-
-    -- Xuất data skin của cần giả: Info.Skin.<cần> và module VFX bên trong (bảng, giá trị, tên hiệu ứng)
-    Tabs.Misc:CreateButton({ Name = "Sao chép data VFX skin", Callback = function()
-        local out = { "UZEX skin data | fake = " .. Config.FakeRodName }
-        local function add(line)
-            if #out < 600 then out[#out + 1] = line end
-        end
-        local function dump(value, indent, depth, seen)
-            local pad = string.rep("  ", indent)
-            local kind = typeof(value)
-            if kind == "table" then
-                if seen[value] or depth > 6 then add(pad .. "<table, bỏ qua>") return end
-                seen[value] = true
-                local keys = {}
-                for k in pairs(value) do keys[#keys + 1] = k end
-                table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
-                for _, k in ipairs(keys) do
-                    local v = value[k]
-                    if typeof(v) == "table" then
-                        add(pad .. tostring(k) .. " = {")
-                        dump(v, indent + 1, depth + 1, seen)
-                        add(pad .. "}")
-                    elseif typeof(v) == "Instance" then
-                        add(pad .. tostring(k) .. " = [" .. v.ClassName .. "] " .. v:GetFullName())
-                    else
-                        add(pad .. tostring(k) .. " = " .. tostring(v) .. " (" .. typeof(v) .. ")")
-                    end
-                end
-            else
-                add(pad .. tostring(value) .. " (" .. kind .. ")")
-            end
-        end
-        local function dumpModule(module, label)
-            add("")
-            add("== " .. label .. ": " .. module:GetFullName())
-            local ok, data = pcall(require, module)
-            if not ok then add("require lỗi: " .. tostring(data)) return end
-            dump(data, 1, 0, {})
-        end
-        local found = false
-        for _, rod in ipairs(ReplicatedStorage:GetDescendants()) do
-            if rod.Name == Config.FakeRodName and not rod:IsDescendantOf(DataFolder)
-                and rod:IsDescendantOf(Info) then
-                found = true
-                add("")
-                add("ROD " .. rod.ClassName .. " " .. rod:GetFullName())
-                if rod:IsA("ModuleScript") then dumpModule(rod, "SKIN") end
-                for _, d in ipairs(rod:GetDescendants()) do
-                    if d:IsA("ModuleScript") then
-                        dumpModule(d, "MODULE")
-                    elseif d:IsA("ValueBase") then
-                        add("VALUE " .. d:GetFullName() .. " = " .. tostring(d.Value))
-                    else
-                        add("CHILD " .. d.ClassName .. " " .. d:GetFullName())
-                    end
-                end
-            end
-        end
-        if not found then add("Không thấy Info.Skin." .. Config.FakeRodName) end
-        local text = table.concat(out, "\n")
-        print(text)
-        pcall(setclipboard, text)
-        Library:Notify({ Title = "Fake Rod", Content = "Copied " .. #out .. " lines", Duration = 5 })
-    end })
-
-    -- Ghi lại hiệu ứng được tạo ra lúc ném cần (15 giây)
-    local recording = false
-    Tabs.Misc:CreateButton({ Name = "Ghi hiệu ứng ném cần (15s)", Callback = function()
-        if recording then return end
-        recording = true
-        local out, seen = {}, {}
-        local function note(line)
-            if not seen[line] and #out < 350 then seen[line] = true out[#out + 1] = line end
-        end
-        local value = PlayerData:FindFirstChild("FishingRod")
-        note("UZEX | real = " .. tostring(value and value.Value) .. " | fake = " .. Config.FakeRodName)
-        for _, container in ipairs({ "VFX", "RodSkillVFX" }) do
-            local folder = ReplicatedStorage:FindFirstChild(container)
-            for i, c in ipairs(folder and folder:GetChildren() or {}) do
-                if i <= 40 then note(container .. " > " .. c.ClassName .. " " .. c.Name) end
-            end
-            local rod = folder and folder:FindFirstChild(Config.FakeRodName)
-            for i, d in ipairs(rod and rod:GetDescendants() or {}) do
-                if i <= 60 then note("FAKE " .. d.ClassName .. " " .. d:GetFullName()) end
-            end
-        end
-        for _, rod in ipairs(ReplicatedStorage:GetDescendants()) do
-            if rod.Name == Config.FakeRodName and not rod:IsDescendantOf(DataFolder) then
-                note("ROD " .. rod.ClassName .. " " .. rod:GetFullName())
-                for i, d in ipairs(rod:GetDescendants()) do
-                    if i <= 80 then note("FAKE " .. d.ClassName .. " " .. d:GetFullName()) end
-                end
-            end
-        end
-        local conn = workspace.DescendantAdded:Connect(function(d)
-            for _, plr in ipairs(game:GetService("Players"):GetPlayers()) do
-                if plr ~= LocalPlayer and plr.Character and d:IsDescendantOf(plr.Character) then return end
-            end
-            if d:IsA("ParticleEmitter") or d:IsA("Beam") or d:IsA("Trail") or d:IsA("Model")
-                or d:IsA("BasePart") or d:IsA("Sound") then
-                note("NEW " .. d.ClassName .. " " .. d:GetFullName())
-            end
-        end)
-        Library:Notify({ Title = "Fake Rod", Content = "Cast now, recording 15s", Duration = 5 })
-        task.delay(15, function()
-            conn:Disconnect()
-            recording = false
-            local text = table.concat(out, "\n")
-            print(text)
-            pcall(setclipboard, text)
-            Library:Notify({ Title = "Fake Rod", Content = "Copied " .. #out .. " lines", Duration = 5 })
-        end)
-    end })
 
     task.spawn(function()
         while task.wait(0.5) do
