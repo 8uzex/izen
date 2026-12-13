@@ -9757,6 +9757,7 @@ do
 
     local function optimize(inst)
         local class = inst.ClassName
+        if inst:GetAttribute("UzexFake") or inst:FindFirstAncestor("UzexFakeVisual") then return end -- hiệu ứng cần giả
         if FX_CLASSES[class] then
             if inst.Enabled then
                 savedFx[inst] = true
@@ -12057,6 +12058,36 @@ end
     local rodVFXHook -- gắn hiệu ứng quanh cần của skin (gán sau khi có castTemplate/transplant)
     local vfxAnchor, vfxDone
     local tintHook -- tô màu ngay cho hiệu ứng vừa tạo (gán ở phần chỉnh màu bên dưới)
+
+    -- Clone từng con riêng lẻ thì Beam/Trail vẫn trỏ về Attachment GỐC trong ReplicatedStorage => không hiện.
+    -- mapTree ghi nhớ gốc -> bản sao, relink trỏ lại Attachment0/1 sang bản sao.
+    local function mapTree(orig, copy, map)
+        map[orig] = copy
+        local a, b = orig:GetDescendants(), copy:GetDescendants()
+        for i = 1, #a do
+            if b[i] then map[a[i]] = b[i] end
+        end
+    end
+    local function relink(map, copies)
+        for _, copy in ipairs(copies) do
+            local all = copy:GetDescendants()
+            all[#all + 1] = copy
+            for _, d in ipairs(all) do
+                if d:IsA("Beam") or d:IsA("Trail") then
+                    local a0, a1 = d.Attachment0, d.Attachment1
+                    if a0 and map[a0] then d.Attachment0 = map[a0] end
+                    if a1 and map[a1] then d.Attachment1 = map[a1] end
+                end
+            end
+        end
+    end
+    local function countFx(root)
+        local n = 0
+        for _, d in ipairs(root:GetDescendants()) do
+            if d:IsA("ParticleEmitter") or d:IsA("Beam") or d:IsA("Trail") then n = n + 1 end
+        end
+        return n
+    end
     local function tryVFX()
         if vfxDone or not (rodVFXHook and vfxAnchor and vfxAnchor.Parent) then return end
         local ok, res = pcall(rodVFXHook, vfxAnchor)
@@ -12398,9 +12429,15 @@ end
         end
         local anchor = anchorOf(copy)
         if not anchor then holder:Destroy() return end
-        for _, c in ipairs(extraEffects) do
-            local extra = c:Clone()
-            extra.Parent = anchor
+        do
+            local map, copies = {}, {}
+            for _, c in ipairs(extraEffects) do
+                local extra = c:Clone()
+                mapTree(c, extra, map)
+                copies[#copies + 1] = extra
+                extra.Parent = anchor
+            end
+            relink(map, copies)
         end
         local base = anchor.CFrame
         local parts = {}
@@ -12743,9 +12780,13 @@ end
     end
 
     -- Part/Model của cần giả không có ở cần thật (vd. Slash.2, Slash.Sonic): chép cả khối và hàn vào dst
-    local function graft(src, child, dst)
+    local function graft(src, child, dst, map, copies)
         if not dst:IsA("BasePart") then return end
         local copy = child:Clone()
+        if map then
+            mapTree(child, copy, map)
+            copies[#copies + 1] = copy
+        end
         local all = markFake(copy)
         for _, d in ipairs(all) do
             if d:IsA("LuaSourceContainer") or d:IsA("JointInstance") or d:IsA("WeldConstraint") then
@@ -12777,10 +12818,14 @@ end
         end
     end
 
-    local function transplant(src, dst)
+    local function transplant(src, dst, map, copies)
+        local top = map == nil
+        if top then map, copies = {}, {} end
         for _, c in ipairs(src:GetChildren()) do
             if c:IsA("Attachment") or isEffect(c) then
                 local copy = c:Clone()
+                mapTree(c, copy, map)
+                copies[#copies + 1] = copy
                 local all = markFake(copy)
                 if copy:IsA("Attachment") and inBuoy(dst) then
                     local same = sameChild(dst, c)
@@ -12799,12 +12844,13 @@ end
             else
                 local match = sameChild(dst, c)
                 if match then
-                    transplant(c, match)
+                    transplant(c, match, map, copies)
                 elseif c:IsA("BasePart") or c:IsA("Model") or c:IsA("Folder") then
-                    graft(src, c, dst)
+                    graft(src, c, dst, map, copies)
                 end
             end
         end
+        if top then relink(map, copies) end
     end
 
     -- Hiệu ứng quanh cần: mỗi skin một kiểu, lấy từ mục RodVFX của skin (hoặc ReplicatedStorage.VFX.<cần>)
@@ -12812,6 +12858,7 @@ end
         local template = castTemplate("RodVFX")
         if template then
             transplant(template, anchor)
+            print("[Uzex] RodVFX applied from " .. template:GetFullName() .. " (fx=" .. countFx(template) .. ")")
             return true
         end
         local folder = ReplicatedStorage:FindFirstChild("VFX")
@@ -12822,6 +12869,7 @@ end
             if CAST_EFFECTS[c.Name] or string.sub(c.Name, 1, 5) == "Skill" then c:Destroy() end
         end
         transplant(temp, anchor)
+        print("[Uzex] RodVFX applied from VFX/" .. Config.FakeRodName .. " (fx=" .. countFx(temp) .. ")")
         temp:Destroy()
         return true
     end
@@ -12917,6 +12965,7 @@ end
             biteAt = now
             return true
         end
+        if char and char:GetAttribute("Fishing") then return true end -- dây đang thả
         return now - biteAt < AURA_TAIL
     end
 
