@@ -1930,6 +1930,7 @@ end
 end)
 end
 LoadConfig()
+Config.AntiAFK = true
 do
 local resumeAt = tonumber(Config.HopWeatherResumeAt) or 0
 Config.AutoHopWeather = resumeAt > 0 and (os.time() - resumeAt) >= 0 and (os.time() - resumeAt) < 120
@@ -8614,15 +8615,6 @@ end)
 end
 Tabs.Misc:CreateSection("Hiển thị")
 Tabs.Misc:CreateToggle({
-Flag = "AntiAFKToggle",
-Name = "Chống AFK",
-CurrentValue = Config.AntiAFK,
-Callback = function(Value)
-Config.AntiAFK = Value
-SaveConfig()
-end
-})
-Tabs.Misc:CreateToggle({
 Flag = "AntiStaffToggle",
 Name = "Chống quản trị viên",
 Description = "Leaves the server when a staff member is in it",
@@ -11863,7 +11855,13 @@ end
 task.spawn(function()
 while task.wait(0.1) do
 pcall(function()
-setAura(Config.FakeRodEnabled and (Config.FakeAuraAlways or isFishing()))
+local character = LocalPlayer.Character
+local skills = character and character:FindFirstChild("Skills")
+local usingSkill = false
+for _, v in ipairs(skills and skills:GetChildren() or {}) do
+if v:IsA("NumberValue") and (v:GetAttribute("UsingSkill") or 0) > 0 then usingSkill = true break end
+end
+setAura(Config.FakeRodEnabled and not usingSkill and (Config.FakeAuraAlways or isFishing()))
 end)
 end
 end)
