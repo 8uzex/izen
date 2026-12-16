@@ -1766,6 +1766,7 @@ local S = {
 	InfJump = false, Noclip = false, Spy = false,
 	NoCooldown = false, NoStamina = false, KillAura = false, KillAuraRange = 60,
 	HideMouse = true, FixTouch = true, FpsBoost = false, AntiAFK = true,
+	PunchMethod = "Remote", PunchType = "hook", AuraSkills = false, SpyHideAim = true, LearnSkills = true,
 }
 
 
@@ -1961,6 +1962,215 @@ local function myBody()
 	return c and (vehicleOf(c) or c)
 end
 
+-- ================== REMOTE GAME (MVK) ==================
+-- Lấy từ Remote Spy:
+--   Input:FireServer("Aim", hướng)
+--   Input:FireServer("Hand", "L"/"R", true, hướng, nil, "hook")   -> đấm
+--   MegaDrillAction:FireServer("Twin"/"Cutter"/"Piercer", hướng)   -> skill Drill Mech
+--   MegaDrillAction:FireServer("CutterThrow", hướng ngang)
+--   MegaDrillAction:FireServer("PierceShot", từ, tới, part trúng)
+local function getRemotes()
+	local mvk = game:GetService("ReplicatedStorage"):FindFirstChild("MVK")
+	return mvk and mvk:FindFirstChild("Remotes")
+end
+local function getRemote(name)
+	local r = getRemotes()
+	return r and r:FindFirstChild(name)
+end
+
+local function hitPart(model)
+	local hum = model:FindFirstChildOfClass("Humanoid")
+	return model:FindFirstChild("HumanoidRootPart") or model.PrimaryPart
+		or (hum and hum.RootPart) or model:FindFirstChildWhichIsA("BasePart", true)
+end
+
+-- Hướng từ mecha tới kaiju
+local function aimInfo(body, target)
+	local my = body:GetPivot()
+	local size = body:GetExtentsSize()
+	local from = my.Position + Vector3.new(0, size.Y * 0.35, 0)
+	local part = hitPart(target)
+	local to = part and part.Position or target:GetPivot().Position
+	local dir = (to - from)
+	if dir.Magnitude < 0.01 then dir = my.LookVector end
+	return dir.Unit, from, to, part
+end
+
+local function remoteAim(dir)
+	local r = getRemote("Input")
+	if r then r:FireServer("Aim", dir) end
+end
+
+local punchSide = "L"
+local function remotePunch(body, target)
+	local r = getRemote("Input")
+	if not r then return false end
+	local dir = aimInfo(body, target)
+	r:FireServer("Aim", dir)
+	r:FireServer("Hand", punchSide, true, dir, nil, S.PunchType)
+	task.delay(0.05, function()
+		pcall(function() r:FireServer("Hand", punchSide, false, dir, nil, S.PunchType) end)
+	end)
+	punchSide = (punchSide == "L") and "R" or "L"
+	return true
+end
+
+-- ========= SKILL HỌC TỪ GAME =========
+-- Khi bạn tự dùng skill, script đọc lệnh game gửi lên server (Remote "...Action")
+-- rồi lưu lại thành mẫu. Sau đó Auto Abilities / Kill Aura gửi lại đúng lệnh đó
+-- nhưng đổi hướng/vị trí/mục tiêu thành kaiju. Lưu vào file nên chỉ cần học 1 lần.
+local HttpService = game:GetService("HttpService")
+local SKILL_FILE = "uzex_mvk_skills.json"
+local learned = {} -- [tên mecha][tên skill] = {remote=, n=, args={...}, order=}
+local learnOrder = 0
+local firingSelf = false -- đang tự gửi lệnh thì không học
+local onLearned
+
+local function flat(v)
+	local f = Vector3.new(v.X, 0, v.Z)
+	return f.Magnitude > 0 and f.Unit or Vector3.new(0, 0, -1)
+end
+
+local function mechName()
+	local body = myBody()
+	if not body then return "?" end
+	return tostring(body:GetAttribute("MechName") or body:GetAttribute("Mech") or body.Name)
+end
+
+pcall(function()
+	if isfile and isfile(SKILL_FILE) then
+		learned = HttpService:JSONDecode(readfile(SKILL_FILE)) or {}
+		for _, skills in pairs(learned) do
+			for _, t in pairs(skills) do learnOrder = math.max(learnOrder, t.order or 0) end
+		end
+	end
+end)
+
+local function saveLearned()
+	pcall(function()
+		if writefile then writefile(SKILL_FILE, HttpService:JSONEncode(learned)) end
+	end)
+end
+
+-- Mẫu có sẵn cho Drill Mech (lấy từ log), dùng khi chưa học
+local SEED = {
+	drill = {
+		{"Twin", "MegaDrillAction", {{t = "string", v = "Twin"}, {t = "dir"}}},
+		{"Cutter", "MegaDrillAction", {{t = "string", v = "Cutter"}, {t = "dir"}}},
+		{"CutterThrow", "MegaDrillAction", {{t = "string", v = "CutterThrow"}, {t = "flatdir"}}},
+		{"Piercer", "MegaDrillAction", {{t = "string", v = "Piercer"}, {t = "dir"}}},
+		{"PierceShot", "MegaDrillAction", {{t = "string", v = "PierceShot"}, {t = "pos"}, {t = "pos"}, {t = "inst"}}},
+	},
+}
+
+-- Ghi nhận 1 lệnh skill (gọi từ hook)
+local function learnCall(remote, args)
+	local action = args[1]
+	if type(action) ~= "string" or action == "" then return end
+	local tpl = {remote = remote.Name, n = args.n, args = {}}
+	for i = 1, args.n do
+		local v = args[i]
+		local ty = typeof(v)
+		if ty == "string" or ty == "number" or ty == "boolean" then
+			tpl.args[i] = {t = ty, v = v}
+		elseif ty == "Vector3" then
+			local m = v.Magnitude
+			if m > 0.9 and m < 1.1 then
+				tpl.args[i] = {t = (v.Y == 0) and "flatdir" or "dir"}
+			else
+				tpl.args[i] = {t = "pos"}
+			end
+		elseif ty == "Instance" then
+			tpl.args[i] = {t = "inst"}
+		elseif ty == "CFrame" then
+			tpl.args[i] = {t = "cframe"}
+		else
+			tpl.args[i] = {t = "nil"}
+		end
+	end
+	local mech = mechName()
+	learned[mech] = learned[mech] or {}
+	local isNew = learned[mech][action] == nil
+	if isNew then
+		learnOrder += 1
+		tpl.order = learnOrder
+	else
+		tpl.order = learned[mech][action].order
+	end
+	learned[mech][action] = tpl
+	saveLearned()
+	if isNew then
+		if onLearned then task.spawn(onLearned) end
+		task.spawn(function()
+			log("[!]", "Đã học skill: " .. action .. " (" .. remote.Name .. ") cho " .. mech)
+		end)
+	end
+end
+
+-- Danh sách skill của mecha đang dùng (đã học, hoặc mẫu có sẵn)
+local function skillTemplates()
+	local mech = mechName()
+	local list = {}
+	if learned[mech] then
+		for name, tpl in pairs(learned[mech]) do
+			table.insert(list, {name = name, tpl = tpl})
+		end
+	end
+	if #list == 0 then
+		local lm = vlower(mech)
+		for key, seeds in pairs(SEED) do
+			if lm:find(key, 1, true) then
+				for i, sd in ipairs(seeds) do
+					table.insert(list, {name = sd[1], tpl = {remote = sd[2], n = #sd[3], args = sd[3], order = i}})
+				end
+			end
+		end
+	end
+	table.sort(list, function(a, b) return (a.tpl.order or 0) < (b.tpl.order or 0) end)
+	return list
+end
+
+local function remoteSkillList()
+	local out = {}
+	for _, it in ipairs(skillTemplates()) do table.insert(out, it.name) end
+	return out
+end
+
+local function buildArgs(tpl, dir, from, to, part)
+	local out, posCount = {}, 0
+	for i = 1, tpl.n do
+		local a = tpl.args[i] or tpl.args[tostring(i)]
+		local t = a and a.t
+		if t == "string" or t == "number" or t == "boolean" then out[i] = a.v
+		elseif t == "dir" then out[i] = dir
+		elseif t == "flatdir" then out[i] = flat(dir)
+		elseif t == "pos" then
+			posCount += 1
+			out[i] = (posCount == 1) and from or to
+		elseif t == "inst" then out[i] = part
+		elseif t == "cframe" then out[i] = CFrame.lookAt(from, to)
+		else out[i] = nil end
+	end
+	return out
+end
+
+local function useRemoteSkill(name, body, target)
+	for _, it in ipairs(skillTemplates()) do
+		if it.name == name then
+			local r = getRemote(it.tpl.remote)
+			if not r then return false end
+			local dir, from, to, part = aimInfo(body, target)
+			remoteAim(dir)
+			local args = buildArgs(it.tpl, dir, from, to, part)
+			firingSelf = true
+			pcall(function() r:FireServer(table.unpack(args, 1, it.tpl.n)) end)
+			firingSelf = false
+			return true
+		end
+	end
+	return false
+end
+
 -- ================== AUTO FARM ==================
 local kaijuCache, lastCache = {}, 0
 
@@ -2076,7 +2286,12 @@ end)
 task.spawn(function()
 	local btns, last, warned = {}, 0, false
 	while alive() do
-		if (S.AutoFarm and currentTarget) or (S.KillAura and auraTarget) then
+		local tgt = (S.AutoFarm and currentTarget) or (S.KillAura and auraTarget)
+		local body = tgt and myBody()
+		if tgt and body and S.PunchMethod == "Remote" and getRemote("Input") then
+			pcall(remotePunch, body, tgt)
+			task.wait(1 / math.max(S.PunchRate, 1))
+		elseif tgt then
 			if #btns == 0 or tick() - last > 3 then
 				btns = findButtons(WORDS.Punch)
 				last = tick()
@@ -2118,6 +2333,20 @@ task.spawn(function()
 			end
 		end
 		task.wait(0.15)
+	end
+end)
+
+-- Kill Aura dùng skill (bắn PierceShot... vào kaiju)
+task.spawn(function()
+	while alive() do
+		if S.KillAura and S.AuraSkills and auraTarget then
+			for _, name in ipairs(remoteSkillList()) do
+				if not (S.KillAura and S.AuraSkills and auraTarget) then break end
+				pcall(useSkill, name)
+				task.wait(0.3)
+			end
+		end
+		task.wait(0.5)
 	end
 end)
 
@@ -2248,6 +2477,10 @@ local function scanSkills()
 end
 
 local function useSkill(name)
+	-- 0) Skill gọi thẳng Remote (Drill Mech...)
+	local tgt = currentTarget or auraTarget
+	local body = myBody()
+	if tgt and body and useRemoteSkill(name, body, tgt) then return end
 	-- 1) Nút trên màn hình có tên skill
 	local hit = findButtons({vlower(name)})
 	if #hit > 0 then
@@ -2270,7 +2503,16 @@ task.spawn(function()
 	while alive() do
 		if S.AutoAbilities and (currentTarget or auraTarget) then
 			if #selectedSkills == 0 or table.find(selectedSkills, "All") then
-				for _, b in ipairs(findButtons(WORDS.Skill)) do press(b) end
+				local rs = remoteSkillList()
+				if #rs > 0 then
+					for _, name in ipairs(rs) do
+						if not S.AutoAbilities then break end
+						pcall(useSkill, name)
+						task.wait(0.3)
+					end
+				else
+					for _, b in ipairs(findButtons(WORDS.Skill)) do press(b) end
+				end
 			else
 				for _, name in ipairs(selectedSkills) do
 					if name ~= "All" then pcall(useSkill, name) end
@@ -2470,6 +2712,16 @@ local function startSpy()
 	hooked = true
 	local old
 	local function handler(self, ...)
+		if S.LearnSkills and not firingSelf and getnamecallmethod() == "FireServer" then
+			local okk, isAction = pcall(function()
+				local rem = getRemotes()
+				return rem and self.Parent == rem and self.Name:sub(-6) == "Action"
+			end)
+			if okk and isAction then
+				local remote, args = self, table.pack(...)
+				task.spawn(pcall, learnCall, remote, args)
+			end
+		end
 		if S.Spy then
 			local m = getnamecallmethod()
 			if m == "FireServer" or m == "InvokeServer" then
@@ -2477,11 +2729,17 @@ local function startSpy()
 				local args = table.pack(...)
 				task.spawn(function()
 					local name = remote:GetFullName()
-					if lastLog[name] and tick() - lastLog[name] < 1 then return end
-					lastLog[name] = tick()
+					local first = tostring(args[1])
+					if S.SpyHideAim and (first == "Aim") then return end
+					-- chống spam: mỗi remote + lệnh đầu tiên + tham số bool chỉ log 1 lần/0.5s
+					local key = name .. "|" .. first .. "|" .. tostring(args[3])
+					if lastLog[key] and tick() - lastLog[key] < 0.5 then return end
+					lastLog[key] = tick()
 					local parts = {}
 					for i = 1, args.n do
-						parts[i] = typeof(args[i]) .. ":" .. tostring(args[i])
+						local v = args[i]
+						local str = typeof(v) == "Instance" and v:GetFullName() or tostring(v)
+						parts[i] = typeof(v) .. ":" .. str
 					end
 					log("[SPY]", m, name, "|", table.concat(parts, ", "))
 				end)
@@ -2530,7 +2788,12 @@ local skillDD = Main:CreateDropdown({
 local function refreshSkills(show)
 	local list = scanSkills()
 	local opts = {"All"}
-	for _, n in ipairs(list) do table.insert(opts, n) end
+	for _, n in ipairs(remoteSkillList()) do
+		if not table.find(opts, n) then table.insert(opts, n) end
+	end
+	for _, n in ipairs(list) do
+		if not table.find(opts, n) then table.insert(opts, n) end
+	end
 	skillDD:Refresh(opts, true, true)
 	selectedSkills = skillDD:Get()
 	if #selectedSkills == 0 then
@@ -2542,13 +2805,27 @@ local function refreshSkills(show)
 	end
 end
 Main:CreateButton({ Name = "Refresh Skills", Callback = function() refreshSkills(true) end })
+onLearned = function() pcall(refreshSkills, false) end
+Toggle(Main, "Tự học skill (dùng skill 1 lần)", "LearnSkills", function(on)
+	if on then startSpy() end
+end)
+Main:CreateButton({
+	Name = "Xóa skill đã học (mecha này)",
+	Callback = function()
+		learned[mechName()] = nil
+		saveLearned()
+		refreshSkills(true)
+	end,
+})
 task.delay(2, function() pcall(refreshSkills, false) end)
 Toggle(Main, "Auto Victory", "AutoVictory")
 Toggle(Main, "No Cooldown", "NoCooldown")
 Toggle(Main, "No Stamina Cost", "NoStamina")
 Slider(Main, "Punch Rate", "PunchRate", 1, 30, 1, "/s")
+Dropdown(Main, "Punch Method", "PunchMethod", {"Remote", "Button"})
 Toggle(Main, "Kill Aura", "KillAura")
 Slider(Main, "Kill Aura Range", "KillAuraRange", 10, 500, 5)
+Toggle(Main, "Kill Aura dùng Skill", "AuraSkills")
 Main:CreateSection("Config")
 Dropdown(Main, "Position", "Position", {"Front", "Behind", "Above"})
 Slider(Main, "Distance", "Distance", 0, 30, 0.5)
@@ -2623,6 +2900,36 @@ Tools:CreateButton({
 		notify("Đã in skill, xem ô Log bên dưới")
 	end,
 })
+Tools:CreateButton({
+	Name = "In data MVK + mecha",
+	Callback = function()
+		local function dump(o, depth, maxDepth)
+			local attrs = {}
+			for k, v in pairs(o:GetAttributes()) do table.insert(attrs, k .. "=" .. tostring(v)) end
+			log(string.rep("  ", depth) .. o.Name .. " [" .. o.ClassName .. "]"
+				.. (#attrs > 0 and (" {" .. table.concat(attrs, ", ") .. "}") or ""))
+			if depth < maxDepth then
+				for _, c in ipairs(o:GetChildren()) do dump(c, depth + 1, maxDepth) end
+			end
+		end
+		local mvk = game:GetService("ReplicatedStorage"):FindFirstChild("MVK")
+		log("===== MVK =====")
+		if mvk then dump(mvk, 0, 2) else log("Không thấy ReplicatedStorage.MVK") end
+		local body = myBody()
+		log("===== MECHA: " .. mechName() .. " =====")
+		if body then dump(body, 0, 1) end
+		log("===== SKILL ĐÃ HỌC =====")
+		for _, it in ipairs(skillTemplates()) do
+			local t = {}
+			for i = 1, it.tpl.n do
+				local a = it.tpl.args[i] or it.tpl.args[tostring(i)]
+				t[i] = a and (a.v ~= nil and tostring(a.v) or a.t) or "nil"
+			end
+			log(it.name, "<-", it.tpl.remote, "(" .. table.concat(t, ", ") .. ")")
+		end
+	end,
+})
+Toggle(Tools, "Spy: ẩn lệnh Aim", "SpyHideAim")
 Toggle(Tools, "Remote Spy", "Spy", function(on)
 	if on then startSpy() end
 end)
@@ -2710,6 +3017,9 @@ do
 	for _, line in ipairs(logLines) do logRender(line) end
 end
 
+task.defer(function()
+	if S.LearnSkills then startSpy() end
+end)
 notify("Đã tải xong!", 3)
 
 -- ===== THÊM CHỨC NĂNG CỦA BẠN Ở DƯỚI =====
