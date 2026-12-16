@@ -1765,6 +1765,7 @@ local S = {
 	SpeedOn = false, WalkSpeed = 50, JumpOn = false, JumpPower = 100,
 	InfJump = false, Noclip = false, Spy = false,
 	NoCooldown = false, NoStamina = false, KillAura = false, KillAuraRange = 60,
+	HideMouse = true, FixTouch = true, FpsBoost = false, AntiAFK = true,
 }
 
 
@@ -1792,7 +1793,24 @@ local Window = UzexUI:CreateWindow({
 })
 local gui = Window.Gui
 local function alive() return gui.Parent ~= nil end
+-- ================== LOG ==================
+local LOG_MAX = 300
+local logLines = {}
+local logBox -- ô log trong tab Tools (tạo ở dưới)
+local logRender
+
+local function log(...)
+	local parts = {}
+	for i = 1, select("#", ...) do parts[i] = tostring((select(i, ...))) end
+	local line = os.date("[%H:%M:%S] ") .. table.concat(parts, " ")
+	print(line)
+	table.insert(logLines, line)
+	if #logLines > LOG_MAX then table.remove(logLines, 1) end
+	if logRender then logRender(line) end
+end
+
 local function notify(text, dur)
+	log("[!]", text)
 	UzexUI:Notify({ Title = "UZEX Hub", Content = text, Duration = dur or 4 })
 end
 
@@ -1857,6 +1875,34 @@ local function findButtons(words, exact)
 	return found
 end
 
+-- Giữ nút di chuyển (joystick/nhảy) trên điện thoại
+-- Giả lập bấm chuột làm Roblox tưởng đang dùng chuột nên ẩn nút di chuyển
+local touchControls
+local function fixTouchControls()
+	if not S.FixTouch or not UIS.TouchEnabled then return end
+	pcall(function() UIS.ModalEnabled = false end)
+	local pg = lp:FindFirstChild("PlayerGui")
+	local tg = pg and pg:FindFirstChild("TouchGui")
+	if tg then
+		if not tg.Enabled then tg.Enabled = true end
+		local f = tg:FindFirstChild("TouchControlFrame")
+		if f and not f.Visible then f.Visible = true end
+	end
+	if UIS:GetLastInputType() ~= Enum.UserInputType.Touch then
+		pcall(function()
+			if not touchControls then
+				local ps = lp:FindFirstChild("PlayerScripts")
+				local pm = ps and ps:FindFirstChild("PlayerModule")
+				if pm then touchControls = require(pm):GetControls() end
+			end
+			if touchControls and touchControls.OnLastInputTypeChanged then
+				touchControls:OnLastInputTypeChanged(Enum.UserInputType.Touch)
+			end
+		end)
+	end
+end
+
+local touchId = 0
 local function press(b)
 	if getconnections then
 		for _, sig in ipairs({b.Activated, b.MouseButton1Click, b.MouseButton1Down}) do
@@ -1871,9 +1917,20 @@ local function press(b)
 		end
 	end
 	local p = b.AbsolutePosition + b.AbsoluteSize / 2 + GuiService:GetGuiInset()
+	-- Điện thoại: giả lập CHẠM thay vì chuột (không làm mất nút di chuyển)
+	if UIS.TouchEnabled then
+		touchId = (touchId % 8) + 1
+		local ok = pcall(function()
+			VIM:SendTouchEvent(100 + touchId, 0, p.X, p.Y)
+			task.wait()
+			VIM:SendTouchEvent(100 + touchId, 2, p.X, p.Y)
+		end)
+		if ok then return end
+	end
 	VIM:SendMouseButtonEvent(p.X, p.Y, 0, true, game, 0)
 	task.wait()
 	VIM:SendMouseButtonEvent(p.X, p.Y, 0, false, game, 0)
+	fixTouchControls()
 end
 
 local function topModel(inst)
@@ -2279,8 +2336,120 @@ local noclipConn = RunService.Stepped:Connect(function()
 	end
 end)
 
+task.spawn(function()
+	while alive() do
+		fixTouchControls()
+		task.wait(0.3)
+	end
+end)
+
+-- Ẩn con chuột (hiện ra do giả lập chạm/bấm)
+local mouseConn = RunService.RenderStepped:Connect(function()
+	if S.HideMouse and UIS.MouseIconEnabled then
+		UIS.MouseIconEnabled = false
+	end
+end)
+
+-- ================== FPS BOOST ==================
+local Lighting = game:GetService("Lighting")
+local fpsChanged = {} -- lưu giá trị cũ để tắt thì trả lại
+local fpsAddConn
+
+local function setProp(o, prop, val)
+	local ok, old = pcall(function() return o[prop] end)
+	if ok and old ~= val then
+		table.insert(fpsChanged, {o, prop, old})
+		pcall(function() o[prop] = val end)
+	end
+end
+
+local function boostObj(o)
+	if o:IsDescendantOf(gui) then return end
+	if o:IsA("BasePart") then
+		setProp(o, "Material", Enum.Material.SmoothPlastic)
+		setProp(o, "Reflectance", 0)
+		setProp(o, "CastShadow", false)
+	elseif o:IsA("Decal") or o:IsA("Texture") then
+		setProp(o, "Transparency", 1)
+	elseif o:IsA("ParticleEmitter") or o:IsA("Trail") or o:IsA("Beam")
+		or o:IsA("Smoke") or o:IsA("Fire") or o:IsA("Sparkles") then
+		setProp(o, "Enabled", false)
+	elseif o:IsA("PostEffect") then
+		setProp(o, "Enabled", false)
+	end
+end
+
+local function fpsBoost(on)
+	if on then
+		pcall(function() settings().Rendering.QualityLevel = Enum.QualityLevel.Level01 end)
+		setProp(Lighting, "GlobalShadows", false)
+		setProp(Lighting, "FogEnd", 9e9)
+		local terrain = workspace:FindFirstChildOfClass("Terrain")
+		if terrain then
+			setProp(terrain, "WaterWaveSize", 0)
+			setProp(terrain, "WaterReflectance", 0)
+			setProp(terrain, "WaterTransparency", 1)
+			setProp(terrain, "Decoration", false)
+		end
+		for _, o in ipairs(Lighting:GetChildren()) do boostObj(o) end
+		local all = workspace:GetDescendants()
+		for i, o in ipairs(all) do
+			if not S.FpsBoost then return end
+			boostObj(o)
+			if i % 800 == 0 then task.wait() end
+		end
+		if setfpscap then pcall(setfpscap, 240) end
+		fpsAddConn = workspace.DescendantAdded:Connect(function(o)
+			if S.FpsBoost then task.defer(boostObj, o) end
+		end)
+		notify("Đã bật FPS Boost", 3)
+	else
+		if fpsAddConn then fpsAddConn:Disconnect() fpsAddConn = nil end
+		for i = #fpsChanged, 1, -1 do
+			local c = fpsChanged[i]
+			if c[1] and c[1].Parent ~= nil or c[1] == Lighting then
+				pcall(function() c[1][c[2]] = c[3] end)
+			end
+		end
+		table.clear(fpsChanged)
+		pcall(function() settings().Rendering.QualityLevel = Enum.QualityLevel.Automatic end)
+		if setfpscap then pcall(setfpscap, 60) end
+	end
+end
+
+-- ================== ANTI AFK ==================
+local function afkHandler()
+	if not S.AntiAFK then return end
+	pcall(function()
+		local vu = game:GetService("VirtualUser")
+		vu:CaptureController()
+		vu:ClickButton2(Vector2.new())
+	end)
+	task.wait(0.1)
+	fixTouchControls()
+end
+local afkConn = lp.Idled:Connect(afkHandler)
+
+local function antiAfk(on)
+	-- Tắt luôn bộ đếm AFK của Roblox (nếu executor hỗ trợ)
+	if getconnections then
+		for _, c in ipairs(getconnections(lp.Idled)) do
+			if c.Function ~= afkHandler then
+				pcall(function()
+					if on then c:Disable() else c:Enable() end
+				end)
+			end
+		end
+	end
+end
+
 gui.AncestryChanged:Connect(function()
 	if not alive() then
+		afkConn:Disconnect()
+		if S.FpsBoost then S.FpsBoost = false fpsBoost(false) end
+		antiAfk(false)
+		mouseConn:Disconnect()
+		UIS.MouseIconEnabled = true
 		jumpConn:Disconnect()
 		noclipConn:Disconnect()
 		for k, v in pairs(S) do
@@ -2314,7 +2483,7 @@ local function startSpy()
 					for i = 1, args.n do
 						parts[i] = typeof(args[i]) .. ":" .. tostring(args[i])
 					end
-					print("[SPY]", m, name, "|", table.concat(parts, ", "))
+					log("[SPY]", m, name, "|", table.concat(parts, ", "))
 				end)
 			end
 		end
@@ -2404,52 +2573,142 @@ Toggle(PlayerTab, "JumpPower", "JumpOn")
 Slider(PlayerTab, "Jump", "JumpPower", 50, 300, 5)
 Toggle(PlayerTab, "Infinite Jump", "InfJump")
 Toggle(PlayerTab, "Noclip", "Noclip")
+PlayerTab:CreateSection("Khác")
+Toggle(PlayerTab, "Ẩn con chuột", "HideMouse", function(on)
+	if not on then UIS.MouseIconEnabled = true end
+end)
+Toggle(PlayerTab, "Giữ nút di chuyển", "FixTouch")
+Toggle(PlayerTab, "FPS Boost", "FpsBoost", function(on) fpsBoost(on) end)
+Toggle(PlayerTab, "Anti AFK", "AntiAFK", function(on) antiAfk(on) end)
 
 -- Tools
 local Tools = Window:CreateTab({ Name = "Tools" })
 Tools:CreateSection("Debug")
 Tools:CreateParagraph({
 	Title = "Tìm nút / Remote",
-	Content = "Bấm nút bên dưới rồi mở console (F9) để xem kết quả.",
+	Content = "Bấm nút bên dưới, kết quả hiện ở ô Log cuối tab này.",
 })
 Tools:CreateButton({
 	Name = "In tên nút trên màn hình",
 	Callback = function()
-		print("===== CÁC NÚT =====")
+		log("===== CÁC NÚT =====")
 		local pg = lp:FindFirstChild("PlayerGui")
 		for _, b in ipairs(pg:GetDescendants()) do
 			if b:IsA("GuiButton") and not b:IsDescendantOf(gui) and isShown(b) then
-				print(b:GetFullName(), "|", table.concat(buttonTexts(b), " / "))
+				log(b:GetFullName(), "|", table.concat(buttonTexts(b), " / "))
 			end
 		end
-		notify("Đã in tên nút, mở F9 để xem")
+		notify("Đã in tên nút, xem ô Log bên dưới")
 	end,
 })
 Tools:CreateButton({
 	Name = "In tất cả Remote",
 	Callback = function()
-		print("===== REMOTES =====")
+		log("===== REMOTES =====")
 		for _, r in ipairs(game:GetService("ReplicatedStorage"):GetDescendants()) do
 			if r:IsA("RemoteEvent") or r:IsA("RemoteFunction") or r:IsA("UnreliableRemoteEvent") then
-				print(r.ClassName, r:GetFullName())
+				log(r.ClassName, r:GetFullName())
 			end
 		end
-		notify("Đã in Remote, mở F9 để xem")
+		notify("Đã in Remote, xem ô Log bên dưới")
 	end,
 })
 Tools:CreateButton({
 	Name = "In data Skills",
 	Callback = function()
-		print("===== SKILLS =====")
+		log("===== SKILLS =====")
 		for _, n in ipairs(scanSkills()) do
-			print(n, "<-", skillSource[n])
+			log(n, "<-", skillSource[n])
 		end
-		notify("Đã in skill, mở F9 để xem")
+		notify("Đã in skill, xem ô Log bên dưới")
 	end,
 })
 Toggle(Tools, "Remote Spy", "Spy", function(on)
 	if on then startSpy() end
 end)
+
+-- Ô LOG
+Tools:CreateSection("Log")
+Tools:CreateButton({
+	Name = "Copy Log",
+	Callback = function()
+		local text = table.concat(logLines, "\n")
+		if setclipboard then
+			pcall(setclipboard, text)
+			notify("Đã copy " .. #logLines .. " dòng log", 3)
+		else
+			notify("Executor không hỗ trợ copy", 3)
+		end
+	end,
+})
+Tools:CreateButton({
+	Name = "Xóa Log",
+	Callback = function()
+		table.clear(logLines)
+		if logBox then
+			for _, c in ipairs(logBox:GetChildren()) do
+				if c:IsA("TextLabel") then c:Destroy() end
+			end
+		end
+	end,
+})
+
+do
+	local holder = Instance.new("Frame")
+	holder.Size = UDim2.new(1, 0, 0, 220)
+	holder.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
+	holder.BorderSizePixel = 0
+	holder.Parent = Tools.Page
+	Instance.new("UICorner", holder).CornerRadius = UDim.new(0, 10)
+	local st = Instance.new("UIStroke", holder)
+	st.Color = Color3.fromRGB(255, 255, 255)
+	st.Transparency = 0.9
+
+	logBox = Instance.new("ScrollingFrame")
+	logBox.Size = UDim2.new(1, -12, 1, -12)
+	logBox.Position = UDim2.fromOffset(6, 6)
+	logBox.BackgroundTransparency = 1
+	logBox.BorderSizePixel = 0
+	logBox.ScrollBarThickness = 4
+	logBox.CanvasSize = UDim2.new()
+	logBox.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	logBox.Parent = holder
+	local layout = Instance.new("UIListLayout", logBox)
+	layout.Padding = UDim.new(0, 2)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+
+	local n = 0
+	logRender = function(line)
+		if not logBox.Parent then return end
+		n += 1
+		local l = Instance.new("TextLabel")
+		l.LayoutOrder = n
+		l.Size = UDim2.new(1, -6, 0, 0)
+		l.AutomaticSize = Enum.AutomaticSize.Y
+		l.BackgroundTransparency = 1
+		l.Font = Enum.Font.Code
+		l.TextSize = 12
+		l.TextWrapped = true
+		l.TextXAlignment = Enum.TextXAlignment.Left
+		l.TextColor3 = line:find("[SPY]", 1, true) and Color3.fromRGB(120, 200, 255)
+			or line:find("[!]", 1, true) and Color3.fromRGB(236, 190, 80)
+			or Color3.fromRGB(220, 220, 220)
+		l.Text = line
+		l.Parent = logBox
+		local labels = {}
+		for _, c in ipairs(logBox:GetChildren()) do
+			if c:IsA("TextLabel") then table.insert(labels, c) end
+		end
+		if #labels > LOG_MAX then
+			table.sort(labels, function(a, b) return a.LayoutOrder < b.LayoutOrder end)
+			labels[1]:Destroy()
+		end
+		task.defer(function()
+			logBox.CanvasPosition = Vector2.new(0, math.max(0, logBox.AbsoluteCanvasSize.Y - logBox.AbsoluteSize.Y))
+		end)
+	end
+	for _, line in ipairs(logLines) do logRender(line) end
+end
 
 notify("Đã tải xong!", 3)
 
