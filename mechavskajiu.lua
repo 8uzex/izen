@@ -1766,7 +1766,7 @@ local S = {
 	InfJump = false, Noclip = false, Spy = false,
 	NoCooldown = false, NoStamina = false, KillAura = false, KillAuraRange = 60,
 	HideMouse = true, FixTouch = true, FpsBoost = false, AntiAFK = true,
-	PunchMethod = "Remote", PunchType = "hook", AuraSkills = false, SpyHideAim = true, LearnSkills = true,
+	PunchMethod = "Remote", PunchType = "hook", AuraSkills = false, SpyHideAim = true, LearnSkills = true, GodMode = false,
 }
 
 
@@ -1965,7 +1965,9 @@ end
 -- ================== REMOTE GAME (MVK) ==================
 -- Lấy từ Remote Spy:
 --   Input:FireServer("Aim", hướng)
---   Input:FireServer("Hand", "L"/"R", true, hướng, nil, "hook")   -> đấm
+--   Input:FireServer("Hand", "L"/"R", true, hướng, nil, "hook"/"upper"/"slam") -> nhấn đấm
+--   Input:FireServer("Hand", "L"/"R", false, hướng)                -> thả tay
+--   KaijuStrikeMe:FireServer(kaiju, part bị trúng, vị trí)        -> client báo bị kaiju đánh
 --   MegaDrillAction:FireServer("Twin"/"Cutter"/"Piercer", hướng)   -> skill Drill Mech
 --   MegaDrillAction:FireServer("CutterThrow", hướng ngang)
 --   MegaDrillAction:FireServer("PierceShot", từ, tới, part trúng)
@@ -2007,9 +2009,16 @@ local function remotePunch(body, target)
 	if not r then return false end
 	local dir = aimInfo(body, target)
 	r:FireServer("Aim", dir)
-	r:FireServer("Hand", punchSide, true, dir, nil, S.PunchType)
-	task.delay(0.05, function()
-		pcall(function() r:FireServer("Hand", punchSide, false, dir, nil, S.PunchType) end)
+	local ptype = S.PunchType
+	if ptype == "Random" then
+		local types = {"hook", "upper", "slam"}
+		ptype = types[math.random(1, #types)]
+	end
+	local side = punchSide
+	r:FireServer("Hand", side, true, dir, nil, ptype)
+	task.delay(0.08, function()
+		-- game thả tay chỉ gửi 4 tham số
+		pcall(function() r:FireServer("Hand", side, false, dir) end)
 	end)
 	punchSide = (punchSide == "L") and "R" or "L"
 	return true
@@ -2712,6 +2721,11 @@ local function startSpy()
 	hooked = true
 	local old
 	local function handler(self, ...)
+		-- God Mode: chặn lệnh "kaiju đánh trúng tôi"
+		if S.GodMode and getnamecallmethod() == "FireServer" then
+			local okk, isStrike = pcall(function() return self.Name == "KaijuStrikeMe" end)
+			if okk and isStrike then return nil end
+		end
 		if S.LearnSkills and not firingSelf and getnamecallmethod() == "FireServer" then
 			local okk, isAction = pcall(function()
 				local rem = getRemotes()
@@ -2823,6 +2837,13 @@ Toggle(Main, "No Cooldown", "NoCooldown")
 Toggle(Main, "No Stamina Cost", "NoStamina")
 Slider(Main, "Punch Rate", "PunchRate", 1, 30, 1, "/s")
 Dropdown(Main, "Punch Method", "PunchMethod", {"Remote", "Button"})
+Dropdown(Main, "Punch Type", "PunchType", {"hook", "upper", "slam", "Random"})
+Toggle(Main, "God Mode (chặn kaiju đánh)", "GodMode", function(on)
+	if on then
+		startSpy()
+		if not hookmetamethod then notify("Executor không hỗ trợ, God Mode không chạy", 5) end
+	end
+end)
 Toggle(Main, "Kill Aura", "KillAura")
 Slider(Main, "Kill Aura Range", "KillAuraRange", 10, 500, 5)
 Toggle(Main, "Kill Aura dùng Skill", "AuraSkills")
