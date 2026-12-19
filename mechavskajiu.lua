@@ -1757,10 +1757,11 @@ local lp = Players.LocalPlayer
 local S = {
 	FpsBoost = false,
 	AntiAFK = true,
-	AutoSkills = false,
-	SkillKeys = {"R", "X", "Z", "T", "G"},
-	SkillDelay = 0.3, -- nghỉ giữa 2 skill (giây)
-	HoldTime = 0.1,   -- giữ phím bao lâu (giây)
+	-- Anti Admin / Staff / Mod
+	AntiAdmin = false,
+	AdminMinRank = 200,           -- rank trong group game >= số này thì coi là staff
+	AdminCheckRoblox = true,      -- phát hiện nhân viên Roblox
+	AdminExtra = "",              -- tên hoặc ID thêm, cách nhau bằng dấu phẩy
 }
 
 -- ================== TẠO WINDOW ==================
@@ -1805,94 +1806,149 @@ local function fixTouchControls()
 	end
 end
 
--- ================== AUTO SKILLS (R X Z T G) ==================
-local VIM = game:GetService("VirtualInputManager")
-
-local function pressKey(keyName)
-	local key = Enum.KeyCode[keyName]
-	if not key then return end
-	VIM:SendKeyEvent(true, key, false, game)
-	task.wait(S.HoldTime)
-	VIM:SendKeyEvent(false, key, false, game)
-end
-
-task.spawn(function()
-	while alive() do
-		if S.AutoSkills and #S.SkillKeys > 0 then
-			for _, k in ipairs(S.SkillKeys) do
-				if not S.AutoSkills then break end
-				pcall(pressKey, k)
-				task.wait(S.SkillDelay)
-			end
-			-- bấm phím làm Roblox tưởng dùng bàn phím -> bật lại joystick
-			fixTouchControls()
-		else
-			task.wait(0.2)
-		end
-	end
-end)
-
--- ================== FPS BOOST ==================
+-- ================== FPS BOOST (giảm lag tối đa) ==================
 local fpsChanged = {} -- lưu giá trị cũ để tắt thì trả lại
-local fpsAddConn
+local fpsRemoved = {} -- vật bị gỡ ra (để tắt thì gắn lại)
+local fpsConns = {}
 
 local function setProp(o, prop, val)
 	local ok, old = pcall(function() return o[prop] end)
 	if ok and old ~= val then
-		table.insert(fpsChanged, {o, prop, old})
-		pcall(function() o[prop] = val end)
+		local done = pcall(function() o[prop] = val end)
+		if done then table.insert(fpsChanged, {o, prop, old}) end
 	end
 end
 
+local function setHidden(o, prop, val)
+	if not sethiddenproperty then return end
+	local old
+	if gethiddenproperty then
+		local ok, v = pcall(gethiddenproperty, o, prop)
+		if ok then old = v end
+	end
+	if pcall(sethiddenproperty, o, prop, val) and old ~= nil then
+		table.insert(fpsChanged, {o, prop, old, true})
+	end
+end
+
+local function removeObj(o)
+	local parent = o.Parent
+	if parent and pcall(function() o.Parent = nil end) then
+		table.insert(fpsRemoved, {o, parent})
+	end
+end
+
+local function isMyGui(o)
+	return o:IsDescendantOf(gui)
+end
+
 local function boostObj(o)
-	if o:IsDescendantOf(gui) then return end
+	if isMyGui(o) then return end
 	if o:IsA("BasePart") then
 		setProp(o, "Material", Enum.Material.SmoothPlastic)
 		setProp(o, "Reflectance", 0)
 		setProp(o, "CastShadow", false)
+		if o:IsA("MeshPart") then
+			setProp(o, "TextureID", "")
+			setProp(o, "RenderFidelity", Enum.RenderFidelity.Performance)
+		end
+	elseif o:IsA("SpecialMesh") then
+		setProp(o, "TextureId", "")
 	elseif o:IsA("Decal") or o:IsA("Texture") then
 		setProp(o, "Transparency", 1)
+	elseif o:IsA("SurfaceAppearance") or o:IsA("MaterialVariant") then
+		removeObj(o)
 	elseif o:IsA("ParticleEmitter") or o:IsA("Trail") or o:IsA("Beam")
 		or o:IsA("Smoke") or o:IsA("Fire") or o:IsA("Sparkles") then
 		setProp(o, "Enabled", false)
-	elseif o:IsA("PostEffect") then
+	elseif o:IsA("Light") then -- PointLight, SpotLight, SurfaceLight
 		setProp(o, "Enabled", false)
+		setProp(o, "Shadows", false)
+	elseif o:IsA("Highlight") or o:IsA("SelectionBox") then
+		setProp(o, "Enabled", false)
+		setProp(o, "Visible", false)
+	elseif o:IsA("Explosion") then
+		setProp(o, "Visible", false)
+	elseif o:IsA("PostEffect") then -- Bloom, Blur, ColorCorrection, SunRays, DepthOfField
+		setProp(o, "Enabled", false)
+	elseif o:IsA("Atmosphere") or o:IsA("Sky") or o:IsA("Clouds") then
+		removeObj(o)
 	end
 end
 
 local function fpsBoost(on)
 	if on then
+		-- Chất lượng đồ họa thấp nhất
 		pcall(function() settings().Rendering.QualityLevel = Enum.QualityLevel.Level01 end)
+		pcall(function() settings().Rendering.MeshPartDetailLevel = Enum.MeshPartDetailLevel.Level04 end)
+		pcall(function() settings().Rendering.EagerBulkExecution = false end)
+		pcall(function()
+			UserSettings():GetService("UserGameSettings").SavedQualityLevel = Enum.SavedQualitySetting.QualityLevel1
+		end)
+
+		-- Ánh sáng & bóng tối
+		setHidden(Lighting, "Technology", Enum.Technology.Compatibility)
 		setProp(Lighting, "GlobalShadows", false)
+		setProp(Lighting, "ShadowSoftness", 0)
+		setProp(Lighting, "EnvironmentDiffuseScale", 0)
+		setProp(Lighting, "EnvironmentSpecularScale", 0)
+		setProp(Lighting, "Brightness", 1)
+		setProp(Lighting, "ExposureCompensation", 0)
+		setProp(Lighting, "Ambient", Color3.fromRGB(150, 150, 150))        -- hết tối
+		setProp(Lighting, "OutdoorAmbient", Color3.fromRGB(150, 150, 150))
+		setProp(Lighting, "FogStart", 9e9)
 		setProp(Lighting, "FogEnd", 9e9)
+
+		-- Địa hình & nước
 		local terrain = workspace:FindFirstChildOfClass("Terrain")
 		if terrain then
 			setProp(terrain, "WaterWaveSize", 0)
+			setProp(terrain, "WaterWaveSpeed", 0)
 			setProp(terrain, "WaterReflectance", 0)
 			setProp(terrain, "WaterTransparency", 1)
-			setProp(terrain, "Decoration", false)
+			setHidden(terrain, "Decoration", false) -- cỏ
 		end
-		for _, o in ipairs(Lighting:GetChildren()) do boostObj(o) end
+
+		-- Hiệu ứng trong Lighting (Bloom, Blur, Sky, Atmosphere...)
+		for _, o in ipairs(Lighting:GetDescendants()) do boostObj(o) end
+		table.insert(fpsConns, Lighting.DescendantAdded:Connect(function(o)
+			if S.FpsBoost then task.defer(boostObj, o) end
+		end))
+
+		-- Toàn bộ map
 		local all = workspace:GetDescendants()
 		for i, o in ipairs(all) do
 			if not S.FpsBoost then return end
 			boostObj(o)
 			if i % 800 == 0 then task.wait() end
 		end
-		if setfpscap then pcall(setfpscap, 240) end
-		fpsAddConn = workspace.DescendantAdded:Connect(function(o)
+		table.insert(fpsConns, workspace.DescendantAdded:Connect(function(o)
 			if S.FpsBoost then task.defer(boostObj, o) end
-		end)
-		notify("Đã bật FPS Boost", 3)
+		end))
+
+		if setfpscap then pcall(setfpscap, 999) end
+		notify("Đã bật FPS Boost (tối đa)", 3)
 	else
-		if fpsAddConn then fpsAddConn:Disconnect() fpsAddConn = nil end
+		for _, c in ipairs(fpsConns) do c:Disconnect() end
+		table.clear(fpsConns)
 		for i = #fpsChanged, 1, -1 do
 			local c = fpsChanged[i]
-			if c[1] == Lighting or (c[1] and c[1].Parent ~= nil) then
-				pcall(function() c[1][c[2]] = c[3] end)
+			if c[1] == Lighting or c[1] == workspace.Terrain or (c[1] and c[1].Parent ~= nil) then
+				if c[4] then
+					pcall(sethiddenproperty, c[1], c[2], c[3])
+				else
+					pcall(function() c[1][c[2]] = c[3] end)
+				end
 			end
 		end
 		table.clear(fpsChanged)
+		for i = #fpsRemoved, 1, -1 do
+			local r = fpsRemoved[i]
+			if r[2] and (r[2] == Lighting or r[2].Parent ~= nil) then
+				pcall(function() r[1].Parent = r[2] end)
+			end
+		end
+		table.clear(fpsRemoved)
 		pcall(function() settings().Rendering.QualityLevel = Enum.QualityLevel.Automatic end)
 		if setfpscap then pcall(setfpscap, 60) end
 	end
@@ -1924,10 +1980,95 @@ local function antiAfk(on)
 	end
 end
 
+-- ================== ANTI ADMIN / STAFF / MOD ==================
+local ROBLOX_STAFF_GROUP = 1200769 -- group nhân viên Roblox
+
+-- Lấy chủ game + group của game (chạy 1 lần)
+local gameGroupId, gameOwnerId
+task.spawn(function()
+	if game.CreatorType == Enum.CreatorType.Group then
+		gameGroupId = game.CreatorId
+		pcall(function()
+			local info = game:GetService("GroupService"):GetGroupInfoAsync(gameGroupId)
+			gameOwnerId = info and info.Owner and info.Owner.Id
+		end)
+	else
+		gameOwnerId = game.CreatorId
+	end
+end)
+
+local adminCache = {} -- [UserId] = lý do (hoặc false nếu bình thường)
+
+local function inExtraList(p)
+	for item in string.gmatch(S.AdminExtra or "", "[^,]+") do
+		item = item:gsub("^%s+", ""):gsub("%s+$", ""):lower()
+		if item ~= "" and (item == p.Name:lower() or item == p.DisplayName:lower()
+			or item == tostring(p.UserId)) then
+			return true
+		end
+	end
+	return false
+end
+
+-- Trả về lý do nếu là admin/staff/mod, không thì nil
+local function getAdminReason(p)
+	if p == lp then return nil end
+	if inExtraList(p) then return "trong danh sách" end
+	if adminCache[p.UserId] ~= nil then return adminCache[p.UserId] or nil end
+
+	local reason = false
+	if gameOwnerId and p.UserId == gameOwnerId then
+		reason = "chủ game"
+	end
+	if not reason and gameGroupId then
+		local ok, rank = pcall(p.GetRankInGroup, p, gameGroupId)
+		if ok and rank and rank >= S.AdminMinRank then
+			local _, role = pcall(p.GetRoleInGroup, p, gameGroupId)
+			reason = "staff group - " .. tostring(role or "?") .. " (rank " .. rank .. ")"
+		end
+	end
+	if not reason and S.AdminCheckRoblox then
+		local ok, isStaff = pcall(p.IsInGroup, p, ROBLOX_STAFF_GROUP)
+		if ok and isStaff then reason = "nhân viên Roblox" end
+	end
+	adminCache[p.UserId] = reason
+	return reason or nil
+end
+
+local function onAdminFound(p, reason)
+	lp:Kick("UZEX Hub - Phát hiện quản trị viên: " .. p.Name .. " (" .. reason .. ")")
+end
+
+local function checkPlayer(p)
+	if not S.AntiAdmin or not alive() then return end
+	local reason = getAdminReason(p)
+	if reason and S.AntiAdmin then onAdminFound(p, reason) end
+end
+
+local function scanAll()
+	for _, p in ipairs(Players:GetPlayers()) do
+		if not S.AntiAdmin then return end
+		task.spawn(checkPlayer, p)
+	end
+end
+
+local adminConn = Players.PlayerAdded:Connect(function(p)
+	task.wait(1) -- chờ dữ liệu người chơi tải xong
+	checkPlayer(p)
+end)
+
+local function antiAdmin(on)
+	if on then
+		notify("Đã bật Anti Admin", 3)
+		scanAll()
+	end
+end
+
 -- Đóng menu thì trả mọi thứ về như cũ
 gui.AncestryChanged:Connect(function()
 	if not alive() then
-		S.AutoSkills = false
+		S.AntiAdmin = false
+		adminConn:Disconnect()
 		afkConn:Disconnect()
 		antiAfk(false)
 		if S.FpsBoost then
@@ -1964,20 +2105,43 @@ end
 
 -- ================== TẠO TAB ==================
 local Main = Window:CreateTab({ Name = "Main" })
-Main:CreateSection("Skills")
-Toggle(Main, "Auto Skills (spam)", "AutoSkills")
-Main:CreateDropdown({
-	Name = "Phím skill",
-	Options = {"R", "X", "Z", "T", "G"},
-	CurrentOption = S.SkillKeys,
-	MultipleOptions = true,
-	Callback = function(list) S.SkillKeys = list end,
-})
-Slider(Main, "Nghỉ giữa skill", "SkillDelay", 0, 3, 0.1, "s")
-Slider(Main, "Giữ phím", "HoldTime", 0.05, 2, 0.05, "s")
 Main:CreateSection("Khác")
 Toggle(Main, "FPS Boost", "FpsBoost", function(on) fpsBoost(on) end)
 Toggle(Main, "Anti AFK", "AntiAFK", function(on) antiAfk(on) end)
+
+Main:CreateSection("Anti Admin / Staff / Mod")
+Toggle(Main, "Chống quản trị viên", "AntiAdmin", function(on) antiAdmin(on) end)
+Main:CreateSlider({
+	Name = "Rank staff tối thiểu", Range = {1, 255}, Increment = 1, CurrentValue = S.AdminMinRank,
+	Callback = function(v)
+		S.AdminMinRank = v
+		table.clear(adminCache)
+	end,
+})
+Toggle(Main, "Phát hiện nhân viên Roblox", "AdminCheckRoblox", function()
+	table.clear(adminCache) -- đổi cài đặt thì kiểm tra lại từ đầu
+end)
+Main:CreateInput({
+	Name = "Thêm tên / ID",
+	Placeholder = "tên1, 123456, ...",
+	CurrentValue = S.AdminExtra,
+	Callback = function(v) S.AdminExtra = v end,
+})
+Main:CreateButton({
+	Name = "Quét server ngay",
+	Callback = function()
+		table.clear(adminCache)
+		local found = 0
+		for _, p in ipairs(Players:GetPlayers()) do
+			local r = getAdminReason(p)
+			if r then
+				found = found + 1
+				notify("Phát hiện quản trị viên: " .. p.Name .. " (" .. r .. ")", 8)
+			end
+		end
+		if found == 0 then notify("Không có admin/staff trong server", 4) end
+	end,
+})
 
 notify("Đã tải xong!", 3)
 
