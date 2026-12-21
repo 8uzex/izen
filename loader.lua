@@ -4242,6 +4242,7 @@ local airRatchetY = nil
 local lastRatchetIdx = 1
 local runTrack = nil
 local runSpeedNow, slowSince = 1, nil
+local runAnimScript = nil
 local function UpdateRunAnim(char, hum, hrp)
 if not runTrack then
 local id, from = nil, nil
@@ -4292,26 +4293,27 @@ runTrack.Priority = Enum.AnimationPriority.Action
 runSpeedNow = 1
 slowSince = nil
 end
-local v = hrp.AssemblyLinearVelocity
-local sp = Vector3.new(v.X, 0, v.Z).Magnitude
+-- Tắt script Animate của nhân vật trong lúc chạy để không có animation nào chen vào
+local animScript = char:FindFirstChild("Animate")
+if animScript and not animScript.Disabled then
+pcall(function() animScript.Disabled = true end)
+runAnimScript = animScript
+end
+local animator = hum:FindFirstChildOfClass("Animator")
+if animator then
+for _, t in ipairs(animator:GetPlayingAnimationTracks()) do
+if t ~= runTrack then pcall(function() t:Stop(0.1) end) end
+end
+end
+-- Chạy liên tục suốt màn, không tắt/bật lại
+if not runTrack.IsPlaying then runTrack:Play(0.2, 1, runSpeedNow) end
 local now = os.clock()
-if sp > 1 then
-slowSince = nil
-if not runTrack.IsPlaying then runTrack:Play(0.25, 1, runSpeedNow) end
-local want = math.clamp(math.max(sp, hum.WalkSpeed * 0.8) / 16, 0.8, 2.2)
-runSpeedNow = runSpeedNow + (want - runSpeedNow) * 0.15
-if math.abs(runTrack.Speed - runSpeedNow) > 0.05 then runTrack:AdjustSpeed(runSpeedNow) end
-else
-slowSince = slowSince or now
-if runTrack.IsPlaying and now - slowSince > 0.5 then runTrack:Stop(0.3) end
+if now - (slowSince or 0) > 0.3 then
+slowSince = now
+local want = math.clamp(hum.WalkSpeed / 16, 0.9, 2)
+runSpeedNow = runSpeedNow + (want - runSpeedNow) * 0.5
+if math.abs(runTrack.Speed - runSpeedNow) > 0.1 then runTrack:AdjustSpeed(runSpeedNow) end
 end
-pcall(function()
-for _, t in ipairs(hum:FindFirstChildOfClass("Animator"):GetPlayingAnimationTracks()) do
-if t ~= runTrack and t.Priority == Enum.AnimationPriority.Core and runTrack.IsPlaying then
-if t.WeightTarget > 0.05 then t:AdjustWeight(0.01, 0.2) end
-end
-end
-end)
 end
 local function destroyAirPad()
 if padConn then
@@ -4539,6 +4541,10 @@ local h = c and c:FindFirstChildOfClass("Humanoid")
 local an = h and h:FindFirstChildOfClass("Animator")
 for _, t in ipairs(an and an:GetPlayingAnimationTracks() or {}) do t:AdjustWeight(1, 0.2) end
 end)
+if runAnimScript then
+pcall(function() runAnimScript.Disabled = false end)
+runAnimScript = nil
+end
 local char = LocalPlayer.Character
 local hrp = char and char:FindFirstChild("HumanoidRootPart")
 local hum = char and char:FindFirstChildOfClass("Humanoid")
