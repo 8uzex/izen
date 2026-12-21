@@ -2989,9 +2989,6 @@ end
 return triggered
 end
 local getupval = (debug and debug.getupvalue) or getupvalue
-RunService.RenderStepped:Connect(function(dt)
-if dt > 0 and dt < 0.1 then UzexFilter.P2FrameDt = (UzexFilter.P2FrameDt or dt) * 0.8 + dt * 0.2 end
-end)
 local function StepPhase2MiniGame()
 if UzexFilter.BuddhaUntil and os.clock() < UzexFilter.BuddhaUntil then return end
 if not BossFightBar or not BossFightBar.Visible then
@@ -3010,7 +3007,7 @@ local hbW = hitbox.Size.X.Scale
 local hbLeft = hitbox.Position.X.Scale - hbW * hitbox.AnchorPoint.X
 local now = os.clock()
 table.insert(phase2BarHistory, { t = now, x = barCenter })
-while #phase2BarHistory > 1 and (now - phase2BarHistory[1].t) > 0.06 do
+while #phase2BarHistory > 1 and (now - phase2BarHistory[1].t) > 0.15 do
 table.remove(phase2BarHistory, 1)
 end
 local hitDelay = math.max(tonumber(Config.BossHitDelay) or 35, 35) / 1000
@@ -3034,21 +3031,13 @@ local u15 = getupval(fn, 9)
 if u12 == true and type(u14) == "number" and type(u27) == "number" and type(u26) == "number" and type(u1) == "number" and type(u25) == "number" and type(u23) == "number" and type(u2) == "number" and type(u15) == "number" then
 if math.abs(u2 - hbW) < 0.005 and math.abs(u15 - hbLeft) < 0.005 then
 handledViaUpval = true
-local function BarPosAt(t)
-local v91 = (t - u27) % u26 * u1
+local v91 = (now - 0.025 - u27) % u26 * u1
 if u25 < v91 then
 v91 = u25 * 2 - v91
 end
-return u23 + v91
-end
-local lead = (tonumber(Config.BarLead) or 30) / 1000
-local frameDt = math.clamp(UzexFilter.P2FrameDt or 0.016, 0.005, 0.05)
-local pNow = BarPosAt(now + lead)
-local pNext = BarPosAt(now + lead + frameDt)
-local zl, zr = u15 + u2 * 0.15, u15 + u2 * 0.85
-local zc = u15 + u2 * 0.5
-local inZone = (pNow >= zl and pNow <= zr)
-or ((pNow - zc) * (pNext - zc) < 0 and math.abs(pNext - pNow) < u25)
+local v92 = u23 + v91
+local v93 = u2 * 0.3
+local inZone = v92 >= (u15 - v93 * 0.8) and v92 <= (u15 + u2 + v93 * 0.8)
 if UzexFilter.P2Locked and (not inZone or now - UzexFilter.P2LockTick > 0.6) then
 UzexFilter.P2Locked = false
 end
@@ -3068,16 +3057,15 @@ end)
 end
 if handledViaUpval then return end
 if now - lastPhase2HitTick < hitDelay then return end
-local vel = 0
-local h1 = phase2BarHistory[1]
-if h1 and now - h1.t > 0.01 then vel = (barCenter - h1.x) / (now - h1.t) end
-local lead = (tonumber(Config.BarLead) or 30) / 1000
-local frameDt = math.clamp(UzexFilter.P2FrameDt or 0.016, 0.005, 0.05)
-local evalX = barCenter + vel * lead
-local nextX = evalX + vel * frameDt
-local zc = hbLeft + hbW * 0.5
-if (evalX - zc) * (nextX - zc) < 0 then evalX = zc end
-local pad = -hbW * 0.15
+local evalX = barCenter
+local targetTime = now - 0.041
+for i = #phase2BarHistory, 1, -1 do
+if phase2BarHistory[i].t <= targetTime then
+evalX = phase2BarHistory[i].x
+break
+end
+end
+local pad = hbW * 0.2
 local badBox = BossFightBar:FindFirstChild("HitboxBad")
 if badBox and badBox.Visible then
 local badW = badBox.Size.X.Scale
@@ -3340,7 +3328,6 @@ if not hasCircle then return end
 end
 local last = {}
 for _, g in ipairs(nodes) do last[g] = g.AbsoluteSize.X end
-UzexFilter.BuddhaUntil = os.clock() + 45
 EC.notes[label] = { label = label, top = top, nodes = nodes, last = last, shrunk = {}, born = now, lastT = now,
 labelW = lw, ring = nil, speed = 0, stop = 0, everShrink = false, done = false, isNum = isNum }
 ecLog(string.format("phát hiện %s | chữ \"%s\" %dpx | %d phần tử theo dõi", top:GetFullName(), txt, lw, #nodes))
@@ -3375,6 +3362,7 @@ local now = os.clock()
 EC.lastClick = now
 local life = now - n.born
 if n.everShrink then
+UzexFilter.BuddhaUntil = now + 45
 EC.avgLife = EC.avgLife and (EC.avgLife * 0.7 + life * 0.3) or life
 end
 local label, top = n.label, n.top
@@ -3450,12 +3438,12 @@ elseif n.ring then
 n.stop = n.stop + 1
 end
 if not n.everShrink then
-if n.isNum and not EC.avgLife then
-if now - n.born > 2 then EC.notes[key] = nil end
-return
+local buddha = UzexFilter.BuddhaUntil and now < UzexFilter.BuddhaUntil
+if buddha and EC.avgLife and now - n.born >= EC.avgLife then
+ClickNote(n, "đoán theo nhịp đã học")
+elseif now - n.born > 2 then
+EC.notes[key] = nil
 end
-local wait = EC.avgLife or ((tonumber(Config.EClickDelay) or 450) / 1000)
-if now - n.born >= wait then ClickNote(n, EC.avgLife and "đoán theo nhịp đã học" or "dự phòng") end
 return
 end
 local ring = n.ring
@@ -3768,7 +3756,7 @@ return true
 end
 local function IsChaseText(t)
 t = string.lower(t or "")
-return string.find(t, "studs behind", 1, true) ~= nil or (string.find(t, "boss", 1, true) ~= nil and string.find(t, "stud", 1, true) ~= nil)
+return string.find(t, "studs behind", 1, true) ~= nil
 end
 local function ChaseActive()
 local l = TG.chaseLabel
@@ -3926,18 +3914,83 @@ TG.bg.CFrame = CFrame.lookAt(pos, pos + dir)
 end
 end
 end
+local function BossHeading(hrp)
+local best, bestD = nil, math.huge
+for _, m in ipairs(workspace:GetDescendants()) do
+if m:IsA("Model") then
+local n = string.lower(m.Name)
+if (string.find(n, "tiger", 1, true) or string.find(n, "jiaolong", 1, true)) and not m:IsDescendantOf(LocalPlayer.Character) then
+local p = m.PrimaryPart or m:FindFirstChild("HumanoidRootPart") or m:FindFirstChildWhichIsA("BasePart", true)
+if p then
+local d = (p.Position - hrp.Position).Magnitude
+if d < bestD and d < 600 then best, bestD = p, d end
+end
+end
+end
+end
+if best then
+tLog("thấy boss:", best:GetFullName(), "cách", math.floor(bestD))
+return Flat(hrp.Position - best.Position), best
+end
+return nil
+end
+local function PickIsland(pos, feetY, startPos, bossPart, curPart, visited, char)
+local op = OverlapParams.new()
+op.FilterType = Enum.RaycastFilterType.Exclude
+op.FilterDescendantsInstances = { char }
+local parts = workspace:GetPartBoundsInRadius(pos, 70, op)
+local best, bestScore, bestHit = nil, math.huge, nil
+local tops = {}
+for _, part in ipairs(parts) do
+if part:IsA("BasePart") and part.CanCollide and not part:IsA("Terrain") then
+local c = part.Position
+local flat = Vector3.new(c.X - pos.X, 0, c.Z - pos.Z)
+local d = flat.Magnitude
+if d > 4 and d < 66 then
+local hit = Ground(c.X, c.Z, feetY + 22, 45)
+if hit and not tops[hit.Instance] and hit.Instance ~= curPart and not visited[hit.Instance]
+and hit.Position.Y >= feetY - 8 and hit.Position.Y <= feetY + 10 then
+tops[hit.Instance] = true
+local hp = hit.Position
+local forward
+if bossPart and bossPart.Parent then
+local bp = bossPart.Position
+forward = Vector3.new(hp.X - bp.X, 0, hp.Z - bp.Z).Magnitude > Vector3.new(pos.X - bp.X, 0, pos.Z - bp.Z).Magnitude - 3
+else
+forward = Vector3.new(hp.X - startPos.X, 0, hp.Z - startPos.Z).Magnitude > Vector3.new(pos.X - startPos.X, 0, pos.Z - startPos.Z).Magnitude + 2
+end
+if forward then
+local hd = Vector3.new(hp.X - pos.X, 0, hp.Z - pos.Z).Magnitude
+if hd < bestScore then best, bestScore, bestHit = hit.Instance, hd, hit end
+end
+end
+end
+end
+end
+if not bestHit then return nil end
+local land = bestHit.Position
+local part = best
+if part:IsA("BasePart") and part.Size.X < 20 and part.Size.Z < 20 then
+local top = Ground(part.Position.X, part.Position.Z, feetY + 22, 45)
+if top and top.Instance == part then land = top.Position end
+end
+return land, part
+end
 local function RunLoop(gen)
 local char = LocalPlayer.Character
 local hrp = char and char:FindFirstChild("HumanoidRootPart")
 local hum = char and char:FindFirstChildOfClass("Humanoid")
 if not hrp or not hum then return end
 rayParams.FilterDescendantsInstances = { char }
-local dir = Flat(workspace.CurrentCamera.CFrame.LookVector) or Flat(hrp.CFrame.LookVector) or Vector3.new(0, 0, -1)
+local bh, bossPart = BossHeading(hrp)
+local heading = bh or Flat(hrp.CFrame.LookVector) or Vector3.new(0, 0, -1)
+local startPos = hrp.Position
 local hover = hum.HipHeight + hrp.Size.Y / 2 + 0.2
+local visited = setmetatable({}, { __mode = "k" })
 local lastSpeedCheck = 0
-tLog("bắt đầu bay (fly) qua đảo")
+tLog("bắt đầu bay (fly) qua từng đảo")
 while gen == TG.gen and TG.active and hrp.Parent do
-Hold(hrp, hum, dir)
+Hold(hrp, hum, heading)
 if os.clock() - lastSpeedCheck > 0.5 then
 lastSpeedCheck = os.clock()
 UpdateSpeed()
@@ -3945,18 +3998,21 @@ end
 local pos = hrp.Position
 local under = Ground(pos.X, pos.Z, pos.Y + 2, 20)
 local feetY = under and under.Position.Y or (pos.Y - hover)
-local land, isIsland = FindNextIsland(pos, feetY, dir)
+local curPart = under and under.Instance
+if curPart then visited[curPart] = true end
+local land, part = PickIsland(pos, feetY, startPos, bossPart, curPart, visited, char)
 if land then
+visited[part] = true
 local to = land + UP * hover
-local d = (Vector3.new(to.X, 0, to.Z) - Vector3.new(pos.X, 0, pos.Z)).Magnitude
-local arcH = isIsland and (2.5 + d * 0.12 + math.max(0, to.Y - pos.Y)) or 0
-if not isIsland and d < 1 then
-to = pos + dir * 6
-end
-tLog(string.format("%s: %.1f studs, cao %.1f", isIsland and "qua đảo" or "chạy trên đảo", d, to.Y - pos.Y))
-FlyTo(hrp, pos, to, dir, arcH, gen)
+local d = Vector3.new(to.X - pos.X, 0, to.Z - pos.Z).Magnitude
+local arcH = 2.5 + d * 0.12 + math.max(0, to.Y - pos.Y)
+local nd = Flat(to - pos)
+if nd then heading = Flat(heading:Lerp(nd, 0.5)) or heading end
+tLog(string.format("bay tới đảo %s: %.1f studs, cao %.1f", part.Name, d, to.Y - pos.Y))
+FlyTo(hrp, pos, to, nd or heading, arcH, gen)
 else
-FlyTo(hrp, pos, pos + dir * 8, dir, 0, gen)
+tLog("không thấy đảo gần, bay tiếp 8 studs")
+FlyTo(hrp, pos, pos + heading * 8, heading, 0, gen)
 end
 end
 end
