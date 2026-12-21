@@ -3945,7 +3945,10 @@ RunService:BindToRenderStep("UzexTigerMove", Enum.RenderPriority.Character.Value
 if not TG.active then return end
 local char = LocalPlayer.Character
 local hum = char and char:FindFirstChildOfClass("Humanoid")
-if hum then hum:Move(TG.moveDir or Vector3.zero, false) end
+if hum then
+hum:Move(TG.moveDir or Vector3.zero, false)
+if TG.jumpUntil and os.clock() < TG.jumpUntil then hum.Jump = true end
+end
 end)
 end)
 local function WalkTo(hrp, hum, land, gen, targetPart)
@@ -3986,6 +3989,9 @@ jumpSpeed = math.clamp(left / (t * 0.9), 12, 70)
 end
 hum.WalkSpeed = jumpSpeed or base
 hum.Jump = true
+TG.jumpUntil = os.clock() + 0.12
+pcall(function() hum:ChangeState(Enum.HumanoidStateType.Jumping) end)
+tLog(string.format("nhảy: còn %.1f studs, tốc độ %.0f", left, jumpSpeed or base))
 jumped = edge or higher
 end
 end
