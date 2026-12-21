@@ -4241,6 +4241,7 @@ local startFloorY = nil
 local airRatchetY = nil
 local lastRatchetIdx = 1
 local runTrack = nil
+local runSpeedNow, slowSince = 1, nil
 local function UpdateRunAnim(char, hum, hrp)
 if not runTrack then
 local id, from = nil, nil
@@ -4287,16 +4288,30 @@ local ok, tr = pcall(function() return animator:LoadAnimation(anim) end)
 if not ok or not tr then return end
 runTrack = tr
 runTrack.Looped = true
-runTrack.Priority = Enum.AnimationPriority.Movement
+runTrack.Priority = Enum.AnimationPriority.Action
+runSpeedNow = 1
+slowSince = nil
 end
 local v = hrp.AssemblyLinearVelocity
 local sp = Vector3.new(v.X, 0, v.Z).Magnitude
-if sp > 2 then
-if not runTrack.IsPlaying then runTrack:Play(0.15) end
-runTrack:AdjustSpeed(math.clamp(sp / 16, 0.6, 2.5))
-elseif runTrack.IsPlaying then
-runTrack:Stop(0.2)
+local now = os.clock()
+if sp > 1 then
+slowSince = nil
+if not runTrack.IsPlaying then runTrack:Play(0.25, 1, runSpeedNow) end
+local want = math.clamp(math.max(sp, hum.WalkSpeed * 0.8) / 16, 0.8, 2.2)
+runSpeedNow = runSpeedNow + (want - runSpeedNow) * 0.15
+if math.abs(runTrack.Speed - runSpeedNow) > 0.05 then runTrack:AdjustSpeed(runSpeedNow) end
+else
+slowSince = slowSince or now
+if runTrack.IsPlaying and now - slowSince > 0.5 then runTrack:Stop(0.3) end
 end
+pcall(function()
+for _, t in ipairs(hum:FindFirstChildOfClass("Animator"):GetPlayingAnimationTracks()) do
+if t ~= runTrack and t.Priority == Enum.AnimationPriority.Core and runTrack.IsPlaying then
+if t.WeightTarget > 0.05 then t:AdjustWeight(0.01, 0.2) end
+end
+end
+end)
 end
 local function destroyAirPad()
 if padConn then
@@ -4518,6 +4533,12 @@ task.wait(0.02)
 end
 destroyAirPad()
 if runTrack then pcall(function() runTrack:Stop(0.2) end) runTrack = nil end
+pcall(function()
+local c = LocalPlayer.Character
+local h = c and c:FindFirstChildOfClass("Humanoid")
+local an = h and h:FindFirstChildOfClass("Animator")
+for _, t in ipairs(an and an:GetPlayingAnimationTracks() or {}) do t:AdjustWeight(1, 0.2) end
+end)
 local char = LocalPlayer.Character
 local hrp = char and char:FindFirstChild("HumanoidRootPart")
 local hum = char and char:FindFirstChildOfClass("Humanoid")
