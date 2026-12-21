@@ -3830,128 +3830,70 @@ local res = Ground(p.X, p.Z, feetY + 14, 30)
 if res and res.Position.Y >= feetY - 6 and res.Position.Y <= feetY + 12 then return res end
 return nil
 end
-local function FindNextIsland(pos, feetY, dir)
-local side = Vector3.new(-dir.Z, 0, dir.X)
-local gapAt = nil
-local lastGround = nil
-for d = 1.5, 70, 1.5 do
-local p = pos + dir * d
-local res = GroundNear(p, feetY)
-if not gapAt then
-if res then
-lastGround = res
-else
-gapAt = d
+local function JumpV0(hum)
+if hum.UseJumpPower then return hum.JumpPower end
+return math.sqrt(2 * workspace.Gravity * hum.JumpHeight)
 end
-else
-local hit = res
-if not hit then
-for _, o in ipairs({ 3, -3, 6, -6 }) do
-hit = GroundNear(p + side * o, feetY)
-if hit then break end
+local function AirTime(hum, dy)
+local g = workspace.Gravity
+local v0 = JumpV0(hum)
+local disc = v0 * v0 - 2 * g * dy
+if disc < 0 then return nil end
+return (v0 + math.sqrt(disc)) / g
 end
-end
-if hit then
-local part = hit.Instance
-local land
-if part:IsA("BasePart") and part.Size.X < 14 and part.Size.Z < 14 then
-land = Vector3.new(part.Position.X, hit.Position.Y, part.Position.Z)
-local top = GroundNear(land, feetY)
-land = top and top.Position or hit.Position
-else
-local deeper = GroundNear(hit.Position + dir * 3, feetY)
-land = deeper and deeper.Position or hit.Position
-end
-return land, true
-end
-end
-end
-if not gapAt then
-return lastGround and lastGround.Position or nil, false
-end
-return nil, false
-end
-local function Hold(hrp, hum, dir)
-if not TG.bv or TG.bv.Parent ~= hrp then
-TG.bv = Instance.new("BodyVelocity")
-TG.bv.Name = "UzexTigerBV"
-TG.bv.MaxForce = Vector3.new(1e9, 1e9, 1e9)
-TG.bv.Velocity = Vector3.zero
-TG.bv.Parent = hrp
-end
-if not TG.bg or TG.bg.Parent ~= hrp then
-TG.bg = Instance.new("BodyGyro")
-TG.bg.Name = "UzexTigerBG"
-TG.bg.MaxTorque = Vector3.new(1e9, 1e9, 1e9)
-TG.bg.P = 3e4
-TG.bg.D = 500
-TG.bg.Parent = hrp
-end
-TG.bg.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + dir)
-hum.PlatformStand = true
-end
-local function Release(hum)
-if TG.bv then pcall(function() TG.bv:Destroy() end) TG.bv = nil end
-if TG.bg then pcall(function() TG.bg:Destroy() end) TG.bg = nil end
-if hum then
-hum.PlatformStand = false
-pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
-end
-end
-local function SameIsland(inst, targetPart)
-if not targetPart or not inst then return false end
-if inst == targetPart then return true end
-local m1 = inst:FindFirstAncestorWhichIsA("Model")
-local m2 = targetPart:FindFirstAncestorWhichIsA("Model")
-return m1 ~= nil and m1 == m2 and m1 ~= workspace
-end
-local function PathBlocked(pos, hdir, len, to, targetPart)
-for _, h in ipairs({ -0.5, 1.0 }) do
-local origin = pos + UP * h
-local ok, res = pcall(function() return workspace:Spherecast(origin, 1.0, hdir * len, rayParams) end)
-if not ok then res = workspace:Raycast(origin, hdir * len, rayParams) end
-if res and res.Normal.Y < 0.75 and not SameIsland(res.Instance, targetPart) then
-local hp = res.Position
-if Vector3.new(hp.X - to.X, 0, hp.Z - to.Z).Magnitude > 3 then return res end
-end
-end
-return nil
-end
-local function FlyTo(hrp, from, to, dir, arcH, gen, targetPart)
+TG.moveDir = nil
+pcall(function()
+RunService:BindToRenderStep("UzexTigerMove", Enum.RenderPriority.Character.Value + 1, function()
+if not TG.active then return end
+local char = LocalPlayer.Character
+local hum = char and char:FindFirstChildOfClass("Humanoid")
+if hum then hum:Move(TG.moveDir or Vector3.zero, false) end
+end)
+end)
+local function WalkTo(hrp, hum, land, gen, targetPart)
 local t0 = os.clock()
-local side = 0
-local cruiseY = math.max(from.Y, to.Y) + 1
+local jumped = false
+local jumpSpeed = nil
 while gen == TG.gen and TG.active and hrp.Parent do
-local dt = RunService.Heartbeat:Wait()
+RunService.Heartbeat:Wait()
 local now = os.clock()
 local pos = hrp.Position
-local flat = Vector3.new(to.X - pos.X, 0, to.Z - pos.Z)
+local flat = Vector3.new(land.X - pos.X, 0, land.Z - pos.Z)
 local left = flat.Magnitude
-if left < 1.2 or now - t0 > 8 then break end
-local wantY = left > 6 and cruiseY or (to.Y + (cruiseY - to.Y) * math.clamp((left - 1.2) / 4.8, 0, 1))
-local spd = TG.speed
-local hdir = flat.Unit
-local moveDir = hdir
-local look = math.clamp(spd * 0.25, 3, 8)
-if PathBlocked(pos, hdir, math.min(look, left + 1), to, targetPart) then
-local order = (side >= 0) and { 20, -20, 35, -35 } or { -20, 20, -35, 35 }
-for _, ang in ipairs(order) do
-local d2 = CFrame.Angles(0, math.rad(ang), 0) * hdir
-if not PathBlocked(pos, d2, look, to, targetPart) then
-moveDir = d2
-side = ang > 0 and 1 or -1
-break
+local onGround = hum.FloorMaterial ~= Enum.Material.Air
+if onGround and targetPart and now - t0 > 0.15 then
+local under = Ground(pos.X, pos.Z, pos.Y + 1, 8)
+if under and under.Instance == targetPart then break end
+end
+if (onGround and left < 2.5 and (jumped or now - t0 > 0.1)) or now - t0 > 7 then break end
+local base = TG.speed
+if onGround and not jumped then
+local g = Ground(pos.X, pos.Z, pos.Y + 1, 12)
+local feetY = g and g.Position.Y or (pos.Y - 3)
+local dir = left > 0.05 and flat.Unit or Vector3.zero
+local ahead = pos + dir * 2
+local ag = Ground(ahead.X, ahead.Z, feetY + 2, 8)
+local edge = not ag or ag.Position.Y < feetY - 2
+local wall = workspace:Raycast(pos - UP * 1.5, dir * 2.5, rayParams)
+local higher = land.Y > feetY + 1.2 and left < 9
+if edge or higher or (wall and wall.Normal.Y < 0.5) then
+local t = AirTime(hum, land.Y - feetY)
+if t then
+jumpSpeed = math.clamp(left / (t * 0.9), 12, 70)
+end
+hum.WalkSpeed = jumpSpeed or base
+hum.Jump = true
+jumped = edge or higher
 end
 end
+if not jumped then hum.WalkSpeed = base end
+if not onGround and left < 0.8 then
+TG.moveDir = Vector3.zero
+else
+TG.moveDir = left > 0.05 and flat.Unit or Vector3.zero
 end
-local hv = moveDir * math.min(spd, left / math.max(dt, 1 / 240))
-local vy = math.clamp((wantY - pos.Y) * 10, -60, 60)
-if TG.bv and TG.bv.Parent == hrp then
-TG.bv.Velocity = hv + Vector3.new(0, vy, 0)
-end
-if TG.bg and TG.bg.Parent == hrp then
-local f = Flat(moveDir) or dir
-TG.bg.CFrame = CFrame.lookAt(pos, pos + f)
+if onGround and jumped and now - t0 > 0.3 and left >= 2.5 then
+jumped = false
 end
 end
 end
@@ -4047,9 +3989,8 @@ local lastSpeedCheck = 0
 local _, bestPct = ReadProgress()
 bestPct = bestPct or 0
 local goodPos, goodHeading = hrp.Position, heading
-tLog("bắt đầu bay (fly) qua từng đảo, hướng đầu:", bh and "theo boss" or "theo nhân vật")
+tLog("bắt đầu chạy nhảy qua từng đảo, hướng đầu:", bh and "theo boss" or "theo nhân vật")
 while gen == TG.gen and TG.active and hrp.Parent do
-Hold(hrp, hum, heading)
 if os.clock() - lastSpeedCheck > 0.5 then
 lastSpeedCheck = os.clock()
 UpdateSpeed()
@@ -4066,9 +4007,9 @@ visited[part] = true
 local to = land + UP * hover
 local d = Vector3.new(to.X - pos.X, 0, to.Z - pos.Z).Magnitude
 local nd = Flat(to - pos)
-tLog(string.format("bay tới đảo %s (%s): %.1f studs, cao %.1f", part.Name, part.Parent and part.Parent.Name or "?", d, to.Y - pos.Y))
+tLog(string.format("nhảy tới đảo %s (%s): %.1f studs, cao %.1f", part.Name, part.Parent and part.Parent.Name or "?", d, to.Y - pos.Y))
 local behind0 = ReadBehind()
-FlyTo(hrp, pos, to, nd or heading, 0, gen, part)
+WalkTo(hrp, hum, land, gen, part)
 task.wait(0.15)
 local _, pct = ReadProgress()
 local behind1 = ReadBehind()
@@ -4076,7 +4017,7 @@ local wrongWay = (pct and pct + 1 < bestPct) or (behind0 and behind1 and behind1
 if wrongWay then
 tLog(string.format("sai hướng (tiến độ %s%%, boss cách %s→%s), quay lại đảo trước", tostring(pct), tostring(behind0), tostring(behind1)))
 local back = goodPos
-FlyTo(hrp, hrp.Position, back, Flat(back - hrp.Position) or heading, 0, gen)
+WalkTo(hrp, hum, back, gen)
 if nd and goodHeading:Dot(nd) > 0.7 then
 heading = -goodHeading
 else
@@ -4089,8 +4030,8 @@ if nd then heading = Flat(heading:Lerp(nd, 0.5)) or heading end
 goodPos, goodHeading = hrp.Position, heading
 end
 else
-tLog("không thấy đảo gần, bay tiếp 8 studs")
-FlyTo(hrp, pos, pos + heading * 8, heading, 0, gen)
+tLog("không thấy đảo gần, đi tiếp 6 studs")
+WalkTo(hrp, hum, pos + heading * 6, gen)
 end
 end
 end
@@ -4129,7 +4070,8 @@ local hum = char and char:FindFirstChildOfClass("Humanoid")
 TG.gen = TG.gen + 1
 TG.active = true
 TG.hist = {}
-TG.speed = math.max(hum and hum.WalkSpeed or 16, 16) * 1.4
+TG.oldSpeed = hum and hum.WalkSpeed or nil
+TG.speed = math.max(hum and hum.WalkSpeed or 16, 16) * 1.3
 local gen = TG.gen
 task.spawn(function()
 local ok, err = pcall(RunLoop, gen)
@@ -4139,8 +4081,14 @@ end
 local function Stop()
 TG.gen = TG.gen + 1
 TG.active = false
+TG.moveDir = nil
 local char = LocalPlayer.Character
-Release(char and char:FindFirstChildOfClass("Humanoid"))
+local hum = char and char:FindFirstChildOfClass("Humanoid")
+if hum then
+hum:Move(Vector3.zero, false)
+if TG.oldSpeed then hum.WalkSpeed = TG.oldSpeed end
+end
+TG.oldSpeed = nil
 tLog("dừng")
 end
 task.spawn(function()
