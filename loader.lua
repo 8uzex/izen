@@ -2179,7 +2179,7 @@ HopFeedUrl = "http://78.154.103.15:17017",
 CastDelay = 0.3,
 AutoReel = false,
 AutoMiniGame = false,
-RunTargetTime = 70,
+RunFinishTime = 80,
 BarLead = 10,
 ERingTolerance = 6,
 EClickMethod = "Tự động",
@@ -3757,7 +3757,7 @@ local function IsChaseText(t)
 t = string.lower(t or "")
 return string.find(t, "studs behind", 1, true) ~= nil
 end
-local function ChaseActive()
+local function ChaseLabelActive()
 local l = TG.chaseLabel
 if not (l and l.Parent and IsChaseText(l.Text)) then
 l = nil
@@ -3776,13 +3776,34 @@ end
 end
 return l ~= nil and ShownGui(l)
 end
+local ReadProgress
+local function ChaseActive()
+if ChaseLabelActive() then return true end
+local el = ReadProgress and ReadProgress()
+local l = TG.progLabel
+if el == nil or l == nil or not ShownGui(l) then return false end
+if TG.progIsTiger == nil or TG.progIsTigerFor ~= l then
+TG.progIsTigerFor = l
+TG.progIsTiger = false
+local root = l.Parent and l.Parent.Parent or l.Parent
+if root then
+for _, d in ipairs(root:GetDescendants()) do
+if (d:IsA("TextLabel") or d:IsA("TextButton")) and string.find(string.lower(d.Text or ""), "tiger", 1, true) then
+TG.progIsTiger = true
+break
+end
+end
+end
+end
+return TG.progIsTiger
+end
 local function ReadBehind()
 local l = TG.chaseLabel
 if not (l and l.Parent) then return nil end
 local n = string.match(l.Text or "", "(%d+)%s*[Ss]tuds")
 return tonumber(n)
 end
-local function ReadProgress()
+ReadProgress = function()
 local l = TG.progLabel
 if not (l and l.Parent) then
 l = nil
@@ -3813,7 +3834,7 @@ local dt = elapsed - first.t
 if dt < 2 then return end
 local rate = (pct - first.p) / dt
 if rate <= 0 then return end
-local need = (100 - pct) / math.max(1, (tonumber(Config.RunTargetTime) or 70) - elapsed)
+local need = (100 - pct) / math.max(1, (tonumber(Config.RunFinishTime) or 80) - elapsed)
 TG.speed = math.clamp(TG.speed * math.clamp(need / rate, 0.8, 1.25), 14, 120)
 tLog(string.format("%d%% lúc %.1fs → tốc độ %.0f", pct, elapsed, TG.speed))
 end
@@ -3895,26 +3916,6 @@ if onGround and jumped and now - t0 > 0.3 and left >= 2.5 then
 jumped = false
 end
 end
-end
-local function BossHeading(hrp)
-local best, bestD = nil, math.huge
-for _, m in ipairs(workspace:GetDescendants()) do
-if m:IsA("Model") then
-local n = string.lower(m.Name)
-if (string.find(n, "tiger", 1, true) or string.find(n, "jiaolong", 1, true)) and not m:IsDescendantOf(LocalPlayer.Character) then
-local p = m.PrimaryPart or m:FindFirstChild("HumanoidRootPart") or m:FindFirstChildWhichIsA("BasePart", true)
-if p then
-local d = (p.Position - hrp.Position).Magnitude
-if d < bestD and d < 600 then best, bestD = p, d end
-end
-end
-end
-end
-if best then
-tLog("thấy boss:", best:GetFullName(), "cách", math.floor(bestD))
-return Flat(hrp.Position - best.Position), best
-end
-return nil
 end
 local function IsGrassTop(hit)
 local m = hit.Material
@@ -4020,12 +4021,9 @@ local hrp = char and char:FindFirstChild("HumanoidRootPart")
 local hum = char and char:FindFirstChildOfClass("Humanoid")
 if not hrp or not hum then return end
 rayParams.FilterDescendantsInstances = { char }
-local bh, bossPart = BossHeading(hrp)
-local heading = bh
-if not heading then
+local bh, bossPart = nil, nil
 local g0 = Ground(hrp.Position.X, hrp.Position.Z, hrp.Position.Y + 1, 12)
-heading = ChainHeading(hrp.Position, g0 and g0.Position.Y or hrp.Position.Y - 3, char, g0 and g0.Instance)
-end
+local heading = ChainHeading(hrp.Position, g0 and g0.Position.Y or hrp.Position.Y - 3, char, g0 and g0.Instance)
 heading = heading or Flat(hrp.CFrame.LookVector) or Vector3.new(0, 0, -1)
 local startPos = hrp.Position
 local hover = hum.HipHeight + hrp.Size.Y / 2 + 0.2
@@ -4034,7 +4032,10 @@ local lastSpeedCheck = 0
 local _, bestPct = ReadProgress()
 bestPct = bestPct or 0
 local goodPos, goodHeading = hrp.Position, heading
-tLog("bắt đầu chạy nhảy qua từng đảo, hướng đầu:", bh and "theo boss" or "theo nhân vật")
+tLog("bắt đầu chạy nhảy qua từng đảo")
+pcall(function()
+Library:Notify({ Title = "Mini game hổ", Content = "Bắt đầu tự chạy qua từng đảo.", Duration = 3 })
+end)
 while gen == TG.gen and TG.active and hrp.Parent do
 if os.clock() - lastSpeedCheck > 0.5 then
 lastSpeedCheck = os.clock()
@@ -4075,9 +4076,15 @@ if nd then heading = Flat(heading:Lerp(nd, 0.5)) or heading end
 goodPos, goodHeading = hrp.Position, heading
 end
 else
+local ahead = pos + heading * 2.5
+local ag = Ground(ahead.X, ahead.Z, feetY + 2, 8)
+if ag and ag.Position.Y >= feetY - 2 then
+TG.moveDir = heading
+else
 TG.moveDir = Vector3.zero
-tLog("không thấy đảo kế tiếp, đứng yên dò lại")
-task.wait(0.3)
+end
+tLog("không thấy đảo kế tiếp, dò lại")
+task.wait(0.2)
 end
 end
 end
@@ -4086,8 +4093,6 @@ local char = LocalPlayer.Character
 local hrp = char and char:FindFirstChild("HumanoidRootPart")
 if not hrp then return 0 end
 rayParams.FilterDescendantsInstances = { char }
-local _, boss = BossHeading(hrp)
-print("[Uzex][Tiger] boss:", boss and boss:GetFullName() or "không thấy")
 local op = OverlapParams.new()
 op.FilterType = Enum.RaycastFilterType.Exclude
 op.FilterDescendantsInstances = { char }
@@ -4137,15 +4142,53 @@ end
 TG.oldSpeed = nil
 tLog("dừng")
 end
+local function IsRunText(t)
+t = string.upper(string.gsub(t or "", "[%s%p]", ""))
+return t == "RUN"
+end
+local function HookLabel(d)
+if d:IsA("TextLabel") then
+if IsRunText(d.Text) then TG.runSeenAt = os.clock() end
+d:GetPropertyChangedSignal("Text"):Connect(function()
+if IsRunText(d.Text) then
+TG.runSeenAt = os.clock()
+tLog("thấy RUN!")
+end
+end)
+end
+end
+task.spawn(function()
+local pg = LocalPlayer:WaitForChild("PlayerGui", 30)
+if not pg then return end
+for _, d in ipairs(pg:GetDescendants()) do pcall(HookLabel, d) end
+pg.DescendantAdded:Connect(function(d) pcall(HookLabel, d) end)
+end)
 task.spawn(function()
 while true do
-task.wait(0.2)
+task.wait(0.15)
 pcall(function()
-local want = Config.AutoMiniGame and ChaseActive()
-if want and not TG.active then
+local now = os.clock()
+local chase = ChaseActive()
+if chase then
+TG.everChase = true
+TG.lastChase = now
+end
+if not TG.active then
+local runNow = TG.runSeenAt and now - TG.runSeenAt < 3
+if Config.AutoMiniGame and (runNow or chase) then
+TG.runSeenAt = nil
+TG.everChase = chase
+TG.lastChase = now
+TG.startAt = now
+TG.startChar = LocalPlayer.Character
 Start()
-elseif not want and TG.active then
-Stop()
+end
+else
+local stop = not Config.AutoMiniGame
+or LocalPlayer.Character ~= TG.startChar
+or (TG.everChase and now - (TG.lastChase or now) > 3)
+or (not TG.everChase and now - (TG.startAt or now) > 150)
+if stop then Stop() end
 end
 end)
 end
@@ -10627,14 +10670,14 @@ Library:Notify({ Title = "Chạy trốn boss", Content = "Đã in " .. math.min(
 end
 })
 Tabs.Fishing:CreateSlider({
-Flag = "RunTargetTimeSlider",
+Flag = "RunFinishTimeSlider",
 Name = "Thời gian về đích",
 Range = { 40, 150 },
 Increment = 1,
-CurrentValue = tonumber(Config.RunTargetTime) or 70,
+CurrentValue = tonumber(Config.RunFinishTime) or 80,
 Suffix = "giây",
 Callback = function(Value)
-Config.RunTargetTime = tonumber(Value) or 70
+Config.RunFinishTime = tonumber(Value) or 80
 SaveConfig()
 end
 })
