@@ -3914,7 +3914,6 @@ local function FlyTo(hrp, from, to, dir, arcH, gen, targetPart)
 local total = math.max(Vector3.new(to.X - from.X, 0, to.Z - from.Z).Magnitude, 0.1)
 local t0 = os.clock()
 local climb = 0
-local side, sideUntil = 0, 0
 while gen == TG.gen and TG.active and hrp.Parent do
 local dt = RunService.Heartbeat:Wait()
 local now = os.clock()
@@ -3930,36 +3929,13 @@ local look = math.clamp(spd * 0.35, 4, 14)
 local moveDir = hdir
 local blocked = PathBlocked(pos, hdir, math.min(look, left + 1), targetPart, to)
 if blocked then
-local chosen = nil
-local order = { 25, -25, 45, -45, 65, -65, 85, -85 }
-if now < sideUntil and side ~= 0 then
-table.sort(order, function(x, y)
-local sx, sy = (x * side > 0) and 0 or 1, (y * side > 0) and 0 or 1
-if sx ~= sy then return sx < sy end
-return math.abs(x) < math.abs(y)
-end)
-end
-for _, ang in ipairs(order) do
-local d2 = CFrame.Angles(0, math.rad(ang), 0) * hdir
-if not PathBlocked(pos, d2, look, targetPart, to) then
-chosen = d2
-side = ang > 0 and 1 or -1
-sideUntil = now + 0.5
-break
-end
-end
-if chosen then
-moveDir = chosen
+climb = math.min(climb + dt * 45, 45)
+moveDir = hdir * 0.2
+else
+local lowerClear = not PathBlocked(pos - UP * 3, hdir, math.min(look, left + 1), targetPart, to)
+if lowerClear or left < 6 then
 climb = math.max(0, climb - dt * 6)
-else
-climb = math.min(climb + dt * 25, 25)
-moveDir = hdir * 0.3
 end
-if blocked.Instance == targetPart then
-climb = math.min(climb + dt * 20, 15)
-end
-else
-climb = math.max(0, climb - dt * 8)
 end
 local hv = moveDir * math.min(spd, left / math.max(dt, 1 / 240))
 local vy = math.clamp((wantY + climb - pos.Y) * 10, -60, 60)
