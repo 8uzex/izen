@@ -3662,20 +3662,38 @@ end
 RUN.flyY = RUN.flyY or pos.Y
 local vy = math.clamp((RUN.flyY - pos.Y) * 8, -30, 40)
 local vel = dir * RUN.speed + UP * vy
-hrp.AssemblyLinearVelocity = vel
-hrp.AssemblyAngularVelocity = Vector3.zero
-local cf = hrp.CFrame
-local look = Flat(cf.LookVector)
-if look and look:Dot(dir) < 0.999 then
-hrp.CFrame = CFrame.lookAt(pos, pos + dir)
+local bv = RUN.bv
+if not bv or bv.Parent ~= hrp then
+bv = Instance.new("BodyVelocity")
+bv.Name = "UzexBossFlyBV"
+bv.MaxForce = Vector3.new(1e9, 1e9, 1e9)
+bv.P = 1e5
+bv.Parent = hrp
+RUN.bv = bv
 end
+local bg = RUN.bg
+if not bg or bg.Parent ~= hrp then
+bg = Instance.new("BodyGyro")
+bg.Name = "UzexBossFlyBG"
+bg.MaxTorque = Vector3.new(1e9, 1e9, 1e9)
+bg.P = 3e4
+bg.D = 500
+bg.Parent = hrp
+RUN.bg = bg
+end
+bv.Velocity = vel
+bg.CFrame = CFrame.lookAt(pos, pos + dir)
+if not hum.PlatformStand then hum.PlatformStand = true end
 end
 local function StopRun(hum)
 RUN.active = false
 RUN.flyY = nil
+if RUN.bv then pcall(function() RUN.bv:Destroy() end) RUN.bv = nil end
+if RUN.bg then pcall(function() RUN.bg:Destroy() end) RUN.bg = nil end
 if hum then
+hum.PlatformStand = false
 hum:Move(Vector3.zero, false)
-pcall(function() hum:ChangeState(Enum.HumanoidStateType.Landed) end)
+pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
 end
 end
 local function OnStepped(_, dt)
@@ -3701,7 +3719,6 @@ end
 if not RUN.active then return end
 rayParams.FilterDescendantsInstances = { char }
 UpdateSpeed()
-hum:Move(RUN.courseDir, false)
 StepFly(hrp, hum, math.clamp(dt or 0.016, 0, 0.1))
 end
 RunService.Stepped:Connect(function(t, dt)
@@ -5323,6 +5340,7 @@ end)
 return ok and v == true
 end
 local function isStuck()
+if UzexFilter.Run and UzexFilter.Run.active then return false end
 local tg, hum, hrp = getParts()
 local isTouch = pcall(function() return game:GetService("UserInputService").TouchEnabled end)
 and game:GetService("UserInputService").TouchEnabled
@@ -5356,6 +5374,7 @@ return false
 end
 local restoreControls
 restoreControls = function()
+if UzexFilter.Run and UzexFilter.Run.active then return end
 pcall(function() GuiService.TouchControlsEnabled = true end)
 pcall(function()
 local controls = getControls()
