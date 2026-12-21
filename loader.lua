@@ -94,7 +94,7 @@ local EN_TRANSLATIONS = {
 ["Cách thả câu"] = "Cast Method", ["Độ trễ thả câu"] = "Cast Delay", ["Tự trang bị mồi tốt nhất"] = "Auto Equip Best Bait",
 ["Tự trang bị cần câu"] = "Auto Equip Rod", ["Kỹ năng"] = "Skills", ["Tự động dùng kỹ năng"] = "Auto Use Skills",
 ["Chọn kỹ năng"] = "Select Skills", ["Boss"] = "Boss", ["Chọn chế độ Boss"] = "Select Boss Mode",
-["Tự động Enzo"] = "Auto Enzo", ["Thời gian về đích (hổ)"] = "Tiger Finish Time", ["Tự động Long DiaoHai"] = "Auto Long DiaoHai",
+["Tự động Enzo"] = "Auto Enzo", ["Tự tìm đảo khi Sacred Beast xuất hiện"] = "Auto Find Island When Sacred Beast Spawns", ["Kiểm tra đảo Sacred Beast"] = "Check Sacred Beast Island", ["Dịch chuyển tới đảo Sacred Beast"] = "Teleport To Sacred Beast Island", ["Thời gian về đích (hổ)"] = "Tiger Finish Time", ["Tự động Long DiaoHai"] = "Auto Long DiaoHai",
 ["Tự động chơi mini game"] = "Auto Play Minigame", ["Vị trí"] = "Position", ["Lưu vị trí"] = "Save Position",
 ["Đã lưu vị trí!"] = "Position saved!", ["Tự dịch chuyển đến vị trí"] = "Auto Teleport to Position",
 ["Xóa vị trí"] = "Delete Position", ["Đã xóa vị trí!"] = "Position deleted!",
@@ -2180,6 +2180,7 @@ CastDelay = 0.3,
 AutoReel = false,
 AutoMiniGame = false,
 AutoWhiteTigerTrial = false,
+AutoCheckSacredIsland = true,
 TigerFinishTime = 85,
 MashRate = 30,
 BarLead = 10,
@@ -3808,6 +3809,241 @@ RunService.Heartbeat:Connect(function() pcall(Step) end)
 RunService.RenderStepped:Connect(function() pcall(Step) end)
 end
 do
+local SB = { busy = false, beasts = {
+{ key = "vermilion", name = "Vermilion Birdblood" },
+{ key = "tortoise", name = "Black Tortoise Bloodline" },
+} }
+UzexFilter.SacredBeast = SB
+local ISLANDS = {
+["Beginning Isle"] = Vector3.new(-311.57, 8.08, 60.39),
+["Bamboo Isle"] = Vector3.new(-1404.80, 8.08, -94.20),
+["Fallout Isle"] = Vector3.new(76.47, 9.28, 1265.92),
+["Sovereign Isle"] = Vector3.new(-1254.18, 9.28, 1301.79),
+["Perch Isle"] = Vector3.new(-38.55, 9.28, -1343.82),
+["Frost Isle"] = Vector3.new(-1348.71, 9.28, -1446.51),
+["Coconut Isle"] = Vector3.new(1431.00, 9.28, -1430.22),
+["Amber Isle"] = Vector3.new(1122.07, 9.28, 1414.54),
+["Battlefield Isle"] = Vector3.new(1706.70, 6.56, 68.73),
+["Mistpeak Isle"] = Vector3.new(2549.02, 9.28, -80.77),
+["World Angler Isle"] = Vector3.new(-2345.67, 9.28, -203.65),
+["Weather Isle"] = Vector3.new(-2886.12, 6.76, 1199.79),
+["Mystic Reef Isle"] = Vector3.new(-2561.58, 9.28, -1288.64),
+}
+local function sLog(...)
+if Config.ELog then print("[Uzex][SacredBeast]", ...) end
+end
+local function Fmt(sec)
+sec = math.max(0, math.floor(sec))
+local h = math.floor(sec / 3600)
+local m = math.floor(sec % 3600 / 60)
+local s = sec % 60
+if h > 0 then return string.format("%d:%02d:%02d", h, m, s) end
+return string.format("%02d:%02d", m, s)
+end
+local function WeatherText()
+local parts = {}
+local attr = workspace:GetAttribute("Weather")
+if attr ~= nil then table.insert(parts, tostring(attr)) end
+pcall(function()
+local i1 = MainGui and MainGui:FindFirstChild("Info")
+local i2 = i1 and i1:FindFirstChild("Info")
+local w = i2 and i2:FindFirstChild("Weather")
+local v = w and w:FindFirstChild("Value")
+if v then
+table.insert(parts, tostring((v:IsA("TextLabel") or v:IsA("TextButton")) and v.Text or v.Value))
+end
+end)
+return string.lower(table.concat(parts, " | "))
+end
+local function RemainingFromAttributes(key)
+local best = nil
+pcall(function()
+for k, v in pairs(workspace:GetAttributes()) do
+local lk = string.lower(k)
+if type(v) == "number" and (string.find(lk, "weather", 1, true) or string.find(lk, "blood", 1, true) or string.find(lk, key, 1, true))
+and (string.find(lk, "end", 1, true) or string.find(lk, "time", 1, true) or string.find(lk, "left", 1, true) or string.find(lk, "remain", 1, true) or string.find(lk, "duration", 1, true)) then
+local rem
+if v > 1e9 then rem = v - os.time() elseif v > 0 and v < 86400 then rem = v end
+if rem and rem > 0 and (not best or rem < best) then best = rem end
+end
+end
+end)
+return best
+end
+local function IslandFromText(text)
+local lower = string.lower(text or "")
+for name in pairs(ISLANDS) do
+if string.find(lower, string.lower(name), 1, true) then return name end
+end
+local sp = workspace:FindFirstChild("Spawnpoint")
+if sp then
+for _, child in ipairs(sp:GetChildren()) do
+if string.find(lower, string.lower(child.Name), 1, true) then return child.Name end
+end
+end
+return string.match(text or "", "([%u][%w%s]-%s+[Ii]sle)%s*!") or string.match(text or "", "([%w]+%s+[Ii]sle)")
+end
+local function IslandPos(name)
+if not name then return nil end
+if ISLANDS[name] then return ISLANDS[name] end
+local sp = workspace:FindFirstChild("Spawnpoint")
+local c = sp and sp:FindFirstChild(name)
+local p = c and (c:IsA("BasePart") and c or c:FindFirstChildWhichIsA("BasePart", true))
+return p and p.Position or nil
+end
+local function GetChuPrompt()
+local npcFolder = workspace:FindFirstChild("NPC")
+local funcFolder = npcFolder and npcFolder:FindFirstChild("Function")
+local chu = (funcFolder and funcFolder:FindFirstChild("Chu Tianjiao")) or workspace:FindFirstChild("Chu Tianjiao", true)
+return chu and chu:FindFirstChildWhichIsA("ProximityPrompt", true) or nil
+end
+local function ReadDialogue()
+local menu = MainGui and MainGui:FindFirstChild("Menu")
+local dialogue = menu and menu:FindFirstChild("Dialogue")
+if dialogue and dialogue.Visible then
+for _, d in ipairs(dialogue:GetDescendants()) do
+if d:IsA("TextLabel") and d.Visible then
+local txt = tostring(d.Text or ""):gsub("^%s*(.-)%s*$", "%1")
+if #txt > 3 and not string.find(txt, "Close") and not string.find(txt, "Main Quest") and txt ~= "???" and not string.find(txt, "Chu Tianjiao") then
+return txt
+end
+end
+end
+end
+return nil
+end
+local function CloseDialogue()
+pcall(function()
+local menu = MainGui and MainGui:FindFirstChild("Menu")
+local dialogue = menu and menu:FindFirstChild("Dialogue")
+if dialogue then dialogue.Visible = false end
+end)
+end
+function SB.CheckIsland(silent)
+if SB.busy then return end
+SB.busy = true
+local char = LocalPlayer.Character
+local hrp = char and char:FindFirstChild("HumanoidRootPart")
+if not hrp or (UzexFilter.InTrial and UzexFilter.InTrial()) or (FishingGui and FishingGui.Visible) then
+SB.busy = false
+return
+end
+local prevCF = hrp.CFrame
+if char:GetAttribute("Fishing") == true then
+pcall(function() FishingEvent:FireServer(hrp.CFrame) end)
+task.wait(0.15)
+end
+hrp.CFrame = CFrame.new(-2569.92, 15.74, -1405.49)
+task.wait(0.3)
+local text, last, stable = "", "", 0
+local t0 = os.clock()
+while os.clock() - t0 < 4 do
+local g = ReadDialogue()
+if not g or g == "" then
+local p = GetChuPrompt()
+if p and fireproximityprompt then
+pcall(function()
+p.HoldDuration = 0
+fireproximityprompt(p)
+end)
+end
+else
+text = g
+local lower = string.lower(g)
+if string.find(lower, "isle!", 1, true) or string.find(lower, "approaching", 1, true)
+or string.find(lower, "don't have any quests", 1, true) or string.find(lower, "maybe you'll find", 1, true) then
+break
+end
+if g == last and #g > 10 then
+stable = stable + 1
+if stable >= 3 then break end
+else
+last, stable = g, 0
+end
+end
+task.wait(0.1)
+end
+CloseDialogue()
+if hrp.Parent and not Config.AutoTPPos then hrp.CFrame = prevCF end
+local lower = string.lower(text)
+local island = nil
+if string.find(lower, "hurry", 1, true) or string.find(lower, "isle!", 1, true) then
+island = IslandFromText(text)
+end
+sLog("NPC nói:", text, "→ đảo:", tostring(island))
+local weather = WeatherText()
+for _, b in ipairs(SB.beasts) do
+if island and (string.find(lower, b.key, 1, true) or string.find(weather, b.key, 1, true)) then
+b.island = island
+elseif island and not b.island then
+local other = false
+for _, o in ipairs(SB.beasts) do
+if o ~= b and string.find(weather, o.key, 1, true) then other = true end
+end
+if not other then b.island = island end
+end
+end
+SB.lastText = text
+SB.busy = false
+if not silent then
+pcall(function()
+Library:Notify({ Title = "Sacred Beast", Content = island and ("Đang ở đảo: " .. island) or (text ~= "" and text or "Chưa có Sacred Beast."), Duration = 5 })
+end)
+end
+end
+function SB.Teleport(name)
+local pos = IslandPos(name)
+local char = LocalPlayer.Character
+local hrp = char and char:FindFirstChild("HumanoidRootPart")
+if pos and hrp then hrp.CFrame = CFrame.new(pos + Vector3.new(0, 4, 0)) end
+return pos ~= nil
+end
+function SB.Status(b)
+local now = os.time()
+if b.activeSince then
+local s = b.name .. ": ĐANG CÓ"
+s = s .. " · đảo " .. (b.island or "chưa rõ")
+local rem = RemainingFromAttributes(b.key)
+if rem then
+s = s .. " · còn " .. Fmt(rem)
+else
+s = s .. " · đã xuất hiện " .. Fmt(now - b.activeSince)
+end
+return s
+end
+if b.lastEnd then
+return b.name .. ": không có · lần trước cách đây " .. Fmt(now - b.lastEnd) .. (b.lastIsland and (" (" .. b.lastIsland .. ")") or "")
+end
+return b.name .. ": không có"
+end
+task.spawn(function()
+while true do
+task.wait(1)
+pcall(function()
+local weather = WeatherText()
+local now = os.time()
+for _, b in ipairs(SB.beasts) do
+local on = string.find(weather, b.key, 1, true) ~= nil or (b.key == "vermilion" and string.find(weather, "birdblood", 1, true) ~= nil)
+if on and not b.activeSince then
+b.activeSince = now
+b.island = nil
+sLog(b.name, "xuất hiện")
+pcall(function() Library:Notify({ Title = "Sacred Beast", Content = b.name .. " vừa xuất hiện!", Duration = 5 }) end)
+if Config.AutoCheckSacredIsland then task.spawn(SB.CheckIsland, false) end
+elseif not on and b.activeSince then
+b.lastEnd = now
+b.lastIsland = b.island
+b.activeSince = nil
+b.island = nil
+sLog(b.name, "đã hết")
+end
+if b.label then b.label:Set(SB.Status(b)) end
+end
+end)
+end
+end)
+end
+do
 local WT = { cooldownUntil = 0, pendingUntil = 0, invoking = false, fails = 0, lastMissing = 0, lastTry = 0 }
 UzexFilter.WhiteTiger = WT
 local function wLog(...)
@@ -4065,6 +4301,35 @@ local startPos = nil
 local startFloorY = nil
 local airRatchetY = nil
 local lastRatchetIdx = 1
+local runTrack = nil
+local function UpdateRunAnim(char, hum, hrp)
+if not runTrack then
+local id = nil
+pcall(function()
+local a = char:FindFirstChild("Animate")
+local run = a and a:FindFirstChild("run")
+local anim = run and run:FindFirstChildWhichIsA("Animation")
+if anim and anim.AnimationId ~= "" then id = anim.AnimationId end
+end)
+id = id or ((hum.RigType == Enum.HumanoidRigType.R6) and "rbxassetid://180426354" or "rbxassetid://913376220")
+local animator = hum:FindFirstChildOfClass("Animator") or Instance.new("Animator", hum)
+local anim = Instance.new("Animation")
+anim.AnimationId = id
+local ok, tr = pcall(function() return animator:LoadAnimation(anim) end)
+if not ok or not tr then return end
+runTrack = tr
+runTrack.Looped = true
+runTrack.Priority = Enum.AnimationPriority.Movement
+end
+local v = hrp.AssemblyLinearVelocity
+local sp = Vector3.new(v.X, 0, v.Z).Magnitude
+if sp > 2 then
+if not runTrack.IsPlaying then runTrack:Play(0.15) end
+runTrack:AdjustSpeed(math.clamp(sp / 16, 0.6, 2.5))
+elseif runTrack.IsPlaying then
+runTrack:Stop(0.2)
+end
+end
 local function destroyAirPad()
 if padConn then
 pcall(function()
@@ -4172,6 +4437,7 @@ table.insert(exclude, airPad)
 end
 rayParams.FilterDescendantsInstances = exclude
 updateAirPad()
+pcall(UpdateRunAnim, char, hum, hrp)
 while idx < #path do
 local p = path[idx].Pos
 local flat = Vector3.new(p.X - hrp.Position.X, 0, p.Z - hrp.Position.Z).Magnitude
@@ -4283,6 +4549,7 @@ end
 task.wait(0.02)
 end
 destroyAirPad()
+if runTrack then pcall(function() runTrack:Stop(0.2) end) runTrack = nil end
 local char = LocalPlayer.Character
 local hrp = char and char:FindFirstChild("HumanoidRootPart")
 local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -10542,88 +10809,6 @@ end
 end
 })
 end
-Tabs.Fishing:CreateSection("Bán cá")
-Tabs.Fishing:CreateToggle({
-Flag = "AutoSellToggle",
-Name = "Tự động bán cá",
-CurrentValue = Config.AutoSell,
-Callback = function(Value)
-Config.AutoSell = Value
-if not Value then
-lastSellTime = 0
-end
-SaveConfig()
-end
-})
-Tabs.Fishing:CreateDropdown({
-Flag = "AutoSellMethodDropdown",
-Name = "Cách bán cá #1",
-Options = {"Spam", "When full"},
-CurrentOption = Config.AutoSellMethod or "Spam",
-MultipleOptions = false,
-AllowNone = false,
-Callback = function(Value)
-Config.AutoSellMethod = Value or "Spam"
-SaveConfig()
-end
-})
-Tabs.Fishing:CreateSection("Cá yêu thích")
-do
-local favNames = UzexFilter.FishNames()
-table.insert(favNames, 1, "No Selection")
-UzexFilter.CreateFishSearchDropdown({
-Tab = Tabs.Fishing,
-Flag = "FavoriteFishDropdown",
-Name = "Chọn cá",
-Options = favNames,
-Pinned = { "No Selection" },
-Multi = false,
-Current = (type(Config.FavoriteFish) == "string" and Config.FavoriteFish ~= "") and Config.FavoriteFish or "No Selection",
-GetSelected = function()
-local cur = (type(Config.FavoriteFish) == "string" and Config.FavoriteFish ~= "") and Config.FavoriteFish or "No Selection"
-return { cur }
-end,
-SetSelected = function(list)
-local v = list[1]
-Config.FavoriteFish = (v == nil or v == "No Selection") and "" or v
-SaveConfig()
-end,
-})
-end
-Tabs.Fishing:CreateToggle({
-Flag = "AutoFavoriteFishToggle",
-Name = "Tự động yêu thích cá đã chọn",
-CurrentValue = Config.AutoFavoriteFish,
-Callback = function(Value)
-Config.AutoFavoriteFish = Value
-SaveConfig()
-end
-})
-Tabs.Fishing:CreateSection("Tự động bỏ qua cá")
-UzexFilter.CreateFishSearchDropdown({
-Tab = Tabs.Fishing,
-Flag = "SkipFishListDropdown",
-Name = "Cá cần bỏ qua",
-Options = UzexFilter.FishNames(),
-Multi = true,
-Current = table.clone(type(Config.SkipFishList) == "table" and Config.SkipFishList or {}),
-GetSelected = function()
-return type(Config.SkipFishList) == "table" and Config.SkipFishList or {}
-end,
-SetSelected = function(list)
-Config.SkipFishList = list
-SaveConfig()
-end,
-})
-Tabs.Fishing:CreateToggle({
-Flag = "AutoSkipFishToggle",
-Name = "Tự động bỏ qua cá đã chọn",
-CurrentValue = Config.AutoSkipFish,
-Callback = function(Value)
-Config.AutoSkipFish = Value
-SaveConfig()
-end
-})
 Tabs.Fishing:CreateSection("Kỹ năng")
 Tabs.Fishing:CreateToggle({
 Flag = "AutoSkillToggle",
@@ -10678,6 +10863,31 @@ SaveConfig()
 end
 })
 end
+Tabs.Fishing:CreateSection("Bán cá")
+Tabs.Fishing:CreateToggle({
+Flag = "AutoSellToggle",
+Name = "Tự động bán cá",
+CurrentValue = Config.AutoSell,
+Callback = function(Value)
+Config.AutoSell = Value
+if not Value then
+lastSellTime = 0
+end
+SaveConfig()
+end
+})
+Tabs.Fishing:CreateDropdown({
+Flag = "AutoSellMethodDropdown",
+Name = "Cách bán cá #1",
+Options = {"Spam", "When full"},
+CurrentOption = Config.AutoSellMethod or "Spam",
+MultipleOptions = false,
+AllowNone = false,
+Callback = function(Value)
+Config.AutoSellMethod = Value or "Spam"
+SaveConfig()
+end
+})
 Tabs.Fishing:CreateSection("Boss")
 do
 local bossModes = {"Normal", "Hard", "Nightmare"}
@@ -10768,6 +10978,104 @@ if Value and LocalPlayer.Character then
 ApplyAntiConfuse(LocalPlayer.Character)
 end
 SaveConfig()
+end
+})
+Tabs.Fishing:CreateSection("Cá yêu thích")
+do
+local favNames = UzexFilter.FishNames()
+table.insert(favNames, 1, "No Selection")
+UzexFilter.CreateFishSearchDropdown({
+Tab = Tabs.Fishing,
+Flag = "FavoriteFishDropdown",
+Name = "Chọn cá",
+Options = favNames,
+Pinned = { "No Selection" },
+Multi = false,
+Current = (type(Config.FavoriteFish) == "string" and Config.FavoriteFish ~= "") and Config.FavoriteFish or "No Selection",
+GetSelected = function()
+local cur = (type(Config.FavoriteFish) == "string" and Config.FavoriteFish ~= "") and Config.FavoriteFish or "No Selection"
+return { cur }
+end,
+SetSelected = function(list)
+local v = list[1]
+Config.FavoriteFish = (v == nil or v == "No Selection") and "" or v
+SaveConfig()
+end,
+})
+end
+Tabs.Fishing:CreateToggle({
+Flag = "AutoFavoriteFishToggle",
+Name = "Tự động yêu thích cá đã chọn",
+CurrentValue = Config.AutoFavoriteFish,
+Callback = function(Value)
+Config.AutoFavoriteFish = Value
+SaveConfig()
+end
+})
+Tabs.Fishing:CreateSection("Tự động bỏ qua cá")
+UzexFilter.CreateFishSearchDropdown({
+Tab = Tabs.Fishing,
+Flag = "SkipFishListDropdown",
+Name = "Cá cần bỏ qua",
+Options = UzexFilter.FishNames(),
+Multi = true,
+Current = table.clone(type(Config.SkipFishList) == "table" and Config.SkipFishList or {}),
+GetSelected = function()
+return type(Config.SkipFishList) == "table" and Config.SkipFishList or {}
+end,
+SetSelected = function(list)
+Config.SkipFishList = list
+SaveConfig()
+end,
+})
+Tabs.Fishing:CreateToggle({
+Flag = "AutoSkipFishToggle",
+Name = "Tự động bỏ qua cá đã chọn",
+CurrentValue = Config.AutoSkipFish,
+Callback = function(Value)
+Config.AutoSkipFish = Value
+SaveConfig()
+end
+})
+Tabs.Fishing:CreateSection("Sacred Beast")
+do
+local sbm = UzexFilter.SacredBeast
+if sbm then
+for _, b in ipairs(sbm.beasts) do
+b.label = Tabs.Fishing:AddLabel(sbm.Status(b))
+end
+end
+end
+Tabs.Fishing:CreateToggle({
+Flag = "AutoCheckSacredIslandToggle",
+Name = "Tự tìm đảo khi Sacred Beast xuất hiện",
+CurrentValue = Config.AutoCheckSacredIsland,
+Callback = function(Value)
+Config.AutoCheckSacredIsland = Value
+SaveConfig()
+end
+})
+Tabs.Fishing:CreateButton({
+Name = "Kiểm tra đảo Sacred Beast",
+Callback = function()
+if UzexFilter.SacredBeast then task.spawn(UzexFilter.SacredBeast.CheckIsland, false) end
+end
+})
+Tabs.Fishing:CreateButton({
+Name = "Dịch chuyển tới đảo Sacred Beast",
+Callback = function()
+local sbm = UzexFilter.SacredBeast
+local name = nil
+if sbm then
+for _, b in ipairs(sbm.beasts) do
+if b.activeSince and b.island then name = b.island break end
+end
+end
+if name and sbm.Teleport(name) then
+Library:Notify({ Title = "Sacred Beast", Content = "Đã dịch chuyển tới " .. name, Duration = 3 })
+else
+Library:Notify({ Title = "Sacred Beast", Content = "Chưa biết đảo. Bấm Kiểm tra đảo trước.", Duration = 3 })
+end
 end
 })
 Tabs.Fishing:CreateSection("Tinh chỉnh mini game Buddha")
