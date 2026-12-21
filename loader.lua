@@ -4029,8 +4029,6 @@ local pg = LocalPlayer:FindFirstChild("PlayerGui")
 local tp = pg and pg:FindFirstChild("TrialParkour")
 local tpMain = tp and tp:FindFirstChild("Main")
 if tpMain and tpMain.Visible then return true end
-local umg = MainGui and MainGui:FindFirstChild("UltraMiniGame")
-if umg and umg.Visible then return true end
 return false
 end
 UzexFilter.InTrial = WT.InTrial
@@ -4087,6 +4085,7 @@ end
 end)
 end)
 local function BusyWithBoss(char)
+if FishingGui and FishingGui.Visible then return true end
 if BossFightBar and BossFightBar.Visible then return true end
 if RhythmGui and RhythmGui.Visible then return true end
 if char and char:GetAttribute("Phase2") == true then return true end
@@ -4122,6 +4121,7 @@ return
 end
 end
 if char:GetAttribute("Fishing") == true then
+if Config.AutoBoss or Config.AutoSecretBoss then return end
 if char:GetAttribute("Type") ~= "Fishing Rod" then
 pcall(function() ToggleHotbar:InvokeServer("1") end)
 else
@@ -5141,13 +5141,13 @@ trackingBossFight = false
 end)
 end
 local function StepAutoBoss(char, isMinigame)
-if UzexFilter and UzexFilter.InTrial and UzexFilter.InTrial() then return end
 if isMinigame then
 bossSummoned = true
 bossSummonTick = os.clock()
 MonitorBossMinigame()
 return
 end
+if UzexFilter and UzexFilter.InTrial and UzexFilter.InTrial() then return end
 local now = os.clock()
 if now - lastBossActionTick < 0.8 then return end
 lastBossActionTick = now
