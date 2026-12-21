@@ -2180,7 +2180,7 @@ CastDelay = 0.3,
 AutoReel = false,
 AutoMiniGame = false,
 RunTargetTime = 70,
-BarLead = 30,
+BarLead = 10,
 EClickDelay = 450,
 ERingTolerance = 6,
 EClickMethod = "Tự động",
@@ -2993,6 +2993,7 @@ RunService.RenderStepped:Connect(function(dt)
 if dt > 0 and dt < 0.1 then UzexFilter.P2FrameDt = (UzexFilter.P2FrameDt or dt) * 0.8 + dt * 0.2 end
 end)
 local function StepPhase2MiniGame()
+if UzexFilter.BuddhaUntil and os.clock() < UzexFilter.BuddhaUntil then return end
 if not BossFightBar or not BossFightBar.Visible then
 if #phase2BarHistory > 0 then
 table.clear(phase2BarHistory)
@@ -3339,6 +3340,7 @@ if not hasCircle then return end
 end
 local last = {}
 for _, g in ipairs(nodes) do last[g] = g.AbsoluteSize.X end
+UzexFilter.BuddhaUntil = os.clock() + 45
 EC.notes[label] = { label = label, top = top, nodes = nodes, last = last, shrunk = {}, born = now, lastT = now,
 labelW = lw, ring = nil, speed = 0, stop = 0, everShrink = false, done = false, isNum = isNum }
 ecLog(string.format("phát hiện %s | chữ \"%s\" %dpx | %d phần tử theo dõi", top:GetFullName(), txt, lw, #nodes))
@@ -3551,6 +3553,199 @@ end
 task.spawn(EC.Bind)
 end
 do
+local BB = { lastPress = 0, locked = false, lockTick = 0, hist = {}, cache = nil, lastScan = 0 }
+UzexFilter.BuddhaBar = BB
+local GuiSvc = game:GetService("GuiService")
+local function bLog(...)
+if Config.ELog then print("[Uzex][BuddhaBar]", ...) end
+end
+local function ColorOf(g)
+if (g:IsA("ImageLabel") or g:IsA("ImageButton")) and g.ImageTransparency < 0.9 and g.Image ~= "" then
+return g.ImageColor3
+end
+if g.BackgroundTransparency < 0.9 then return g.BackgroundColor3 end
+return nil
+end
+local function IsGreen(c) return c and c.G > 0.5 and c.G > c.R * 1.3 and c.G > c.B * 1.1 end
+local function IsBlue(c) return c and c.B > 0.5 and c.B > c.R * 1.25 and c.B >= c.G * 0.8 end
+local function Shown(g)
+local p = g
+while p and p:IsA("GuiObject") do
+if not p.Visible then return false end
+p = p.Parent
+end
+if p and p:IsA("ScreenGui") and not p.Enabled then return false end
+return true
+end
+local function Parts(bar)
+local bw = bar.AbsoluteSize.X
+if bw < 100 then return nil end
+local green = bar:FindFirstChild("Hitbox")
+local cursor = bar:FindFirstChild("Bar")
+if green and cursor and green:IsA("GuiObject") and cursor:IsA("GuiObject") then return green, cursor end
+green, cursor = nil, nil
+for _, c in ipairs(bar:GetDescendants()) do
+if c:IsA("GuiObject") and c.Visible then
+local w = c.AbsoluteSize.X
+local col = ColorOf(c)
+if IsGreen(col) and w >= bw * 0.02 and w <= bw * 0.4 then
+if not green or w < green.AbsoluteSize.X then green = c end
+elseif IsBlue(col) and w <= bw * 0.06 then
+cursor = c
+end
+end
+end
+if green and cursor then return green, cursor end
+return nil
+end
+local function FindBar()
+if BossFightBar and BossFightBar.Parent and Shown(BossFightBar) then return BossFightBar end
+local c = BB.cache
+if c and c.Parent and Shown(c) then return c end
+local now = os.clock()
+if now - BB.lastScan < 1 then return nil end
+BB.lastScan = now
+local pg = LocalPlayer:FindFirstChild("PlayerGui")
+if not pg then return nil end
+for _, d in ipairs(pg:GetDescendants()) do
+if (d:IsA("Frame") or d:IsA("ImageLabel")) and d.Visible then
+local s = d.AbsoluteSize
+if s.X >= 100 and s.X / math.max(s.Y, 1) >= 6 and Shown(d) and Parts(d) then
+BB.cache = d
+return d
+end
+end
+end
+return nil
+end
+local function Press(green)
+local ok = false
+if MobileFishingBtn and getconnections then
+pcall(function()
+for _, conn in pairs(getconnections(MobileFishingBtn.MouseButton1Down)) do
+if conn.Function then
+task.spawn(conn.Function)
+ok = true
+end
+end
+end)
+end
+if not ok then
+pcall(function()
+local pos = green.AbsolutePosition + green.AbsoluteSize / 2
+local sg = green:FindFirstAncestorWhichIsA("ScreenGui")
+if not (sg and sg.IgnoreGuiInset) then pos = pos + GuiSvc:GetGuiInset() end
+VirtualInputManager:SendMouseButtonEvent(pos.X, pos.Y, 0, true, game, 0)
+task.delay(0.02, function() VirtualInputManager:SendMouseButtonEvent(pos.X, pos.Y, 0, false, game, 0) end)
+ok = true
+end)
+end
+return ok
+end
+local getUp = (debug and debug.getupvalue) or getupvalue
+local function GameClickFn()
+if not (getconnections and getUp and MobileFishingBtn) then return nil end
+local found = nil
+pcall(function()
+for _, conn in pairs(getconnections(MobileFishingBtn.MouseButton1Down)) do
+local fn = conn.Function and getUp(conn.Function, 1)
+if type(fn) == "function" then found = fn break end
+end
+end)
+return found
+end
+local function ExactStep(bar)
+local hb = bar:FindFirstChild("Hitbox")
+if not hb then return false end
+local fn = GameClickFn()
+if not fn then return false end
+local ok, u = pcall(function()
+local t = {}
+for k = 1, 9 do t[k] = getUp(fn, k) end
+return t
+end)
+if not ok then return false end
+local active, lastHit, t0, period, spd, range, base, hw, hl = u[1], u[2], u[3], u[4], u[5], u[6], u[7], u[8], u[9]
+for k = 2, 9 do if type(u[k]) ~= "number" then return false end end
+if active ~= true or period <= 0 then return false end
+local hbW = hb.Size.X.Scale
+local hbL = hb.Position.X.Scale - hbW * hb.AnchorPoint.X
+if math.abs(hw - hbW) > 0.01 or math.abs(hl - hbL) > 0.01 then return false end
+local function PosAt(t)
+local v = (t - t0) % period * spd
+if range < v then v = range * 2 - v end
+return base + v
+end
+local now = os.clock()
+local lead = (tonumber(Config.BarLead) or 10) / 1000
+local p1 = PosAt(now + lead)
+local p2 = PosAt(now + lead + 0.006)
+local zl, zr, zc = hl + hw * 0.2, hl + hw * 0.8, hl + hw * 0.5
+local inZone = (p1 >= zl and p1 <= zr) or ((p1 - zc) * (p2 - zc) < 0 and math.abs(p2 - p1) < hw)
+if BB.locked and (not inZone or now - BB.lockTick > 0.4) then BB.locked = false end
+if inZone and not BB.locked and now - BB.lastPress > 0.12 and (lastHit == 0 or now - lastHit > 0.1) then
+BB.locked = true
+BB.lockTick = now
+BB.lastPress = now
+local okC = pcall(fn, false)
+bLog(string.format("bấm (công thức game): vạch %.3f, ô xanh %.3f-%.3f, ok=%s", p1, hl, hl + hw, tostring(okC)))
+end
+return true
+end
+local function Step(dt)
+if not Config.AutoMiniGame then return end
+local now = os.clock()
+if not (UzexFilter.BuddhaUntil and now < UzexFilter.BuddhaUntil) then return end
+local bar = FindBar()
+if bar and ExactStep(bar) then
+UzexFilter.BuddhaUntil = math.max(UzexFilter.BuddhaUntil, now + 3)
+return
+end
+if not bar then
+table.clear(BB.hist)
+return
+end
+local green, cursor = Parts(bar)
+if not green then return end
+if not BB.seen then
+BB.seen = true
+bLog("thanh Phật:", bar:GetFullName(), "| ô xanh:", green.Name, "| vạch:", cursor.Name)
+end
+UzexFilter.BuddhaUntil = math.max(UzexFilter.BuddhaUntil, now + 3)
+local cx = cursor.AbsolutePosition.X + cursor.AbsoluteSize.X / 2
+local hist = BB.hist
+table.insert(hist, { t = now, x = cx })
+while #hist > 2 and now - hist[1].t > 0.05 do table.remove(hist, 1) end
+local vel = 0
+if #hist >= 2 and now - hist[1].t > 0.005 then vel = (cx - hist[1].x) / (now - hist[1].t) end
+local lead = (tonumber(Config.BarLead) or 10) / 1000 + 0.008
+local px = cx + vel * lead
+local nx = px + vel * math.clamp(dt or 0.016, 0.005, 0.05)
+local gl, gw = green.AbsolutePosition.X, green.AbsoluteSize.X
+local zl, zr, zc = gl + gw * 0.15, gl + gw * 0.85, gl + gw * 0.5
+local inZone = (px >= zl and px <= zr) or ((px - zc) * (nx - zc) < 0)
+if BB.locked and (not inZone or now - BB.lockTick > 0.5) then BB.locked = false end
+if inZone and not BB.locked and now - BB.lastPress > 0.15 then
+BB.locked = true
+BB.lockTick = now
+BB.lastPress = now
+local ok = Press(green)
+bLog(string.format("bấm: vạch %.0f (tốc độ %.0f px/s), ô xanh %.0f-%.0f, ok=%s", px, vel, gl, gl + gw, tostring(ok)))
+end
+end
+RunService.RenderStepped:Connect(function(dt)
+pcall(Step, dt)
+end)
+RunService.Stepped:Connect(function()
+local bar = BossFightBar
+if Config.AutoMiniGame and bar and bar.Visible and UzexFilter.BuddhaUntil and os.clock() < UzexFilter.BuddhaUntil then pcall(ExactStep, bar) end
+end)
+RunService.Heartbeat:Connect(function()
+local bar = BossFightBar
+if Config.AutoMiniGame and bar and bar.Visible and UzexFilter.BuddhaUntil and os.clock() < UzexFilter.BuddhaUntil then pcall(ExactStep, bar) end
+end)
+end
+do
 local TG = { active = false, gen = 0, chaseLabel = nil, lastScan = 0, speed = 30, hist = {} }
 UzexFilter.Run = TG
 local UP = Vector3.new(0, 1, 0)
@@ -3698,12 +3893,10 @@ TG.bg.P = 3e4
 TG.bg.D = 500
 TG.bg.Parent = hrp
 end
-TG.bv.Velocity = Vector3.zero
 TG.bg.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + dir)
 hum.PlatformStand = true
 end
 local function Release(hum)
-if TG.tw then pcall(function() TG.tw:Cancel() end) TG.tw = nil end
 if TG.bv then pcall(function() TG.bv:Destroy() end) TG.bv = nil end
 if TG.bg then pcall(function() TG.bg:Destroy() end) TG.bg = nil end
 if hum then
@@ -3711,23 +3904,27 @@ hum.PlatformStand = false
 pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
 end
 end
-local function TweenArc(hrp, from, to, dir, arcH, gen)
-local dist = (to - from).Magnitude
-local dur = math.clamp(dist / math.max(TG.speed, 1), 0.15, 3)
-local nv = Instance.new("NumberValue")
-nv.Value = 0
-local conn = nv.Changed:Connect(function(a)
-if gen ~= TG.gen or not hrp.Parent then return end
-local p = from:Lerp(to, a) + UP * (4 * arcH * a * (1 - a))
-hrp.CFrame = CFrame.lookAt(p, p + dir)
-hrp.AssemblyLinearVelocity = Vector3.zero
-end)
-local tw = TweenService:Create(nv, TweenInfo.new(dur, Enum.EasingStyle.Linear), { Value = 1 })
-TG.tw = tw
-tw:Play()
-tw.Completed:Wait()
-conn:Disconnect()
-nv:Destroy()
+local function FlyTo(hrp, from, to, dir, arcH, gen)
+local total = math.max(Vector3.new(to.X - from.X, 0, to.Z - from.Z).Magnitude, 0.1)
+local t0 = os.clock()
+while gen == TG.gen and TG.active and hrp.Parent do
+local dt = RunService.Heartbeat:Wait()
+local pos = hrp.Position
+local flat = Vector3.new(to.X - pos.X, 0, to.Z - pos.Z)
+local left = flat.Magnitude
+if left < 1.2 or os.clock() - t0 > 6 then break end
+local a = math.clamp(1 - left / total, 0, 1)
+local wantY = from.Y + (to.Y - from.Y) * a + 4 * arcH * a * (1 - a)
+local spd = TG.speed
+local hv = flat.Unit * math.min(spd, left / math.max(dt, 1 / 240))
+local vy = math.clamp((wantY - pos.Y) * 10, -60, 60)
+if TG.bv and TG.bv.Parent == hrp then
+TG.bv.Velocity = hv + Vector3.new(0, vy, 0)
+end
+if TG.bg and TG.bg.Parent == hrp then
+TG.bg.CFrame = CFrame.lookAt(pos, pos + dir)
+end
+end
 end
 local function RunLoop(gen)
 local char = LocalPlayer.Character
@@ -3738,7 +3935,7 @@ rayParams.FilterDescendantsInstances = { char }
 local dir = Flat(workspace.CurrentCamera.CFrame.LookVector) or Flat(hrp.CFrame.LookVector) or Vector3.new(0, 0, -1)
 local hover = hum.HipHeight + hrp.Size.Y / 2 + 0.2
 local lastSpeedCheck = 0
-tLog("bắt đầu tween qua đảo")
+tLog("bắt đầu bay (fly) qua đảo")
 while gen == TG.gen and TG.active and hrp.Parent do
 Hold(hrp, hum, dir)
 if os.clock() - lastSpeedCheck > 0.5 then
@@ -3757,9 +3954,9 @@ if not isIsland and d < 1 then
 to = pos + dir * 6
 end
 tLog(string.format("%s: %.1f studs, cao %.1f", isIsland and "qua đảo" or "chạy trên đảo", d, to.Y - pos.Y))
-TweenArc(hrp, pos, to, dir, arcH, gen)
+FlyTo(hrp, pos, to, dir, arcH, gen)
 else
-TweenArc(hrp, pos, pos + dir * 8, dir, 0, gen)
+FlyTo(hrp, pos, pos + dir * 8, dir, 0, gen)
 end
 end
 end
@@ -10227,10 +10424,10 @@ Flag = "BarLeadSlider",
 Name = "Bấm sớm thanh ô xanh (ms)",
 Range = { 0, 100 },
 Increment = 5,
-CurrentValue = tonumber(Config.BarLead) or 30,
+CurrentValue = tonumber(Config.BarLead) or 10,
 Suffix = "ms",
 Callback = function(Value)
-Config.BarLead = tonumber(Value) or 30
+Config.BarLead = tonumber(Value) or 10
 SaveConfig()
 end
 })
