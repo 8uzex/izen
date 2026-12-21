@@ -2180,6 +2180,7 @@ CastDelay = 0.3,
 AutoReel = false,
 AutoMiniGame = false,
 AutoWhiteTigerTrial = false,
+TigerRunAnimId = "",
 SacredBeastESP = true,
 TigerFinishTime = 85,
 MashRate = 30,
@@ -3948,6 +3949,40 @@ end
 end)
 end
 do
+local function HookAnimator(char)
+local hum = char:WaitForChild("Humanoid", 10)
+local animator = hum and hum:WaitForChild("Animator", 10)
+if not animator then return end
+animator.AnimationPlayed:Connect(function(track)
+pcall(function()
+local anim = track.Animation
+if not anim or anim.AnimationId == "" then return end
+local n = string.lower(anim.Name or "")
+local isSprint = string.find(n, "sprint", 1, true) or string.find(n, "dash", 1, true)
+if not isSprint and not (UzexFilter.InTrial and UzexFilter.InTrial()) and track.Looped and hum.WalkSpeed >= 20 and hum.MoveDirection.Magnitude > 0.1 then
+local stock = {}
+pcall(function()
+local a = char:FindFirstChild("Animate")
+for _, d in ipairs(a and a:GetDescendants() or {}) do
+if d:IsA("Animation") then stock[d.AnimationId] = true end
+end
+end)
+if not stock[anim.AnimationId] and not string.find(n, "idle", 1, true) and not string.find(n, "rod", 1, true) then isSprint = true end
+end
+if isSprint then
+if Config.TigerRunAnimId ~= anim.AnimationId then
+Config.TigerRunAnimId = anim.AnimationId
+SaveConfig()
+if Config.ELog then print("[Uzex][Tiger] đã học animation chạy nhanh:", anim.Name, anim.AnimationId) end
+end
+end
+end)
+end)
+end
+if LocalPlayer.Character then task.spawn(HookAnimator, LocalPlayer.Character) end
+LocalPlayer.CharacterAdded:Connect(function(c) task.spawn(HookAnimator, c) end)
+end
+do
 local WT = { cooldownUntil = 0, pendingUntil = 0, invoking = false, fails = 0, lastMissing = 0, lastTry = 0 }
 UzexFilter.WhiteTiger = WT
 local function wLog(...)
@@ -4217,15 +4252,22 @@ for _, a in ipairs(root:GetDescendants()) do
 if a:IsA("Animation") and a.AnimationId ~= "" then
 local n = string.lower(a.Name)
 local pn = a.Parent and string.lower(a.Parent.Name) or ""
-if n == "run" or n == "running" or n == "runanim" or n == "sprint" or (pn == "run" and n ~= "") then
+local rank = nil
+if string.find(n, "sprint", 1, true) or string.find(pn, "sprint", 1, true) then rank = 0
+elseif string.find(n, "dash", 1, true) then rank = 1
+elseif n == "run" or n == "running" or n == "runanim" or (pn == "run" and n ~= "") then rank = 2 end
+if rank then
 local depth, p = 0, a
 while p and p ~= root do depth = depth + 1 p = p.Parent end
-if depth < bestDepth then best, bestDepth = a, depth end
+local score = rank * 100 + depth
+if score < bestDepth then best, bestDepth = a, score end
 end
 end
 end
 if best then id, from = best.AnimationId, label .. " (" .. best:GetFullName() .. ")" end
 end
+local learned = Config.TigerRunAnimId
+if type(learned) == "string" and learned ~= "" then id, from = learned, "animation chạy nhanh đã học" end
 pick(ReplicatedStorage:FindFirstChild("Animations"), "ReplicatedStorage.Animations")
 pick(ReplicatedStorage, "ReplicatedStorage")
 local sp = game:GetService("StarterPlayer")
