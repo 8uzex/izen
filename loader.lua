@@ -3622,16 +3622,16 @@ return false
 end
 local cands = {}
 local maxD = wide and 44 or 34
-local maxA = wide and 100 or 60
+local maxA = wide and 45 or 20
 for d = 3, maxD, 2 do
-for a = -maxA, maxA, 10 do
+for a = -maxA, maxA, 5 do
 local v = (CFrame.Angles(0, math.rad(a), 0) * dir) * d
 local origin = Vector3.new(pos.X + v.X, feetY + maxUp + 4, pos.Z + v.Z)
 local res = Ground(origin, maxUp + 20)
 if res and OkHeight(res.Position.Y) then
 local prog = (res.Position - pos):Dot(dir)
 if prog > 1.5 then
-table.insert(cands, { res = res, d = d, a = a, prog = prog, score = d + math.abs(a) * 0.15 })
+table.insert(cands, { res = res, d = d, a = a, prog = prog, score = d + math.abs(a) * 0.6 })
 end
 end
 end
@@ -3658,8 +3658,8 @@ local goal
 if nextIsland then
 local res = nextIsland.res
 local part = res.Instance
-local land = res.Position + dir * 2.5
-if part:IsA("BasePart") and part.Size.X < 30 and part.Size.Z < 30 then
+local land = res.Position + dir * 3
+if part:IsA("BasePart") and part.Size.X < 12 and part.Size.Z < 12 then
 land = Vector3.new(part.Position.X, res.Position.Y, part.Position.Z)
 end
 local top = Ground(Vector3.new(land.X, feetY + maxUp + 4, land.Z), maxUp + 20)
@@ -3670,10 +3670,6 @@ elseif walk then
 goal = walk.res.Position
 end
 RUN.target = goal
-if goal then
-local nd = Flat(goal - pos)
-if nd then RUN.courseDir = Flat(dir:Lerp(nd, 0.25)) or dir end
-end
 return goal ~= nil
 end
 local function JumpV0(hum)
@@ -3710,12 +3706,18 @@ if onGround and not RUN.airTarget and now >= RUN.nextPlan then
 RUN.nextPlan = now + 0.1
 if not PlanAuto(hrp, hum, false) then PlanAuto(hrp, hum, true) end
 end
-local desired
-local goal = RUN.airTarget or RUN.target
-if goal and HDist(goal, pos) < 0.8 and RUN.airTarget then
+local desired = RUN.courseDir
+local at = RUN.airTarget
+if at then
+local off = at - pos
+local side = off - RUN.courseDir * off:Dot(RUN.courseDir)
+side = Vector3.new(side.X, 0, side.Z)
+local fwd = off:Dot(RUN.courseDir)
+if fwd < 0.6 and side.Magnitude < 1.2 then
 desired = nil
-else
-desired = (goal and Flat(goal - pos)) or RUN.courseDir
+elseif side.Magnitude > 1.5 then
+desired = Flat(off) or RUN.courseDir
+end
 end
 if desired then
 RUN.moveDir = Flat(RUN.moveDir:Lerp(desired, math.min(1, dt * 12))) or desired
