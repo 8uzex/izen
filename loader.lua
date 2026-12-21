@@ -3538,8 +3538,7 @@ end
 task.spawn(EC.Bind)
 end
 do
-local RUN = { active = false, rec = nil, path = nil, chaseLabel = nil, lastScan = 0,
-lastSafe = nil, courseDir = nil, nextPlan = 0, target = nil, hop = nil, s = 0, cum = nil }
+local RUN = { active = false, chaseLabel = nil, lastScan = 0, courseDir = nil, flyY = nil, speed = 24, hist = {} }
 UzexFilter.Run = RUN
 local UP = Vector3.new(0, 1, 0)
 local function rLog(...)
@@ -3591,181 +3590,6 @@ local res = workspace:Raycast(pos, Vector3.new(0, -(depth or 40), 0), rayParams)
 if res and res.Normal.Y > 0.6 then return res end
 return nil
 end
-local function Place(hrp, pos, dir, speed)
-local look = dir or Flat(hrp.CFrame.LookVector) or Vector3.new(0, 0, -1)
-hrp.CFrame = CFrame.lookAt(pos, pos + look)
-hrp.AssemblyLinearVelocity = look * (speed or 0)
-hrp.AssemblyAngularVelocity = Vector3.zero
-end
-local function PlanAuto(hrp, hum, wide)
-local pos = hrp.Position
-local under = Ground(pos, 12)
-local feetY = under and under.Position.Y or (pos.Y - 3)
-local dir = RUN.courseDir
-local grav = workspace.Gravity
-local v0 = hum.UseJumpPower and hum.JumpPower or math.sqrt(2 * grav * hum.JumpHeight)
-local maxUp = v0 * v0 / (2 * grav) - 0.8
-local function OkHeight(y)
-return y >= feetY - 6 and y <= feetY + maxUp
-end
-local function HasGap(to)
-local flat = Vector3.new(to.X - pos.X, 0, to.Z - pos.Z)
-local len = flat.Magnitude
-if len < 2 then return false end
-local stepDir = flat.Unit
-for k = 1.5, len - 0.5, 1.5 do
-local p = pos + stepDir * k
-local res = Ground(Vector3.new(p.X, feetY + 6, p.Z), 10)
-if not res or not OkHeight(res.Position.Y) then return true end
-end
-return false
-end
-local cands = {}
-local maxD = wide and 44 or 34
-local maxA = wide and 45 or 20
-for d = 3, maxD, 2 do
-for a = -maxA, maxA, 5 do
-local v = (CFrame.Angles(0, math.rad(a), 0) * dir) * d
-local origin = Vector3.new(pos.X + v.X, feetY + maxUp + 4, pos.Z + v.Z)
-local res = Ground(origin, maxUp + 20)
-if res and OkHeight(res.Position.Y) then
-local prog = (res.Position - pos):Dot(dir)
-if prog > 1.5 then
-table.insert(cands, { res = res, d = d, a = a, prog = prog, score = d + math.abs(a) * 0.6 })
-end
-end
-end
-end
-table.sort(cands, function(x, y) return x.score < y.score end)
-local nextIsland, walk = nil, nil
-local checked = 0
-for _, c in ipairs(cands) do
-if checked >= 14 then break end
-checked = checked + 1
-if HasGap(c.res.Position) then
-if not nextIsland then nextIsland = c end
-elseif not walk or c.prog > walk.prog then
-walk = c
-end
-end
-if not walk then
-for _, c in ipairs(cands) do
-if c.d <= 9 and not HasGap(c.res.Position) and (not walk or c.prog > walk.prog) then walk = c end
-end
-end
-RUN.nextLand = nil
-local goal
-if nextIsland then
-local res = nextIsland.res
-local part = res.Instance
-local land = res.Position + dir * 3
-if part:IsA("BasePart") and part.Size.X < 12 and part.Size.Z < 12 then
-land = Vector3.new(part.Position.X, res.Position.Y, part.Position.Z)
-end
-local top = Ground(Vector3.new(land.X, feetY + maxUp + 4, land.Z), maxUp + 20)
-if top and OkHeight(top.Position.Y) then land = top.Position else land = res.Position end
-RUN.nextLand = land
-goal = land
-elseif walk then
-goal = walk.res.Position
-end
-RUN.target = goal
-return goal ~= nil
-end
-local function JumpV0(hum)
-if hum.UseJumpPower then return hum.JumpPower end
-return math.sqrt(2 * workspace.Gravity * hum.JumpHeight)
-end
-local function AirTime(hum, dy)
-local g = workspace.Gravity
-local v0 = JumpV0(hum)
-local disc = v0 * v0 - 2 * g * dy
-if disc < 0 then return nil end
-return (v0 + math.sqrt(disc)) / g
-end
-local function HDist(a, b)
-return Vector3.new(a.X - b.X, 0, a.Z - b.Z).Magnitude
-end
-local function StepAuto(hrp, hum, dt)
-local now = os.clock()
-local pos = hrp.Position
-if not RUN.courseDir then
-RUN.courseDir = Flat(workspace.CurrentCamera.CFrame.LookVector) or Flat(hrp.CFrame.LookVector) or Vector3.new(0, 0, -1)
-RUN.moveDir = RUN.courseDir
-end
-local onGround = hum.FloorMaterial ~= Enum.Material.Air
-local g = onGround and Ground(pos, 8) or nil
-if g then
-RUN.lastSafe = g.Position
-RUN.feetY = g.Position.Y
-end
-if onGround and RUN.airTarget and now - (RUN.jumpAt or 0) > 0.25 then
-RUN.airTarget = nil
-end
-if onGround and not RUN.airTarget and now >= RUN.nextPlan then
-RUN.nextPlan = now + 0.1
-if not PlanAuto(hrp, hum, false) then PlanAuto(hrp, hum, true) end
-end
-local desired = RUN.courseDir
-local at = RUN.airTarget
-if at then
-local off = at - pos
-local side = off - RUN.courseDir * off:Dot(RUN.courseDir)
-side = Vector3.new(side.X, 0, side.Z)
-local fwd = off:Dot(RUN.courseDir)
-if fwd < 0.6 and side.Magnitude < 1.2 then
-desired = nil
-elseif side.Magnitude > 1.5 then
-desired = Flat(off) or RUN.courseDir
-end
-end
-if desired then
-RUN.moveDir = Flat(RUN.moveDir:Lerp(desired, math.min(1, dt * 12))) or desired
-hum:Move(RUN.moveDir, false)
-else
-hum:Move(Vector3.zero, false)
-end
-local base = RUN.speed or 24
-if onGround and not RUN.airTarget and g then
-local ahead = pos + RUN.moveDir * 1.8
-local aheadGround = Ground(Vector3.new(ahead.X, pos.Y, ahead.Z), 12)
-local edge = not aheadGround or aheadGround.Position.Y < (RUN.feetY or pos.Y - 3) - 2.5
-local wall = workspace:Raycast(pos - UP * 1.5, RUN.moveDir * 2.5, rayParams)
-local blocked = wall and wall.Normal.Y < 0.5
-if edge and not RUN.nextLand then
-hum:Move(Vector3.zero, false)
-RUN.nextPlan = 0
-PlanAuto(hrp, hum, true)
-elseif (edge or blocked) and RUN.nextLand then
-local land = RUN.nextLand
-local t = AirTime(hum, land.Y - (RUN.feetY or land.Y))
-local need = t and HDist(land, pos) / (t * 0.9) or base
-if not t or need > 110 then
-hum:Move(Vector3.zero, false)
-RUN.nextLand = nil
-RUN.nextPlan = 0
-return
-end
-RUN.jumpSpeed = math.clamp(need, 12, 110)
-RUN.airTarget = land
-RUN.jumpAt = now
-hum.WalkSpeed = RUN.jumpSpeed
-hum.Jump = true
-rLog(string.format("nhảy: xa %.1f, cao %.1f, tốc độ %.0f", HDist(land, pos), land.Y - (RUN.feetY or land.Y), RUN.jumpSpeed))
-elseif blocked then
-hum.Jump = true
-end
-end
-local want = RUN.airTarget and RUN.jumpSpeed or base
-if math.abs(hum.WalkSpeed - want) > 0.05 then
-hum.WalkSpeed = hum.WalkSpeed + (want - hum.WalkSpeed) * math.min(1, dt * 10)
-end
-if RUN.lastSafe and pos.Y < RUN.lastSafe.Y - 25 then
-Place(hrp, RUN.lastSafe + UP * 3, RUN.courseDir, 0)
-RUN.airTarget = nil
-rLog("cứu: rơi, kéo về chỗ đứng cuối")
-end
-end
 local function ReadProgress()
 local l = RUN.progLabel
 if not (l and l.Parent) then
@@ -3786,7 +3610,7 @@ local m, sec, pct = string.match(l.Text or "", "(%d+):(%d+[%.%d]*).-(%d+)%s*%%")
 if not m then return nil end
 return tonumber(m) * 60 + (tonumber(sec) or 0), tonumber(pct)
 end
-local function UpdateSpeed(hum)
+local function UpdateSpeed()
 local now = os.clock()
 if now < (RUN.nextSpeed or 0) then return end
 RUN.nextSpeed = now + 0.5
@@ -3802,9 +3626,8 @@ if dt < 1.5 then return end
 local rate = (pct - first.p) / dt
 if rate <= 0 then return end
 local need = (100 - pct) / math.max(1, target - elapsed)
-local k = math.clamp(need / rate, 0.85, 1.2)
-RUN.speed = math.clamp(RUN.speed * k, 16, 120)
-rLog(string.format("tiến độ %d%% lúc %.1fs, tốc độ %.0f (cần %.2f%%/s, đang %.2f%%/s)", pct, elapsed, RUN.speed, need, rate))
+RUN.speed = math.clamp(RUN.speed * math.clamp(need / rate, 0.85, 1.2), 14, 120)
+rLog(string.format("tiến độ %d%% lúc %.1fs, tốc độ bay %.0f", pct, elapsed, RUN.speed))
 end
 local function Context()
 local char = LocalPlayer.Character
@@ -3813,20 +3636,49 @@ local hum = char and char:FindFirstChildOfClass("Humanoid")
 if not hrp or not hum or hum.Health <= 0 then return nil end
 return char, hrp, hum
 end
+local function HoverHeight(hrp, hum)
+return hum.HipHeight + hrp.Size.Y / 2 + 2.5
+end
+local function StepFly(hrp, hum, dt)
+local pos = hrp.Position
+local dir = RUN.courseDir
+local hover = HoverHeight(hrp, hum)
+local top = nil
+for _, d in ipairs({ 0, 4, 8, 12 }) do
+local p = pos + dir * d
+local res = Ground(Vector3.new(p.X, pos.Y + 25, p.Z), 60)
+if res and res.Position.Y > pos.Y - hover - 8 then
+if not top or res.Position.Y > top then top = res.Position.Y end
+end
+end
+if top then
+local want = top + hover
+if not RUN.flyY or want > RUN.flyY then
+RUN.flyY = want
+else
+RUN.flyY = RUN.flyY + (want - RUN.flyY) * math.min(1, dt * 2)
+end
+end
+RUN.flyY = RUN.flyY or pos.Y
+local vy = math.clamp((RUN.flyY - pos.Y) * 8, -30, 40)
+local vel = dir * RUN.speed + UP * vy
+hrp.AssemblyLinearVelocity = vel
+hrp.AssemblyAngularVelocity = Vector3.zero
+local cf = hrp.CFrame
+local look = Flat(cf.LookVector)
+if look and look:Dot(dir) < 0.999 then
+hrp.CFrame = CFrame.lookAt(pos, pos + dir)
+end
+end
 local function StopRun(hum)
 RUN.active = false
-RUN.airTarget = nil
+RUN.flyY = nil
 if hum then
 hum:Move(Vector3.zero, false)
-if RUN.oldSpeed then hum.WalkSpeed = RUN.oldSpeed end
+pcall(function() hum:ChangeState(Enum.HumanoidStateType.Landed) end)
 end
-RUN.oldSpeed = nil
 end
-local lastRender = os.clock()
-local function OnRender()
-local now0 = os.clock()
-local dt = math.clamp(now0 - lastRender, 0, 0.1)
-lastRender = now0
+local function OnStepped(_, dt)
 local char, hrp, hum = Context()
 if not char then return end
 if not Config.AutoMiniGame then
@@ -3836,11 +3688,11 @@ end
 local chase = ChaseActive()
 if chase and not RUN.active then
 RUN.active = true
-RUN.courseDir, RUN.target, RUN.airTarget, RUN.nextLand = nil, nil, nil, nil
-RUN.oldSpeed = hum.WalkSpeed
+RUN.courseDir = Flat(workspace.CurrentCamera.CFrame.LookVector) or Flat(hrp.CFrame.LookVector) or Vector3.new(0, 0, -1)
+RUN.flyY = nil
 RUN.speed = math.max(hum.WalkSpeed, 16) * 1.3
 RUN.hist = {}
-rLog("bắt đầu chạy trốn boss, tốc độ đầu", math.floor(RUN.speed))
+rLog("bắt đầu bay qua đảo, tốc độ đầu", math.floor(RUN.speed))
 elseif not chase and RUN.active then
 StopRun(hum)
 rLog("kết thúc chạy trốn boss")
@@ -3848,13 +3700,12 @@ return
 end
 if not RUN.active then return end
 rayParams.FilterDescendantsInstances = { char }
-UpdateSpeed(hum)
-StepAuto(hrp, hum, dt)
+UpdateSpeed()
+hum:Move(RUN.courseDir, false)
+StepFly(hrp, hum, math.clamp(dt or 0.016, 0, 0.1))
 end
-pcall(function()
-RunService:BindToRenderStep("UzexBossRun", Enum.RenderPriority.Character.Value + 1, function()
-pcall(OnRender)
-end)
+RunService.Stepped:Connect(function(t, dt)
+pcall(OnStepped, t, dt)
 end)
 end
 local GetModelPart, FindBossTarget, GetButtonLabelText, FindBossMenuFrame, CheckBossStatusOnToggle, clearPlayerESP
