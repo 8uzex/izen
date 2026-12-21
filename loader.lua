@@ -3642,55 +3642,80 @@ local nd = Flat(goal - pos)
 if nd then RUN.courseDir = Flat(dir:Lerp(nd, 0.25)) or dir end
 end
 end
-local function StartHop(hrp, hum, land)
-local from = hrp.Position
-local hipOff = hrp.Position.Y - ((Ground(hrp.Position, 12) or { Position = hrp.Position - UP * 3 }).Position.Y)
-local to = land + UP * hipOff
-local dist = (Vector3.new(to.X, 0, to.Z) - Vector3.new(from.X, 0, from.Z)).Magnitude
-local dur = math.clamp(dist / math.max(RUN.speed or 24, 16), 0.25, 1.0)
-local peak = 3 + dist * 0.12 + math.max(0, to.Y - from.Y)
-RUN.hop = { from = from, to = to, t0 = os.clock(), dur = dur, peak = peak, dir = Flat(to - from) or RUN.courseDir }
-pcall(function() hum:ChangeState(Enum.HumanoidStateType.Jumping) end)
-rLog(string.format("nhảy qua khe %.1f studs", dist))
+local function JumpV0(hum)
+if hum.UseJumpPower then return hum.JumpPower end
+return math.sqrt(2 * workspace.Gravity * hum.JumpHeight)
 end
-local function DriveHop(hrp, hum)
-local h = RUN.hop
-local a = math.clamp((os.clock() - h.t0) / h.dur, 0, 1)
-local pos = h.from:Lerp(h.to, a) + UP * (4 * h.peak * a * (1 - a))
-Place(hrp, pos, h.dir, 0)
-if a >= 1 then
-RUN.hop = nil
-RUN.lastSafe = h.to
-pcall(function() hum:ChangeState(Enum.HumanoidStateType.Landed) end)
+local function AirTime(hum, dy)
+local g = workspace.Gravity
+local v0 = JumpV0(hum)
+local disc = v0 * v0 - 2 * g * dy
+if disc < 0 then return nil end
+return (v0 + math.sqrt(disc)) / g
 end
+local function HDist(a, b)
+return Vector3.new(a.X - b.X, 0, a.Z - b.Z).Magnitude
 end
-local function StepAuto(hrp, hum)
+local function StepAuto(hrp, hum, dt)
 local now = os.clock()
 local pos = hrp.Position
 if not RUN.courseDir then
 RUN.courseDir = Flat(workspace.CurrentCamera.CFrame.LookVector) or Flat(hrp.CFrame.LookVector) or Vector3.new(0, 0, -1)
+RUN.moveDir = RUN.courseDir
 end
-if RUN.hop then return end
-local g = Ground(pos, 8)
-if g then RUN.lastSafe = g.Position end
-if now >= RUN.nextPlan then
+local onGround = hum.FloorMaterial ~= Enum.Material.Air
+local g = onGround and Ground(pos, 8) or nil
+if g then
+RUN.lastSafe = g.Position
+RUN.feetY = g.Position.Y
+end
+if onGround and RUN.airTarget and now - (RUN.jumpAt or 0) > 0.25 then
+RUN.airTarget = nil
+end
+if onGround and not RUN.airTarget and now >= RUN.nextPlan then
 RUN.nextPlan = now + 0.1
 PlanAuto(hrp)
 end
-local moveDir = (RUN.target and Flat(RUN.target - pos)) or RUN.courseDir
-hum:Move(moveDir, false)
-if g then
-local ahead = pos + moveDir * 2.5
+local desired
+local goal = RUN.airTarget or RUN.target
+if goal and HDist(goal, pos) < 0.8 and RUN.airTarget then
+desired = nil
+else
+desired = (goal and Flat(goal - pos)) or RUN.courseDir
+end
+if desired then
+RUN.moveDir = Flat(RUN.moveDir:Lerp(desired, math.min(1, dt * 12))) or desired
+hum:Move(RUN.moveDir, false)
+else
+hum:Move(Vector3.zero, false)
+end
+local base = RUN.speed or 24
+if onGround and not RUN.airTarget and g then
+local ahead = pos + RUN.moveDir * 1.8
 local edge = not Ground(Vector3.new(ahead.X, pos.Y, ahead.Z), 7)
-local wall = workspace:Raycast(pos - UP * 1.5, moveDir * 3, rayParams)
-if edge and RUN.nextLand then
-StartHop(hrp, hum, RUN.nextLand)
-elseif wall and wall.Normal.Y < 0.5 then
+local wall = workspace:Raycast(pos - UP * 1.5, RUN.moveDir * 2.5, rayParams)
+local blocked = wall and wall.Normal.Y < 0.5
+if (edge or blocked) and RUN.nextLand then
+local land = RUN.nextLand
+local t = AirTime(hum, land.Y - (RUN.feetY or land.Y))
+local need = t and HDist(land, pos) / (t * 0.9) or base
+RUN.jumpSpeed = math.clamp(need, 12, 110)
+RUN.airTarget = land
+RUN.jumpAt = now
+hum.WalkSpeed = RUN.jumpSpeed
+hum.Jump = true
+rLog(string.format("nhảy: xa %.1f, cao %.1f, tốc độ %.0f", HDist(land, pos), land.Y - (RUN.feetY or land.Y), RUN.jumpSpeed))
+elseif blocked then
 hum.Jump = true
 end
 end
-if RUN.lastSafe and pos.Y < RUN.lastSafe.Y - 20 then
+local want = RUN.airTarget and RUN.jumpSpeed or base
+if math.abs(hum.WalkSpeed - want) > 0.05 then
+hum.WalkSpeed = hum.WalkSpeed + (want - hum.WalkSpeed) * math.min(1, dt * 10)
+end
+if RUN.lastSafe and pos.Y < RUN.lastSafe.Y - 25 then
 Place(hrp, RUN.lastSafe + UP * 3, RUN.courseDir, 0)
+RUN.airTarget = nil
 rLog("cứu: rơi, kéo về chỗ đứng cuối")
 end
 end
@@ -3743,14 +3768,18 @@ return char, hrp, hum
 end
 local function StopRun(hum)
 RUN.active = false
-RUN.hop = nil
+RUN.airTarget = nil
 if hum then
 hum:Move(Vector3.zero, false)
 if RUN.oldSpeed then hum.WalkSpeed = RUN.oldSpeed end
 end
 RUN.oldSpeed = nil
 end
+local lastRender = os.clock()
 local function OnRender()
+local now0 = os.clock()
+local dt = math.clamp(now0 - lastRender, 0, 0.1)
+lastRender = now0
 local char, hrp, hum = Context()
 if not char then return end
 if not Config.AutoMiniGame then
@@ -3760,7 +3789,7 @@ end
 local chase = ChaseActive()
 if chase and not RUN.active then
 RUN.active = true
-RUN.courseDir, RUN.target, RUN.hop, RUN.nextLand = nil, nil, nil, nil
+RUN.courseDir, RUN.target, RUN.airTarget, RUN.nextLand = nil, nil, nil, nil
 RUN.oldSpeed = hum.WalkSpeed
 RUN.speed = math.max(hum.WalkSpeed, 16) * 1.3
 RUN.hist = {}
@@ -3773,22 +3802,12 @@ end
 if not RUN.active then return end
 rayParams.FilterDescendantsInstances = { char }
 UpdateSpeed(hum)
-hum.WalkSpeed = RUN.speed
-StepAuto(hrp, hum)
-end
-local function OnHeartbeat()
-if not RUN.active or not RUN.hop then return end
-local char, hrp, hum = Context()
-if not char then return end
-DriveHop(hrp, hum)
+StepAuto(hrp, hum, dt)
 end
 pcall(function()
 RunService:BindToRenderStep("UzexBossRun", Enum.RenderPriority.Character.Value + 1, function()
 pcall(OnRender)
 end)
-end)
-RunService.Heartbeat:Connect(function()
-pcall(OnHeartbeat)
 end)
 end
 local GetModelPart, FindBossTarget, GetButtonLabelText, FindBossMenuFrame, CheckBossStatusOnToggle, clearPlayerESP
