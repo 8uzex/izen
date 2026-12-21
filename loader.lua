@@ -3639,35 +3639,13 @@ end
 local function HoverHeight(hrp, hum)
 return hum.HipHeight + hrp.Size.Y / 2 + 2.5
 end
-local function StepFly(hrp, hum, dt)
-local pos = hrp.Position
-local dir = RUN.courseDir
-local hover = HoverHeight(hrp, hum)
-local top = nil
-for _, d in ipairs({ 0, 4, 8, 12 }) do
-local p = pos + dir * d
-local res = Ground(Vector3.new(p.X, pos.Y + 25, p.Z), 60)
-if res and res.Position.Y > pos.Y - hover - 8 then
-if not top or res.Position.Y > top then top = res.Position.Y end
-end
-end
-if top then
-local want = top + hover
-if not RUN.flyY or want > RUN.flyY then
-RUN.flyY = want
-else
-RUN.flyY = RUN.flyY + (want - RUN.flyY) * math.min(1, dt * 2)
-end
-end
-RUN.flyY = RUN.flyY or pos.Y
-local vy = math.clamp((RUN.flyY - pos.Y) * 8, -30, 40)
-local vel = dir * RUN.speed + UP * vy
+local function Hold(hrp, hum, dir)
 local bv = RUN.bv
 if not bv or bv.Parent ~= hrp then
 bv = Instance.new("BodyVelocity")
 bv.Name = "UzexBossFlyBV"
 bv.MaxForce = Vector3.new(1e9, 1e9, 1e9)
-bv.P = 1e5
+bv.Velocity = Vector3.zero
 bv.Parent = hrp
 RUN.bv = bv
 end
@@ -3681,13 +3659,51 @@ bg.D = 500
 bg.Parent = hrp
 RUN.bg = bg
 end
-bv.Velocity = vel
-bg.CFrame = CFrame.lookAt(pos, pos + dir)
+bv.Velocity = Vector3.zero
+bg.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + dir)
 if not hum.PlatformStand then hum.PlatformStand = true end
+end
+local STEP = 10
+local function NextWaypoint(fromPos, dir, hover)
+local to = fromPos + dir * STEP
+local top = nil
+for d = 0, STEP + 6, 2 do
+local p = fromPos + dir * d
+local res = Ground(Vector3.new(p.X, fromPos.Y + 25, p.Z), 60)
+if res and res.Position.Y > fromPos.Y - hover - 8 then
+if not top or res.Position.Y > top then top = res.Position.Y end
+end
+end
+local y = fromPos.Y
+if top then
+local want = top + hover
+if want > y then
+y = want
+else
+y = y + math.max(want - y, -3)
+end
+end
+return Vector3.new(to.X, y, to.Z)
+end
+local function StepFly(hrp, hum)
+local dir = RUN.courseDir
+Hold(hrp, hum, dir)
+local tw = RUN.tween
+if tw and tw.PlaybackState == Enum.PlaybackState.Playing then return end
+local from = RUN.wp or hrp.Position
+if (hrp.Position - from).Magnitude > 6 then from = hrp.Position end
+local hover = hum.HipHeight + hrp.Size.Y / 2 + 2.5
+local to = NextWaypoint(from, dir, hover)
+local dur = (to - from).Magnitude / math.max(RUN.speed, 1)
+RUN.wp = to
+RUN.tween = TweenService:Create(hrp, TweenInfo.new(dur, Enum.EasingStyle.Linear, Enum.EasingDirection.Out), { CFrame = CFrame.lookAt(to, to + dir) })
+RUN.tween:Play()
 end
 local function StopRun(hum)
 RUN.active = false
 RUN.flyY = nil
+if RUN.tween then pcall(function() RUN.tween:Cancel() end) RUN.tween = nil end
+RUN.wp = nil
 if RUN.bv then pcall(function() RUN.bv:Destroy() end) RUN.bv = nil end
 if RUN.bg then pcall(function() RUN.bg:Destroy() end) RUN.bg = nil end
 if hum then
@@ -3708,9 +3724,11 @@ if chase and not RUN.active then
 RUN.active = true
 RUN.courseDir = Flat(workspace.CurrentCamera.CFrame.LookVector) or Flat(hrp.CFrame.LookVector) or Vector3.new(0, 0, -1)
 RUN.flyY = nil
+RUN.wp = nil
+RUN.tween = nil
 RUN.speed = math.max(hum.WalkSpeed, 16) * 1.3
 RUN.hist = {}
-rLog("bắt đầu bay qua đảo, tốc độ đầu", math.floor(RUN.speed))
+rLog("bắt đầu bay (tween) qua đảo, tốc độ đầu", math.floor(RUN.speed))
 elseif not chase and RUN.active then
 StopRun(hum)
 rLog("kết thúc chạy trốn boss")
@@ -3719,7 +3737,7 @@ end
 if not RUN.active then return end
 rayParams.FilterDescendantsInstances = { char }
 UpdateSpeed()
-StepFly(hrp, hum, math.clamp(dt or 0.016, 0, 0.1))
+StepFly(hrp, hum)
 end
 RunService.Stepped:Connect(function(t, dt)
 pcall(OnStepped, t, dt)
