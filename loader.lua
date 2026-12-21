@@ -169,7 +169,7 @@ local EXTRA_EN_TRANSLATIONS = {
 ["Chạy trốn boss (White Tiger)"] = "Boss Chase (White Tiger)", ["Thời gian về đích"] = "Finish Time", ["Quét đảo quanh nhân vật (F9)"] = "Scan Nearby Islands (F9)", ["Bấm sớm thanh ô xanh (ms)"] = "Green Bar Lead (ms)", ["giây"] = "s",
 ["Tinh chỉnh mini game Buddha"] = "Buddha Minigame Tuning", ["Cách bấm (Buddha)"] = "Click Method (Buddha)",
 ["Tự động"] = "Auto", ["Bấm chuột"] = "Mouse Click", ["Phím E"] = "E Key",
-["Bấm khi vòng còn lớn hơn (%)"] = "Click When Ring Is Within (%)", ["Độ trễ dự phòng (ms)"] = "Fallback Delay (ms)",
+["Bấm khi vòng còn lớn hơn (%)"] = "Click When Ring Is Within (%)",
 ["Ghi log Buddha (F9)"] = "Log Buddha (F9)", ["Quét nút Buddha đang hiện"] = "Scan Buddha Circles",
 }
 for vi, en in pairs(EXTRA_EN_TRANSLATIONS) do
@@ -2181,7 +2181,6 @@ AutoReel = false,
 AutoMiniGame = false,
 RunTargetTime = 70,
 BarLead = 10,
-EClickDelay = 450,
 ERingTolerance = 6,
 EClickMethod = "Tự động",
 ELog = false,
@@ -3825,11 +3824,6 @@ local res = workspace:Raycast(Vector3.new(x, fromY, z), Vector3.new(0, -depth, 0
 if res and res.Normal.Y > 0.6 then return res end
 return nil
 end
-local function GroundNear(p, feetY)
-local res = Ground(p.X, p.Z, feetY + 14, 30)
-if res and res.Position.Y >= feetY - 6 and res.Position.Y <= feetY + 12 then return res end
-return nil
-end
 local function JumpV0(hum)
 if hum.UseJumpPower then return hum.JumpPower end
 return math.sqrt(2 * workspace.Gravity * hum.JumpHeight)
@@ -3876,6 +3870,11 @@ local ag = Ground(ahead.X, ahead.Z, feetY + 2, 8)
 local edge = not ag or ag.Position.Y < feetY - 2
 local wall = workspace:Raycast(pos - UP * 1.5, dir * 2.5, rayParams)
 local higher = land.Y > feetY + 1.2 and left < 9
+if edge and left > 26 then
+TG.moveDir = Vector3.zero
+tLog("cột quá xa, không nhảy")
+break
+end
 if edge or higher or (wall and wall.Normal.Y < 0.5) then
 local t = AirTime(hum, land.Y - feetY)
 if t then
@@ -3974,6 +3973,47 @@ if top and top.Instance == part then land = top.Position end
 end
 return land, part
 end
+local function GrassTops(pos, feetY, radius, char)
+local op = OverlapParams.new()
+op.FilterType = Enum.RaycastFilterType.Exclude
+op.FilterDescendantsInstances = { char }
+local out, seen = {}, {}
+for _, part in ipairs(workspace:GetPartBoundsInRadius(pos, radius, op)) do
+if part:IsA("BasePart") and part.CanCollide then
+local c = part.Position
+local hit = Ground(c.X, c.Z, feetY + 22, 50)
+if hit and not seen[hit.Instance] and hit.Position.Y >= feetY - 12 and hit.Position.Y <= feetY + 10 and IsGrassTop(hit) then
+seen[hit.Instance] = true
+table.insert(out, { part = hit.Instance, p = hit.Position })
+end
+end
+end
+return out
+end
+local function ChainHeading(pos, feetY, char, curPart)
+local tops = GrassTops(pos, feetY, 110, char)
+local bestDir, bestCount, bestD = nil, -1, math.huge
+for _, t in ipairs(tops) do
+if t.part ~= curPart then
+local fv = Vector3.new(t.p.X - pos.X, 0, t.p.Z - pos.Z)
+local d = fv.Magnitude
+if d > 5 and d < 28 then
+local dir = fv.Unit
+local count = 0
+for _, u in ipairs(tops) do
+local uv = Vector3.new(u.p.X - pos.X, 0, u.p.Z - pos.Z)
+local ud = uv.Magnitude
+if ud > d + 4 and ud > 0 and (uv / ud):Dot(dir) > 0.85 then count = count + 1 end
+end
+if count > bestCount or (count == bestCount and d < bestD) then
+bestDir, bestCount, bestD = dir, count, d
+end
+end
+end
+end
+if bestDir then tLog("hướng theo dãy đảo, số đảo phía trước:", bestCount) end
+return bestDir
+end
 local function RunLoop(gen)
 local char = LocalPlayer.Character
 local hrp = char and char:FindFirstChild("HumanoidRootPart")
@@ -3981,7 +4021,12 @@ local hum = char and char:FindFirstChildOfClass("Humanoid")
 if not hrp or not hum then return end
 rayParams.FilterDescendantsInstances = { char }
 local bh, bossPart = BossHeading(hrp)
-local heading = bh or Flat(hrp.CFrame.LookVector) or Vector3.new(0, 0, -1)
+local heading = bh
+if not heading then
+local g0 = Ground(hrp.Position.X, hrp.Position.Z, hrp.Position.Y + 1, 12)
+heading = ChainHeading(hrp.Position, g0 and g0.Position.Y or hrp.Position.Y - 3, char, g0 and g0.Instance)
+end
+heading = heading or Flat(hrp.CFrame.LookVector) or Vector3.new(0, 0, -1)
 local startPos = hrp.Position
 local hover = hum.HipHeight + hrp.Size.Y / 2 + 0.2
 local visited = setmetatable({}, { __mode = "k" })
@@ -4030,8 +4075,9 @@ if nd then heading = Flat(heading:Lerp(nd, 0.5)) or heading end
 goodPos, goodHeading = hrp.Position, heading
 end
 else
-tLog("không thấy đảo gần, đi tiếp 6 studs")
-WalkTo(hrp, hum, pos + heading * 6, gen)
+TG.moveDir = Vector3.zero
+tLog("không thấy đảo kế tiếp, đứng yên dò lại")
+task.wait(0.3)
 end
 end
 end
@@ -10554,18 +10600,6 @@ Config.ERingTolerance = tonumber(Value) or 6
 SaveConfig()
 end
 })
-Tabs.Fishing:CreateSlider({
-Flag = "EClickDelaySlider",
-Name = "Độ trễ dự phòng (ms)",
-Range = { 100, 1500 },
-Increment = 10,
-CurrentValue = tonumber(Config.EClickDelay) or 450,
-Suffix = "ms",
-Callback = function(Value)
-Config.EClickDelay = tonumber(Value) or 450
-SaveConfig()
-end
-})
 Tabs.Fishing:CreateToggle({
 Flag = "ELogToggle",
 Name = "Ghi log Buddha (F9)",
@@ -13462,50 +13496,6 @@ end)
 end
 LocalPlayer.CharacterAdded:Connect(hookEquip)
 if LocalPlayer.Character then hookEquip(LocalPlayer.Character) end
-local function fakeReport()
-local out = {}
-local function add(...) out[#out + 1] = table.concat({ ... }, "") end
-add("== FAKE ROD REPORT: ", tostring(Config.FakeRodName), " | fakeActive=", tostring(fakeActive()), " ==")
-for _, name in ipairs({ "RodVFX", "Buoy", "Slash", "Break" }) do
-local tpl = castTemplate(name)
-add("template ", name, " = ", tpl and (tpl:GetFullName() .. " fx=" .. countFx(tpl)) or "none")
-end
-local buoyTpl = castTemplate("Buoy")
-if buoyTpl then
-for i, c in ipairs(buoyTpl:GetChildren()) do
-if i > 25 then add("  ...") break end
-add("  Buoy.", c.Name, " (", c.ClassName, ") fx=", countFx(c))
-end
-end
-if rodClone and rodClone.Parent then
-add("rodClone fx=", countFx(rodClone))
-local n = 0
-for _, d in ipairs(rodClone:GetDescendants()) do
-if d:IsA("ParticleEmitter") or d:IsA("Beam") or d:IsA("Trail") or d:IsA("Light") then
-n = n + 1
-if n > 30 then add("  ...") break end
-add("  ", d.ClassName, " ", d:GetFullName(), " Enabled=", tostring(d.Enabled), " EmitCount=", tostring(d:GetAttribute("EmitCount")))
-end
-end
-else
-add("rodClone = none (chưa cầm cần hoặc chưa tạo được)")
-end
-add("aura = ", auraModel and (auraModel.Name .. " fx=" .. countFx(auraModel) .. " shown=" .. tostring(auraModel.Parent ~= nil)) or "none")
-local lines = 0
-for _, fake in pairs(lineClones) do
-lines = lines + 1
-if lines <= 4 then
-local st = lineStyle[fake]
-add("line ", fake:GetFullName(), " enabled=", tostring(fake.Enabled), " att0=", tostring(fake.Attachment0 and fake.Attachment0:GetFullName()),
-" att1=", tostring(fake.Attachment1 and fake.Attachment1:GetFullName()), " style=", tostring(st and st:GetFullName()))
-end
-end
-add("lineClones=", tostring(lines))
-local text = table.concat(out, "\n")
-print("[Uzex] " .. text)
-if setclipboard then pcall(setclipboard, text) end
-Library:Notify({ Title = "Fake Rod", Content = "Đã in báo cáo ra F9" .. (setclipboard and " và chép vào clipboard" or ""), Duration = 5 })
-end
 local function pick(v) return tostring((type(v) == "table" and v[1]) or v or "") end
 Tabs.Misc:CreateSection("Giả lập cần / danh hiệu")
 local function toggle(flag, key, name)
