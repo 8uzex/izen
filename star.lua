@@ -1,4 +1,4 @@
-local Fluent = loadstring(game:HttpGet("https://raw.githubusercontent.com/NoahTyrant/Fluent-Ui/refs/heads/main/main.lua"))()
+local Fluent = loadstring(game:HttpGet("https://raw.githubusercontent.com/NoahTyrant/StarCrow/refs/heads/main/Fluent%20Ui"))()
 pcall(function()
 	if Fluent and Fluent.GUI then
 		Fluent.GUI.DisplayOrder = 5000
@@ -43,6 +43,9 @@ local Config = {
 	BossMode = "Normal",
 	AutoBoss = false,
 	AutoSecretBoss = false,
+	AutoWhiteTigerTrial = false,
+	AutoCheckSacredBeast = false,
+	AutoCheckSacredBeastDelay = 1,
 	AutoSkill = false,
 	SkillOrder = { "Z", "X", "C", "V" },
 	AutoSell = false,
@@ -61,6 +64,7 @@ local Config = {
 	SelectedNPC = "",
 	SelectedPlayer = "",
 	ESPEnabled = false,
+	ESPSkills = false,
 	WalkOnWater = false,
 	InstantInteract = false,
 	HideNameAndID = true,
@@ -113,9 +117,14 @@ local Config = {
 	AutoExe = false,
 	HopBossDelay = 5,
 	HopWeatherDelay = 5,
+	AutoHopMerchant = false,
+	SelectedHopMerchants = { "Maoshan", "Taoist" },
+	HopMerchantDelay = 5,
+	AutoHopGodSpirit = false,
+	SelectedHopGodSpirits = { "Yellow", "Blue", "Green" },
+	HopGodSpiritDelay = 5,
 	AutoUpgradeCharacter = false,
-	SelectedUpgradeType = "Level + Cash",
-	UpgradeCharacterDelay = 5,
+	SelectedUpgradeOptions = { "Cash", "Level" },
 	WebhookUrl = "",
 	WebhookSacredBeast = false,
 	WebhookWeather = false,
@@ -208,6 +217,53 @@ end
 if not Config.SelectedWeather or Config.SelectedWeather == "" then
 	Config.SelectedWeather = "Thunderstorm"
 end
+do
+	local validUpgradeOpts = { Cash = true, Level = true, Crystal = true, Ticket = true }
+	local filtered = {}
+	if type(Config.SelectedUpgradeOptions) == "table" then
+		for _, k in ipairs(Config.SelectedUpgradeOptions) do
+			if validUpgradeOpts[k] and not table.find(filtered, k) then
+				table.insert(filtered, k)
+				if #filtered == 2 then
+					break
+				end
+			end
+		end
+	end
+	if #filtered == 0 then
+		filtered = { "Cash", "Level" }
+	end
+	Config.SelectedUpgradeOptions = filtered
+end
+local function NormalizeHopSelection(raw, validList, fallbackList)
+	local out = {}
+	if type(raw) == "table" then
+		for _, v in ipairs(validList) do
+			if raw[v] == true or table.find(raw, v) then
+				table.insert(out, v)
+			end
+		end
+	elseif type(raw) == "string" and table.find(validList, raw) then
+		table.insert(out, raw)
+	end
+	if #out == 0 and fallbackList then
+		for _, v in ipairs(fallbackList) do
+			table.insert(out, v)
+		end
+	end
+	return out
+end
+Config.SelectedHopMerchants = NormalizeHopSelection(
+	Config.SelectedHopMerchants,
+	{ "Maoshan", "Taoist" },
+	{ "Maoshan", "Taoist" }
+)
+Config.SelectedHopGodSpirits = NormalizeHopSelection(
+	Config.SelectedHopGodSpirits,
+	{ "Yellow", "Blue", "Green" },
+	{ "Yellow", "Blue", "Green" }
+)
+Config.AutoCheckSacredBeastDelay = math.clamp(math.floor(tonumber(Config.AutoCheckSacredBeastDelay) or 1), 1, 5)
 
 local function GetSavedCFrame()
 	if type(Config.SavedPos) == "table" and #Config.SavedPos >= 3 then
@@ -220,15 +276,15 @@ local function GetSavedCFrame()
 end
 
 local IslandFarmPositions = {
-	["Beginning Isle"] = CFrame.new(-297.48, 9.28, 58.78, 0.00, 0.00, 1.00, -0.00, 1.00, -0.00, -1.00, -0.00, 0.00),
-	["Bamboo Isle"] = CFrame.new(-1310.04, 9.28, 29.79, -0.28, -0.00, 0.96, -0.00, 1.00, 0.00, -0.96, -0.00, -0.28),
+	["Beginning Isle"] = CFrame.new(-311.57, 8.08, 60.39, -0.11, 0.00, 0.99, 0.00, 1.00, 0.00, -0.99, 0.00, -0.11),
+	["Bamboo Isle"] = CFrame.new(-1404.80, 8.08, -94.20, -1.00, -0.00, 0.07, -0.00, 1.00, 0.00, -0.07, -0.00, -1.00),
 	["Fallout Isle"] = CFrame.new(76.47, 9.28, 1265.92, -1.00, 0.00, 0.01, 0.00, 1.00, -0.00, -0.01, -0.00, -1.00),
 	["Sovereign Isle"] = CFrame.new(-1254.18, 9.28, 1301.79, -1.00, 0.00, -0.07, 0.00, 1.00, -0.00, 0.07, -0.00, -1.00),
 	["Perch Isle"] = CFrame.new(-38.55, 9.28, -1343.82, 0.99, -0.00, -0.12, 0.00, 1.00, 0.00, 0.12, -0.00, 0.99),
 	["Frost Isle"] = CFrame.new(-1348.71, 9.28, -1446.51, -1.00, -0.00, -0.03, -0.00, 1.00, 0.00, 0.03, 0.00, -1.00),
 	["Coconut Isle"] = CFrame.new(1431.00, 9.28, -1430.22, -0.17, 0.00, 0.98, -0.00, 1.00, -0.00, -0.98, -0.00, -0.17),
 	["Amber Isle"] = CFrame.new(1122.07, 9.28, 1414.54, 0.03, -0.00, 1.00, -0.00, 1.00, 0.00, -1.00, -0.00, 0.03),
-	["Battlefield Isle"] = CFrame.new(1249.73, 19.56, 68.87, 0.01, 0.00, 1.00, 0.00, 1.00, -0.00, -1.00, 0.00, 0.01),
+	["Battlefield Isle"] = CFrame.new(1706.70, 6.56, 68.73, 0.86, -0.00, -0.52, 0.00, 1.00, -0.00, 0.52, 0.00, 0.86),
 	["Mistpeak Isle"] = CFrame.new(2549.02, 9.28, -80.77, -0.03, 0.00, 1.00, 0.00, 1.00, -0.00, -1.00, 0.00, -0.03),
 	["World Angler Isle"] = CFrame.new(
 		-2345.67,
@@ -534,6 +590,15 @@ local function CheckChuTianjiaoDialogue(timeoutSec)
 		end
 		task.wait(0.1)
 	end
+	pcall(function()
+		local pg = LocalPlayer:FindFirstChild("PlayerGui")
+		local mg = pg and pg:FindFirstChild("MainGui")
+		local menu = mg and mg:FindFirstChild("Menu")
+		local dialogue = menu and menu:FindFirstChild("Dialogue")
+		if dialogue and dialogue.Visible then
+			dialogue.Visible = false
+		end
+	end)
 	return (resultText ~= ""), resultText
 end
 
@@ -774,6 +839,7 @@ local BossList = {
 	"Nameless Octoparasite",
 	"Frost QueenFish",
 	"Thunder Bull Shark",
+	"Wrathful Vajra",
 	"Black Tortoise Bloodline",
 	"Vermilion Birdblood",
 }
@@ -1114,11 +1180,14 @@ local IsBuyingSecretRod = false
 local BossState = {
 	enzoCooldownUntil = 0,
 	longDiaohaiCooldownUntil = 0,
+	whiteTigerCooldownUntil = 0,
+	invokingWhiteTiger = false,
 	currentTarget = nil,
 	lastActionTick = 0,
 	lastNotifyUntil = {
 		["Enzo"] = 0,
 		["Long Diaohai"] = 0,
+		["White Tiger"] = 0,
 	},
 	inFight = false,
 	activeTarget = nil,
@@ -1130,15 +1199,104 @@ local BossState = {
 	failCounts = {
 		["Enzo"] = 0,
 		["Long Diaohai"] = 0,
+		["White Tiger"] = 0,
 	},
 	phase2SetupUntil = 0,
 	lastIslandTeleportTick = 0,
+	lastMissingTigerNotify = 0,
 }
+
+function BossState.HasWhiteTigerItem()
+	local pData = PlayerData or (DataFolder and DataFolder:FindFirstChild(tostring(LocalPlayer.UserId)))
+	if not pData then
+		return true
+	end
+	local items = pData:FindFirstChild("Items")
+	if items then
+		local it = items:FindFirstChild("White Tiger Trial")
+		if it then
+			if it:IsA("ValueBase") then
+				if (tonumber(it.Value) or 0) > 0 then
+					return true
+				end
+			else
+				return true
+			end
+		end
+	end
+	local hotbar = pData:FindFirstChild("Hotbar")
+	if hotbar then
+		for _, child in ipairs(hotbar:GetChildren()) do
+			local matched = (child.Name == "White Tiger Trial")
+				or (child:IsA("ValueBase") and tostring(child.Value) == "White Tiger Trial")
+			if matched then
+				local qty = child:FindFirstChild("Quantity")
+				if not qty or (tonumber(qty.Value) or 0) > 0 then
+					return true
+				end
+			end
+		end
+	end
+	local inv = pData:FindFirstChild("Inventory")
+	if inv then
+		for _, child in ipairs(inv:GetChildren()) do
+			if string.find(string.lower(child.Name), "white tiger trial", 1, true) then
+				return true
+			end
+		end
+	end
+	if not items then
+		return true
+	end
+	return false
+end
+
+function BossState.NotifyMissingWhiteTiger(force)
+	if not Fluent or not Fluent.Notify then
+		return
+	end
+	local now = os.clock()
+	if not force and (now - (BossState.lastMissingTigerNotify or 0)) < 12 then
+		return
+	end
+	BossState.lastMissingTigerNotify = now
+	pcall(function()
+		Fluent:Notify({
+			Title = "White Tiger Trial",
+			Content = "You don't have the White Tiger Trial item!",
+			Duration = 3,
+		})
+	end)
+end
+
+function BossState.IsInTrial()
+	if LocalPlayer:GetAttribute("InTrial") == true then
+		return true
+	end
+	if workspace:FindFirstChild("TrialParkourLocal") or workspace:FindFirstChild("TrialLocal") then
+		return true
+	end
+	local pg = LocalPlayer:FindFirstChild("PlayerGui")
+	local tp = pg and pg:FindFirstChild("TrialParkour")
+	local tpMain = tp and tp:FindFirstChild("Main")
+	if tpMain and tpMain.Visible then
+		return true
+	end
+	local mg = MainGui or (pg and pg:FindFirstChild("MainGui"))
+	local umg = mg and mg:FindFirstChild("UltraMiniGame")
+	if umg and umg.Visible then
+		return true
+	end
+	return false
+end
 
 function BossState.IsBossFightVisual(char, isMinigame)
 	local now = os.clock()
 	if char and char:GetAttribute("Phase2") == true then
 		BossState.phase2SetupUntil = 0
+	end
+	if BossState.IsInTrial() then
+		return true
 	end
 	if isMinigame then
 		return true
@@ -1162,11 +1320,12 @@ function BossState.SyncFightState(char, isMinigame)
 	local now = os.clock()
 	local enzoOn = Config.AutoBoss == true
 	local longOn = Config.AutoSecretBoss == true
+	local tigerOn = Config.AutoWhiteTigerTrial == true
 	local c = char or cachedChar or LocalPlayer.Character
 	local isFishingAttr = c and c:GetAttribute("Fishing") == true
 	local visualActive = BossState.IsBossFightVisual(c, isMinigame)
 
-	if not enzoOn and not longOn then
+	if not enzoOn and not longOn and not tigerOn then
 		BossState.pendingTarget = nil
 		BossState.pendingUntil = 0
 		if not visualActive and not isFishingAttr then
@@ -1179,21 +1338,32 @@ function BossState.SyncFightState(char, isMinigame)
 	if BossState.pendingTarget then
 		local pendingEnabled = (BossState.pendingTarget == "Enzo" and enzoOn)
 			or (BossState.pendingTarget == "Long Diaohai" and longOn)
+			or (BossState.pendingTarget == "White Tiger" and tigerOn)
 		if not pendingEnabled then
 			BossState.pendingTarget = nil
 			BossState.pendingUntil = 0
 		elseif now <= BossState.pendingUntil then
-			if not isFishingAttr then
-				BossState.sawNotFishing = true
+			if BossState.pendingTarget == "White Tiger" then
+				if BossState.IsInTrial() then
+					BossState.inFight = true
+					BossState.activeTarget = "White Tiger"
+					BossState.failCounts["White Tiger"] = 0
+					BossState.pendingTarget = nil
+					BossState.pendingUntil = 0
+				end
+			else
+				if not isFishingAttr then
+					BossState.sawNotFishing = true
+				end
+				if visualActive or (BossState.sawNotFishing and isFishingAttr) then
+					BossState.inFight = true
+					BossState.activeTarget = BossState.pendingTarget
+					BossState.failCounts[BossState.pendingTarget] = 0
+					BossState.pendingTarget = nil
+					BossState.pendingUntil = 0
+				end
 			end
-			if visualActive or (BossState.sawNotFishing and isFishingAttr) then
-				BossState.inFight = true
-				BossState.activeTarget = BossState.pendingTarget
-				BossState.failCounts[BossState.pendingTarget] = 0
-				BossState.pendingTarget = nil
-				BossState.pendingUntil = 0
-			end
-		else
+		elseif not (BossState.pendingTarget == "White Tiger" and BossState.invokingWhiteTiger) then
 			local timedOutTarget = BossState.pendingTarget
 			BossState.pendingTarget = nil
 			BossState.pendingUntil = 0
@@ -1205,22 +1375,29 @@ function BossState.SyncFightState(char, isMinigame)
 					BossState.enzoCooldownUntil = now + 10
 				elseif timedOutTarget == "Long Diaohai" and now >= BossState.longDiaohaiCooldownUntil then
 					BossState.longDiaohaiCooldownUntil = now + 10
+				elseif timedOutTarget == "White Tiger" and now >= BossState.whiteTigerCooldownUntil then
+					BossState.whiteTigerCooldownUntil = now + 10
 				end
 			end
 		end
 	end
 
 	if BossState.inFight and not visualActive and not isFishingAttr then
+		local prevTarget = BossState.activeTarget
 		BossState.inFight = false
 		BossState.activeTarget = nil
-		BossState.lastEndTick = now
+		BossState.lastEndTick = (prevTarget == "White Tiger") and (now + 1.0) or now
 	end
 end
 
 function BossState.IsPriorityActive(char, isMinigame)
+	if BossState.IsInTrial() then
+		return true
+	end
 	local enzoOn = Config.AutoBoss == true
 	local longOn = Config.AutoSecretBoss == true
-	if not enzoOn and not longOn then
+	local tigerOn = Config.AutoWhiteTigerTrial == true
+	if not enzoOn and not longOn and not tigerOn then
 		return false
 	end
 	local now = os.clock()
@@ -1237,6 +1414,9 @@ function BossState.IsPriorityActive(char, isMinigame)
 		return true
 	end
 	if longOn and now >= BossState.longDiaohaiCooldownUntil then
+		return true
+	end
+	if tigerOn and BossState.HasWhiteTigerItem() and now >= BossState.whiteTigerCooldownUntil then
 		return true
 	end
 	return false
@@ -1790,6 +1970,53 @@ local function IsSkillKeyReady(char, key)
 	return btn ~= nil and btn.Visible == true
 end
 
+local function TriggerGuiButton(btn)
+	if not btn then
+		return false
+	end
+	if not btn:IsA("GuiButton") then
+		btn = btn:FindFirstChildWhichIsA("GuiButton", true)
+			or (btn.Parent and btn.Parent:IsA("GuiButton") and btn.Parent)
+			or nil
+		if not btn then
+			return false
+		end
+	end
+	local triggered = false
+	local sigNames = { "MouseButton1Click", "Activated", "MouseButton1Down", "MouseButton1Up" }
+	if getconnections then
+		for _, sName in ipairs(sigNames) do
+			local okSig, sig = pcall(function()
+				return btn[sName]
+			end)
+			if okSig and sig then
+				pcall(function()
+					for _, conn in pairs(getconnections(sig)) do
+						if conn.Function then
+							task.spawn(conn.Function)
+							triggered = true
+						elseif conn.Fire then
+							conn:Fire()
+							triggered = true
+						end
+					end
+				end)
+			end
+		end
+	end
+	if firesignal then
+		for _, sName in ipairs(sigNames) do
+			pcall(function()
+				firesignal(btn[sName])
+				triggered = true
+			end)
+		end
+	end
+	return triggered
+end
+
+do
+local UltraMiniGame = MainGui and MainGui:FindFirstChild("UltraMiniGame")
 local rhythmLanes = { "A", "S", "D" }
 local rhythmKeyMap = {
 	A = Enum.KeyCode.A,
@@ -1862,51 +2089,6 @@ local function BindFishingBarLock()
 end
 
 BindFishingBarLock()
-
-local function TriggerGuiButton(btn)
-	if not btn then
-		return false
-	end
-	if not btn:IsA("GuiButton") then
-		btn = btn:FindFirstChildWhichIsA("GuiButton", true)
-			or (btn.Parent and btn.Parent:IsA("GuiButton") and btn.Parent)
-			or nil
-		if not btn then
-			return false
-		end
-	end
-	local triggered = false
-	local sigNames = { "MouseButton1Click", "Activated", "MouseButton1Down", "MouseButton1Up" }
-	if getconnections then
-		for _, sName in ipairs(sigNames) do
-			local okSig, sig = pcall(function()
-				return btn[sName]
-			end)
-			if okSig and sig then
-				pcall(function()
-					for _, conn in pairs(getconnections(sig)) do
-						if conn.Function then
-							task.spawn(conn.Function)
-							triggered = true
-						elseif conn.Fire then
-							conn:Fire()
-							triggered = true
-						end
-					end
-				end)
-			end
-		end
-	end
-	if firesignal then
-		for _, sName in ipairs(sigNames) do
-			pcall(function()
-				firesignal(btn[sName])
-				triggered = true
-			end)
-		end
-	end
-	return triggered
-end
 
 local getupval = (debug and debug.getupvalue) or getupvalue
 
@@ -2140,7 +2322,532 @@ local function StepRhythmMiniGame()
 	end
 end
 
-do
+local GuiService = game:GetService("GuiService")
+local getupvals = (debug and debug.getupvalues) or getupvalues
+local getgcFn = getgc or get_gc_objects
+local debugInfo = debug and debug.info
+local cachedTrialState = nil
+local cachedTrialInputFn = nil
+local fnTrialCameraStep = nil
+local fnTrialAlive = nil
+local fnTrialTimingClick = nil
+local fnTrialDoClick = nil
+local fnTrialCloseCircle = nil
+local fnTrialOnInput = nil
+local didScanTrialFuncs = false
+local lastTrialSessionScan = 0
+local lastGcTableScan = 0
+local ultraLastFrameT = 0
+local ultraFrameDt = 0.0167
+local exactTimingSpeed = 1.25
+local solvedT0 = nil
+local ultraTimingPrevT = 0
+local ultraTimingPrevX = -1
+local ultraTimingLastHit = 0
+local ultraTimingLastHb = -1
+local ultraBlockLastClick = 0
+local osuSeenAt = setmetatable({}, { __mode = "k" })
+local osuLastTry = setmetatable({}, { __mode = "k" })
+
+task.spawn(function()
+	local te = Events:FindFirstChild("TrialEvent") or Events:WaitForChild("TrialEvent")
+	if te then
+		te.OnClientEvent:Connect(function(kind, data)
+			if kind == "Phase" and type(data) == "table" and data.Name == "Timing" then
+				exactTimingSpeed = tonumber(data.BarSpeed) or 1.25
+				solvedT0 = nil
+				ultraTimingPrevT = 0
+				ultraTimingPrevX = -1
+			elseif kind == "Start" or kind == "End" or kind == "Over" then
+				solvedT0 = nil
+				ultraTimingPrevT = 0
+				ultraTimingPrevX = -1
+			end
+		end)
+	end
+end)
+
+local function IsTrialStateTable(t)
+	if type(t) ~= "table" then
+		return false
+	end
+	local ok, valid = pcall(function()
+		return not rawget(t, "Closed")
+			and type(rawget(t, "Circles")) == "table"
+			and type(rawget(t, "Hover")) == "table"
+			and rawget(t, "BossName") ~= nil
+	end)
+	return ok and valid == true
+end
+
+local function ExtractTrialStateFromFn(fn)
+	if type(fn) ~= "function" then
+		return nil
+	end
+	if getupvals then
+		local ok, ups = pcall(getupvals, fn)
+		if ok and type(ups) == "table" then
+			for _, uv in pairs(ups) do
+				if IsTrialStateTable(uv) then
+					return uv
+				end
+			end
+		end
+	end
+	if getupval then
+		for i = 1, 10 do
+			local ok, uv = pcall(getupval, fn, i)
+			if ok and IsTrialStateTable(uv) then
+				return uv
+			end
+		end
+	end
+	return nil
+end
+
+local function ScanTrialBossFunctions()
+	if not getgcFn or not debugInfo then
+		return
+	end
+	local ok, list = pcall(getgcFn, false)
+	if not ok or type(list) ~= "table" then
+		return
+	end
+	for i = 1, #list do
+		local v = list[i]
+		if type(v) == "function" then
+			local okInfo, src, name = pcall(debugInfo, v, "sn")
+			if okInfo and type(src) == "string" and string.find(src, "TrialBoss", 1, true) then
+				if name == "CameraStep" then
+					fnTrialCameraStep = v
+				elseif name == "Alive" then
+					fnTrialAlive = v
+				elseif name == "TimingClick" then
+					fnTrialTimingClick = v
+				elseif name == "DoClick" then
+					fnTrialDoClick = v
+				elseif name == "CloseCircle" then
+					fnTrialCloseCircle = v
+				elseif name == "OnInput" then
+					fnTrialOnInput = v
+				end
+			end
+		end
+	end
+	if fnTrialTimingClick or fnTrialCameraStep or fnTrialOnInput then
+		didScanTrialFuncs = true
+	end
+end
+
+local function GetTrialBossSession(now)
+	if IsTrialStateTable(cachedTrialState) then
+		return cachedTrialState, cachedTrialInputFn
+	end
+	cachedTrialState = nil
+	cachedTrialInputFn = nil
+	if now - lastTrialSessionScan < 0.2 then
+		return nil, nil
+	end
+	lastTrialSessionScan = now
+
+	if not didScanTrialFuncs then
+		ScanTrialBossFunctions()
+	end
+
+	if fnTrialCameraStep then
+		cachedTrialState = ExtractTrialStateFromFn(fnTrialCameraStep)
+	end
+	if not cachedTrialState and fnTrialAlive then
+		cachedTrialState = ExtractTrialStateFromFn(fnTrialAlive)
+	end
+
+	if not cachedTrialState and getconnections and (getupval or getupvals) then
+		local okConns, inputConns = pcall(getconnections, UserInputService.InputBegan)
+		if okConns and type(inputConns) == "table" then
+			for _, conn in pairs(inputConns) do
+				local okFn, fn = pcall(function()
+					return conn.Function
+				end)
+				if okFn and type(fn) == "function" then
+					local found = ExtractTrialStateFromFn(fn)
+					if found then
+						cachedTrialState = found
+						cachedTrialInputFn = fn
+						break
+					end
+				end
+			end
+		end
+		if not cachedTrialState then
+			local te = Events:FindFirstChild("TrialEvent")
+			if te then
+				local okTe, teConns = pcall(getconnections, te.OnClientEvent)
+				if okTe and type(teConns) == "table" then
+					for _, conn in pairs(teConns) do
+						local okFn, fn = pcall(function()
+							return conn.Function
+						end)
+						if okFn and type(fn) == "function" then
+							local found = ExtractTrialStateFromFn(fn)
+							if found then
+								cachedTrialState = found
+								break
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+
+	if not cachedTrialState and getgcFn and (now - lastGcTableScan) >= 1.5 then
+		lastGcTableScan = now
+		local okGc, gcList = pcall(getgcFn, true)
+		if okGc and type(gcList) == "table" then
+			for i = 1, #gcList do
+				local v = gcList[i]
+				if IsTrialStateTable(v) then
+					cachedTrialState = v
+					break
+				end
+				if type(v) == "function" and not didScanTrialFuncs and debugInfo then
+					local okInfo, src, name = pcall(debugInfo, v, "sn")
+					if okInfo and type(src) == "string" and string.find(src, "TrialBoss", 1, true) then
+						if name == "TimingClick" then
+							fnTrialTimingClick = v
+						elseif name == "DoClick" then
+							fnTrialDoClick = v
+						elseif name == "CloseCircle" then
+							fnTrialCloseCircle = v
+						elseif name == "OnInput" then
+							fnTrialOnInput = v
+						elseif name == "CameraStep" then
+							fnTrialCameraStep = v
+						end
+					end
+				end
+			end
+			if fnTrialTimingClick or fnTrialOnInput then
+				didScanTrialFuncs = true
+			end
+		end
+	end
+
+	return cachedTrialState, cachedTrialInputFn
+end
+
+local function TriBarPosAt(t, t0, period, speed, travel, lo)
+	local dist = ((t - t0) % period) * speed
+	if travel < dist then
+		dist = 2 * travel - dist
+	end
+	return lo + dist
+end
+
+local function HasDirectTimingInvoke(trialState, inputFn)
+	return (trialState ~= nil and (type(fnTrialTimingClick) == "function" or type(fnTrialOnInput) == "function"))
+		or type(inputFn) == "function"
+end
+
+local function FireTimingPress(trialState, inputFn)
+	if trialState and type(fnTrialTimingClick) == "function" then
+		local ok = pcall(fnTrialTimingClick, trialState, false)
+		if ok then
+			return true
+		end
+	end
+	if trialState and type(fnTrialOnInput) == "function" then
+		local ok = pcall(fnTrialOnInput, trialState, {
+			UserInputType = Enum.UserInputType.MouseButton1,
+			KeyCode = Enum.KeyCode.Unknown,
+		}, false)
+		if ok then
+			return true
+		end
+	end
+	if type(inputFn) == "function" then
+		local ok = pcall(inputFn, {
+			UserInputType = Enum.UserInputType.MouseButton1,
+			KeyCode = Enum.KeyCode.Unknown,
+		}, false)
+		if ok then
+			return true
+		end
+	end
+	pcall(function()
+		VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.Space, false, game)
+		task.delay(0.01, function()
+			VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.Space, false, game)
+		end)
+	end)
+	return false
+end
+
+local function FireBlockPress(trialState, inputFn)
+	if trialState and type(fnTrialDoClick) == "function" then
+		local ok = pcall(fnTrialDoClick, trialState)
+		if ok then
+			return true
+		end
+	end
+	if trialState and type(fnTrialOnInput) == "function" then
+		local ok = pcall(fnTrialOnInput, trialState, {
+			UserInputType = Enum.UserInputType.MouseButton1,
+			KeyCode = Enum.KeyCode.Unknown,
+		}, false)
+		if ok then
+			return true
+		end
+	end
+	if type(inputFn) == "function" then
+		local ok = pcall(inputFn, {
+			UserInputType = Enum.UserInputType.MouseButton1,
+			KeyCode = Enum.KeyCode.Unknown,
+		}, false)
+		if ok then
+			return true
+		end
+	end
+	pcall(function()
+		VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.Space, false, game)
+		task.delay(0.01, function()
+			VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.Space, false, game)
+		end)
+	end)
+	return false
+end
+
+local function ClickOsuButtonFallback(btn)
+	if not btn then
+		return
+	end
+	local ring = btn:FindFirstChild("Circle")
+	TriggerGuiButton(btn)
+	if ring and not ring.Visible then
+		return
+	end
+	pcall(function()
+		local insetY = (MainGui and MainGui.IgnoreGuiInset) and 0 or GuiService:GetGuiInset().Y
+		local cx = math.floor(btn.AbsolutePosition.X + btn.AbsoluteSize.X * 0.5)
+		local cy = math.floor(btn.AbsolutePosition.Y + btn.AbsoluteSize.Y * 0.5 + insetY)
+		VirtualInputManager:SendMouseMoveEvent(cx, cy, game)
+		VirtualInputManager:SendMouseButtonEvent(cx, cy, 0, true, game, 0)
+		task.delay(0.015, function()
+			VirtualInputManager:SendMouseButtonEvent(cx, cy, 0, false, game, 0)
+		end)
+	end)
+end
+
+local function StepUltraMiniGame()
+	if not Config.AutoMiniGame then
+		return
+	end
+	if not UltraMiniGame or not UltraMiniGame.Parent then
+		if not MainGui or not MainGui.Parent then
+			local pg = LocalPlayer:FindFirstChild("PlayerGui")
+			MainGui = pg and pg:FindFirstChild("MainGui")
+		end
+		UltraMiniGame = MainGui and MainGui:FindFirstChild("UltraMiniGame")
+	end
+	if not UltraMiniGame or not UltraMiniGame.Visible then
+		ultraTimingPrevT = 0
+		ultraTimingPrevX = -1
+		solvedT0 = nil
+		ultraLastFrameT = 0
+		return
+	end
+
+	local now = os.clock()
+	if ultraLastFrameT > 0 then
+		local fdt = now - ultraLastFrameT
+		if fdt >= 0.004 and fdt <= 0.1 then
+			ultraFrameDt = ultraFrameDt * 0.75 + fdt * 0.25
+		end
+	end
+	ultraLastFrameT = now
+
+	local trialState, trialInputFn = GetTrialBossSession(now)
+
+	local ultraBar = UltraMiniGame:FindFirstChild("BossFightBar")
+	if ultraBar and ultraBar.Visible then
+		local isDirect = HasDirectTimingInvoke(trialState, trialInputFn)
+		if trialState and type(trialState.Timing) == "table" then
+			local tm = trialState.Timing
+			local hits = tonumber(tm.Hits) or 0
+			local need = tonumber(tm.Need) or 10
+			local lastClick = tonumber(tm.LastClick) or 0
+			if hits < need and (now - lastClick) >= 0.04 and (now - ultraTimingLastHit) >= 0.07 then
+				local period = tonumber(tm.Period) or 0
+				local speed = tonumber(tm.Speed) or 0
+				local travel = tonumber(tm.Travel) or 0
+				local t0 = tonumber(tm.T0) or 0
+				local lo = tonumber(tm.Lo) or 0
+				local left = tonumber(tm.Left) or 0
+				local hbw = tonumber(tm.HitboxW) or 0.11
+				if period > 0 and speed > 0 then
+					local evalClock = isDirect and (now - 0.025) or (now + ultraFrameDt - 0.025)
+					local curX = TriBarPosAt(evalClock, t0, period, speed, travel, lo)
+					local nextX = TriBarPosAt(evalClock + ultraFrameDt, t0, period, speed, travel, lo)
+					local center = left + hbw * 0.5
+					local distNow = math.abs(curX - center)
+					local distNext = math.abs(nextX - center)
+					if distNow <= (hbw * 0.46) and (distNow <= (hbw * 0.20) or distNow <= distNext) then
+						ultraTimingLastHit = now
+						FireTimingPress(trialState, trialInputFn)
+					end
+				end
+			end
+		else
+			local doneHits = false
+			local readyTime = UltraMiniGame:FindFirstChild("ReadyTime")
+			local notifyLbl = readyTime and readyTime:FindFirstChild("Notify")
+			if notifyLbl and readyTime.Visible then
+				local a, b = string.match(tostring(notifyLbl.Text or ""), "^(%d+)%s*/%s*(%d+)$")
+				if a and b and tonumber(a) >= tonumber(b) then
+					doneHits = true
+				end
+			end
+			if not doneHits then
+				local bar = ultraBar:FindFirstChild("Bar")
+				local hitbox = ultraBar:FindFirstChild("Hitbox")
+				if bar and hitbox then
+					local barW = bar.Size.X.Scale
+					local barCenter = bar.Position.X.Scale + barW * (0.5 - bar.AnchorPoint.X)
+					local hbW = hitbox.Size.X.Scale
+					local hbLeft = hitbox.Position.X.Scale - hbW * hitbox.AnchorPoint.X
+					local lo = barW * 0.5
+					local hi = 1 - barW * 0.5
+					local travel = math.max(hi - lo, 0.0001)
+					local speed = exactTimingSpeed > 0 and exactTimingSpeed or 1.25
+					local period = 2 * travel / speed
+					local lead = 1 / 60
+
+					if ultraTimingPrevT > 0 and math.abs(barCenter - ultraTimingPrevX) > 0.0003 and (now - ultraTimingPrevT) < 0.12 then
+						local d = math.clamp(barCenter - lo, 0, travel)
+						local t0A = (now + lead) - (d / speed)
+						local t0B = (now + lead) - ((2 * travel - d) / speed)
+						local predA = TriBarPosAt(ultraTimingPrevT + lead, t0A, period, speed, travel, lo)
+						local predB = TriBarPosAt(ultraTimingPrevT + lead, t0B, period, speed, travel, lo)
+						local errA = math.abs(predA - ultraTimingPrevX)
+						local errB = math.abs(predB - ultraTimingPrevX)
+						if math.min(errA, errB) < 0.025 then
+							solvedT0 = (errA <= errB) and t0A or t0B
+						end
+					end
+					if math.abs(barCenter - ultraTimingPrevX) > 0.0001 or ultraTimingPrevT == 0 then
+						ultraTimingPrevT = now
+						ultraTimingPrevX = barCenter
+					end
+
+					if solvedT0 then
+						local evalClock = now + ultraFrameDt - 0.025
+						local curX = TriBarPosAt(evalClock, solvedT0, period, speed, travel, lo)
+						local nextX = TriBarPosAt(evalClock + ultraFrameDt, solvedT0, period, speed, travel, lo)
+						local center = hbLeft + hbW * 0.5
+						local distNow = math.abs(curX - center)
+						local distNext = math.abs(nextX - center)
+						local hbChanged = math.abs(hbLeft - ultraTimingLastHb) > 0.001
+						local canClick = (hbChanged and (now - ultraTimingLastHit) >= 0.08)
+							or ((now - ultraTimingLastHit) >= 0.25)
+						if canClick and distNow <= (hbW * 0.44) and (distNow <= (hbW * 0.18) or distNow <= distNext) then
+							ultraTimingLastHit = now
+							ultraTimingLastHb = hbLeft
+							FireTimingPress(nil, nil)
+						end
+					end
+				end
+			end
+		end
+	else
+		ultraTimingPrevT = 0
+		ultraTimingPrevX = -1
+		solvedT0 = nil
+	end
+
+	local ultraClick = UltraMiniGame:FindFirstChild("UltraClick")
+	local clickBtn = ultraClick and ultraClick:FindFirstChild("Button")
+	if clickBtn and clickBtn.Visible then
+		if trialState and type(trialState.Click) == "table" then
+			local ck = trialState.Click
+			local count = tonumber(ck.Count) or 0
+			local need = tonumber(ck.Need) or 100
+			local last = tonumber(ck.Last) or 0
+			local cd = tonumber(ck.Cooldown) or 0.1
+			local endAt = tonumber(ck.EndAt) or 0
+			if count < need and now <= endAt then
+				local remainTime = endAt - now
+				local remainClicks = need - count
+				local safeCd = (remainTime > remainClicks * (cd + 0.006) + 0.4) and (cd + 0.004) or cd
+				if (now - last) >= safeCd and (now - ultraBlockLastClick) >= math.max(safeCd * 0.8, 0.02) then
+					ultraBlockLastClick = now
+					FireBlockPress(trialState, trialInputFn)
+				end
+			end
+		else
+			local chargeLbl = clickBtn:FindFirstChild("Charge")
+			local chargeTxt = chargeLbl and tostring(chargeLbl.Text or "") or ""
+			if chargeTxt ~= "100%" and (now - ultraBlockLastClick) >= 0.035 then
+				ultraBlockLastClick = now
+				FireBlockPress(nil, nil)
+			end
+		end
+	end
+
+	local osuFrame = UltraMiniGame:FindFirstChild("Osu")
+	if trialState and type(trialState.Circles) == "table" then
+		for _, c in pairs(trialState.Circles) do
+			if type(c) == "table" and not c.Done and c.Button and c.Button.Parent then
+				local born = tonumber(c.Born) or 0
+				local life = tonumber(c.Life) or 0.8
+				local waitNeeded = math.clamp(life * 0.28, 0.06, 0.18)
+				if (now - born) >= waitNeeded and (now - (osuLastTry[c] or 0)) >= 0.06 then
+					osuLastTry[c] = now
+					if type(fnTrialCloseCircle) == "function" then
+						pcall(fnTrialCloseCircle, trialState, c, true)
+					end
+					if not c.Done then
+						TriggerGuiButton(c.Button)
+					end
+					if not c.Done and (fnTrialOnInput or trialInputFn) and not trialState.Timing and not trialState.Click then
+						if type(trialState.Hover) == "table" then
+							trialState.Hover[c] = true
+						end
+						local targetFn = fnTrialOnInput or trialInputFn
+						pcall(targetFn, trialState, {
+							UserInputType = Enum.UserInputType.Keyboard,
+							KeyCode = Enum.KeyCode.E,
+						}, false)
+					end
+					if not c.Done then
+						ClickOsuButtonFallback(c.Button)
+					end
+				end
+			end
+		end
+	elseif osuFrame then
+		for _, child in ipairs(osuFrame:GetChildren()) do
+			if child.Name == "TrialCircle" and child:IsA("GuiObject") and child.Visible then
+				local ring = child:FindFirstChild("Circle")
+				if not ring or ring.Visible then
+					if not osuSeenAt[child] then
+						osuSeenAt[child] = now
+					end
+					local ready = (ring and ring.Size.X.Scale <= 1.65) or ((now - osuSeenAt[child]) >= 0.12)
+					if ready and (now - (osuLastTry[child] or 0)) >= 0.06 then
+						osuLastTry[child] = now
+						ClickOsuButtonFallback(child)
+					end
+				end
+			end
+		end
+	end
+end
+
+	pcall(function()
+		RunService:UnbindFromRenderStep("StarCrowUltraMiniGame")
+	end)
+	RunService:BindToRenderStep("StarCrowUltraMiniGame", Enum.RenderPriority.Camera.Value + 2, StepUltraMiniGame)
+
 	local function StepFishingFrame(includeRhythm)
 		if not FishingGui or not FishingGui.Visible then
 			return
@@ -2319,8 +3026,10 @@ local function CheckBossCooldownText(text)
 		or (string.find(lower, "longdiaohai", 1, true) ~= nil)
 		or (string.find(lower, "diaohai", 1, true) ~= nil)
 		or (string.find(lower, "diao hai", 1, true) ~= nil)
+	local isWhiteTiger = (string.find(lower, "white tiger", 1, true) ~= nil)
+		or (string.find(lower, "whitetiger", 1, true) ~= nil)
 
-	if not isEnzo and not isLong then
+	if not isEnzo and not isLong and not isWhiteTiger then
 		return
 	end
 
@@ -2358,9 +3067,24 @@ local function CheckBossCooldownText(text)
 				if Config.AutoSecretBoss == true then
 					NotifyBossCooldown("Long Diaohai", sec, BossState.longDiaohaiCooldownUntil, false)
 				end
+			elseif isWhiteTiger then
+				BossState.whiteTigerCooldownUntil = now + sec
+				BossState.failCounts["White Tiger"] = 0
+				if BossState.pendingTarget == "White Tiger" then
+					BossState.pendingTarget = nil
+					BossState.pendingUntil = 0
+					BossState.lastActionTick = 0
+				end
+				if BossState.inFight and BossState.activeTarget == "White Tiger" and not BossState.IsInTrial() then
+					BossState.inFight = false
+					BossState.activeTarget = nil
+				end
+				if Config.AutoWhiteTigerTrial == true then
+					NotifyBossCooldown("White Tiger", sec, BossState.whiteTigerCooldownUntil, false)
+				end
 			end
 		end
-	elseif string.find(lower, "already being fought", 1, true) then
+	elseif string.find(lower, "already being fought", 1, true) or string.find(lower, "already in", 1, true) then
 		if isEnzo then
 			if now >= BossState.enzoCooldownUntil then
 				BossState.enzoCooldownUntil = now + 5
@@ -2381,6 +3105,36 @@ local function CheckBossCooldownText(text)
 				BossState.pendingUntil = 0
 				BossState.lastActionTick = 0
 			end
+		elseif isWhiteTiger then
+			if now >= BossState.whiteTigerCooldownUntil then
+				BossState.whiteTigerCooldownUntil = now + 5
+			end
+			BossState.failCounts["White Tiger"] = 0
+			if BossState.pendingTarget == "White Tiger" then
+				BossState.pendingTarget = nil
+				BossState.pendingUntil = 0
+				BossState.lastActionTick = 0
+			end
+		end
+	elseif isWhiteTiger and (
+		string.find(lower, "don't have", 1, true)
+		or string.find(lower, "do not have", 1, true)
+		or string.find(lower, "don't own", 1, true)
+		or string.find(lower, "missing", 1, true)
+		or string.find(lower, "need", 1, true)
+		or string.find(lower, "require", 1, true)
+	) then
+		if now >= BossState.whiteTigerCooldownUntil then
+			BossState.whiteTigerCooldownUntil = now + 15
+		end
+		BossState.failCounts["White Tiger"] = 0
+		if BossState.pendingTarget == "White Tiger" then
+			BossState.pendingTarget = nil
+			BossState.pendingUntil = 0
+			BossState.lastActionTick = 0
+		end
+		if Config.AutoWhiteTigerTrial == true then
+			BossState.NotifyMissingWhiteTiger(false)
 		end
 	end
 end
@@ -2462,9 +3216,23 @@ pcall(function()
 end)
 
 local function CheckBossStatusOnToggle(wantSecret)
-	local bossName = (wantSecret == true or wantSecret == "Long Diaohai") and "Long Diaohai" or "Enzo"
+	local bossName
+	local targetUntil
+	if wantSecret == "White Tiger" then
+		if not BossState.HasWhiteTigerItem() then
+			BossState.NotifyMissingWhiteTiger(true)
+			return
+		end
+		bossName = "White Tiger"
+		targetUntil = BossState.whiteTigerCooldownUntil
+	elseif wantSecret == true or wantSecret == "Long Diaohai" then
+		bossName = "Long Diaohai"
+		targetUntil = BossState.longDiaohaiCooldownUntil
+	else
+		bossName = "Enzo"
+		targetUntil = BossState.enzoCooldownUntil
+	end
 	local now = os.clock()
-	local targetUntil = (bossName == "Long Diaohai") and BossState.longDiaohaiCooldownUntil or BossState.enzoCooldownUntil
 	if now < targetUntil then
 		NotifyBossCooldown(bossName, math.max(1, targetUntil - now), targetUntil, true)
 	else
@@ -2571,13 +3339,14 @@ end
 
 local function StepAutoBoss(char, isMinigame)
 	local now = os.clock()
-	if isMinigame or BossState.inFight or BossState.IsBossFightVisual(char, isMinigame) then
+	if isMinigame or BossState.inFight or BossState.invokingWhiteTiger or BossState.IsBossFightVisual(char, isMinigame) then
 		return
 	end
 
 	local enzoOn = Config.AutoBoss == true
 	local longOn = Config.AutoSecretBoss == true
-	if not enzoOn and not longOn then
+	local tigerOn = Config.AutoWhiteTigerTrial == true
+	if not enzoOn and not longOn and not tigerOn then
 		return
 	end
 
@@ -2598,9 +3367,10 @@ local function StepAutoBoss(char, isMinigame)
 
 	local enzoReady = enzoOn and (now >= BossState.enzoCooldownUntil)
 	local longReady = longOn and (now >= BossState.longDiaohaiCooldownUntil)
+	local tigerReady = tigerOn and BossState.HasWhiteTigerItem() and (now >= BossState.whiteTigerCooldownUntil)
 
 	if c:GetAttribute("Fishing") == true then
-		if enzoReady or longReady then
+		if enzoReady or longReady or tigerReady then
 			if c:GetAttribute("Type") ~= "Fishing Rod" then
 				pcall(function()
 					ToggleHotbar:InvokeServer("1")
@@ -2619,23 +3389,27 @@ local function StepAutoBoss(char, isMinigame)
 		return
 	end
 
+	local readyTargets = {}
+	if tigerReady then
+		table.insert(readyTargets, "White Tiger")
+	end
+	if enzoReady then
+		table.insert(readyTargets, "Enzo")
+	end
+	if longReady then
+		table.insert(readyTargets, "Long Diaohai")
+	end
+
 	local targetBoss = nil
-	if enzoOn and longOn then
-		if enzoReady and not longReady then
-			targetBoss = "Enzo"
-		elseif longReady and not enzoReady then
-			targetBoss = "Long Diaohai"
-		elseif enzoReady and longReady then
-			if BossState.currentTarget == "Long Diaohai" then
-				targetBoss = "Long Diaohai"
-			else
-				targetBoss = "Enzo"
-			end
+	if #readyTargets == 1 then
+		targetBoss = readyTargets[1]
+	elseif #readyTargets > 1 then
+		local curIdx = table.find(readyTargets, BossState.currentTarget)
+		if curIdx then
+			targetBoss = readyTargets[(curIdx % #readyTargets) + 1]
+		else
+			targetBoss = readyTargets[1]
 		end
-	elseif enzoOn and enzoReady then
-		targetBoss = "Enzo"
-	elseif longOn and longReady then
-		targetBoss = "Long Diaohai"
 	end
 
 	if not targetBoss then
@@ -2644,6 +3418,38 @@ local function StepAutoBoss(char, isMinigame)
 
 	BossState.currentTarget = targetBoss
 	BossState.lastActionTick = now
+
+	if targetBoss == "White Tiger" then
+		if Config.AutoWhiteTigerTrial ~= true or not BossState.HasWhiteTigerItem() or now < BossState.whiteTigerCooldownUntil or BossState.IsInTrial() then
+			return
+		end
+		BossState.pendingTarget = "White Tiger"
+		BossState.pendingUntil = now + 3.5
+		BossState.invokingWhiteTiger = true
+		task.spawn(function()
+			local ok, r1, r2, r3 = pcall(function()
+				local args = {
+					[1] = "White Tiger Trial",
+				}
+				return Events:WaitForChild("JoinTrial", 9e9):InvokeServer(unpack(args))
+			end)
+			BossState.invokingWhiteTiger = false
+			if ok then
+				for _, rv in ipairs({ r1, r2, r3 }) do
+					if type(rv) == "string" then
+						CheckBossCooldownText(rv)
+					elseif type(rv) == "table" then
+						for _, sub in pairs(rv) do
+							if type(sub) == "string" then
+								CheckBossCooldownText(sub)
+							end
+						end
+					end
+				end
+			end
+		end)
+		return
+	end
 
 	if c:GetAttribute("Type") ~= "Fishing Rod" then
 		pcall(function()
@@ -2724,7 +3530,7 @@ task.spawn(function()
 		end
 		local needPauseForGive = IsGivingEventFish
 			or (Config.AutoGiveEventFish and HasPendingEventFish and HasPendingEventFish())
-		if needPauseForGive and not isMinigame then
+		if (needPauseForGive or IsCheckingSacredBeast or IsBuyingSecretRod or BossState.IsInTrial()) and not isMinigame then
 			activeCast = false
 		end
 		local activeSkill = Config.AutoSkill
@@ -2875,6 +3681,329 @@ Events:WaitForChild("Charge").OnClientEvent:Connect(function(remote)
 	end
 end)
 
+task.spawn(function()
+	local trialEvent = Events:FindFirstChild("TrialEvent") or Events:WaitForChild("TrialEvent")
+	if not trialEvent then
+		return
+	end
+	local parkourActive = false
+	local parkourPhase = ""
+	local parkourBoss = ""
+	local parkourToken = 0
+	local function getParkourPath(bossName)
+		local tb = workspace:FindFirstChild("TrialBoss")
+		local folder = tb and tb:FindFirstChild(bossName)
+		local pathFolder = folder and folder:FindFirstChild("Path")
+		if not pathFolder then
+			return nil
+		end
+		local list = {}
+		for _, child in ipairs(pathFolder:GetChildren()) do
+			local idx = tonumber(child.Name)
+			if idx and child:IsA("BasePart") then
+				table.insert(list, { Index = idx, Pos = child.Position, Part = child })
+			end
+		end
+		table.sort(list, function(a, b)
+			return a.Index < b.Index
+		end)
+		if #list < 2 then
+			return nil
+		end
+		local floorRay = RaycastParams.new()
+		floorRay.FilterType = Enum.RaycastFilterType.Exclude
+		local ex = { pathFolder }
+		if LocalPlayer.Character then
+			table.insert(ex, LocalPlayer.Character)
+		end
+		local localFolder = workspace:FindFirstChild("TrialParkourLocal")
+		if localFolder then
+			table.insert(ex, localFolder)
+		end
+		floorRay.FilterDescendantsInstances = ex
+		for _, wp in ipairs(list) do
+			local hit = workspace:Raycast(wp.Pos + Vector3.new(0, 3, 0), Vector3.new(0, -18, 0), floorRay)
+			if hit and hit.Instance.CanCollide and hit.Position.Y <= wp.Pos.Y + 0.5 then
+				wp.FloorY = hit.Position.Y
+			else
+				wp.FloorY = wp.Pos.Y - 3
+			end
+		end
+		return list
+	end
+	local function runParkour(bossName, tok)
+		local path = getParkourPath(bossName)
+		if not path then
+			return
+		end
+		local tb = workspace:FindFirstChild("TrialBoss")
+		local bossFolder = tb and tb:FindFirstChild(bossName)
+		local pathFolder = bossFolder and bossFolder:FindFirstChild("Path")
+		local rayParams = RaycastParams.new()
+		rayParams.FilterType = Enum.RaycastFilterType.Exclude
+		local idx = 1
+		local lastJump = 0
+		local steerSign = 0
+		local steerUntil = 0
+		local airPad = nil
+		local padConn = nil
+		local startPos = nil
+		local startFloorY = nil
+		local airRatchetY = nil
+		local lastRatchetIdx = 1
+		local function destroyAirPad()
+			if padConn then
+				pcall(function()
+					padConn:Disconnect()
+				end)
+				padConn = nil
+			end
+			if airPad then
+				pcall(function()
+					airPad:Destroy()
+				end)
+				airPad = nil
+			end
+		end
+		local function ensureAirPad()
+			if airPad and airPad.Parent then
+				return airPad
+			end
+			local p = Instance.new("Part")
+			p.Name = "TrialStepPad"
+			p.Size = Vector3.new(18, 0.5, 18)
+			p.Transparency = 1
+			p.CastShadow = false
+			p.Anchored = true
+			p.CanCollide = true
+			p.CanTouch = false
+			p.CanQuery = false
+			p.Parent = workspace:FindFirstChild("TrialParkourLocal") or workspace
+			airPad = p
+			return p
+		end
+		local function updateAirPad()
+			if not parkourActive or tok ~= parkourToken or parkourPhase ~= "Run" or not Config.AutoMiniGame then
+				if airPad then
+					airPad.CanCollide = false
+				end
+				return
+			end
+			local char = LocalPlayer.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart")
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			if not (char and hrp and hum and hum.Health > 0) then
+				return
+			end
+			local footOffset = (hum.RigType == Enum.HumanoidRigType.R6) and (hrp.Size.Y * 0.5 + 2) or (hum.HipHeight + hrp.Size.Y * 0.5)
+			local footY = hrp.Position.Y - footOffset
+			if not startPos then
+				startPos = hrp.Position
+				startFloorY = footY
+			end
+			local curIdx = math.clamp(idx, 1, #path)
+			if curIdx ~= lastRatchetIdx then
+				lastRatchetIdx = curIdx
+				airRatchetY = nil
+			end
+			local p0 = curIdx > 1 and path[curIdx - 1].Pos or startPos
+			local f0 = curIdx > 1 and path[curIdx - 1].FloorY or startFloorY
+			local p1 = path[curIdx].Pos
+			local f1 = path[curIdx].FloorY
+			local segVec = Vector3.new(p1.X - p0.X, 0, p1.Z - p0.Z)
+			local segLenSq = segVec:Dot(segVec)
+			local t = 0
+			if segLenSq > 0.01 then
+				t = math.clamp(Vector3.new(hrp.Position.X - p0.X, 0, hrp.Position.Z - p0.Z):Dot(segVec) / segLenSq, 0, 1)
+			end
+			local segFloorY = f0 + (f1 - f0) * t
+			local downHit = workspace:Raycast(hrp.Position, Vector3.new(0, -(footOffset + 4), 0), rayParams)
+			local hasRealGround = downHit and downHit.Instance.CanCollide and downHit.Position.Y >= math.min(f0, f1) - 1.5 and downHit.Position.Y <= hrp.Position.Y - 1
+			local desiredTopY
+			if hasRealGround then
+				airRatchetY = nil
+				desiredTopY = downHit.Position.Y - 0.12
+			else
+				if f1 > f0 then
+					airRatchetY = math.max(airRatchetY or f0, math.min(footY, f1))
+					desiredTopY = math.max(segFloorY, airRatchetY) - 0.05
+					if desiredTopY > footY + 0.35 then
+						desiredTopY = footY + 0.35
+					end
+				else
+					desiredTopY = segFloorY - 0.05
+				end
+			end
+			local pad = ensureAirPad()
+			pad.CanCollide = true
+			pad.CFrame = CFrame.new(hrp.Position.X, desiredTopY - pad.Size.Y * 0.5, hrp.Position.Z)
+		end
+		padConn = RunService.Heartbeat:Connect(updateAirPad)
+		while parkourActive and tok == parkourToken and parkourPhase == "Run" and idx <= #path do
+			if Config.AutoMiniGame then
+				local char = LocalPlayer.Character
+				local hrp = char and char:FindFirstChild("HumanoidRootPart")
+				local hum = char and char:FindFirstChildOfClass("Humanoid")
+				if char and hrp and hum and hum.Health > 0 then
+					local exclude = { char }
+					if pathFolder then
+						table.insert(exclude, pathFolder)
+					end
+					local localFolder = workspace:FindFirstChild("TrialParkourLocal")
+					if localFolder then
+						table.insert(exclude, localFolder)
+					end
+					if airPad then
+						table.insert(exclude, airPad)
+					end
+					rayParams.FilterDescendantsInstances = exclude
+					updateAirPad()
+					while idx < #path do
+						local p = path[idx].Pos
+						local flat = Vector3.new(p.X - hrp.Position.X, 0, p.Z - hrp.Position.Z).Magnitude
+						if flat <= 4.5 and math.abs(p.Y - hrp.Position.Y) <= 10 then
+							idx = idx + 1
+						else
+							break
+						end
+					end
+					local target = path[idx].Pos
+					local moveTarget = target
+					local dir = Vector3.new(target.X - hrp.Position.X, 0, target.Z - hrp.Position.Z)
+					local flatDist = dir.Magnitude
+					if flatDist > 0.4 then
+						local unit = dir.Unit
+						local rightVec = Vector3.new(-unit.Z, 0, unit.X)
+						local now = os.clock()
+						local function isBlockedAt(origin, castDir, dist)
+							local h1 = workspace:Raycast(origin - Vector3.new(0, 1.5, 0), castDir * dist, rayParams)
+							if h1 and h1.Instance.CanCollide then
+								return true
+							end
+							local h2 = workspace:Raycast(origin, castDir * dist, rayParams)
+							if h2 and h2.Instance.CanCollide then
+								return true
+							end
+							return false
+						end
+						local blocked = isBlockedAt(hrp.Position, unit, 8)
+							or isBlockedAt(hrp.Position + rightVec * 1.2, unit, 6.5)
+							or isBlockedAt(hrp.Position - rightVec * 1.2, unit, 6.5)
+						local steered = false
+						if blocked or now < steerUntil then
+							local order = steerSign ~= 0 and { steerSign, -steerSign } or { -1, 1 }
+							local bestSide = nil
+							local chosenSign = 0
+							for _, requireRealGround in ipairs({ true, false }) do
+								for _, sign in ipairs(order) do
+									for _, width in ipairs({ 4.5, 7 }) do
+										local sideOffset = rightVec * (sign * width)
+										local sidePos = hrp.Position + sideOffset
+										local sideGround = not requireRealGround or workspace:Raycast(sidePos + Vector3.new(0, 1, 0), Vector3.new(0, -8, 0), rayParams) ~= nil
+										local sideBlocked = isBlockedAt(hrp.Position, rightVec * sign, width)
+										local fwdBlocked = isBlockedAt(sidePos, unit, 6)
+										if sideGround and not sideBlocked and not fwdBlocked then
+											bestSide = sidePos + unit * 6
+											chosenSign = sign
+											break
+										end
+									end
+									if bestSide then
+										break
+									end
+								end
+								if bestSide then
+									break
+								end
+							end
+							if bestSide then
+								moveTarget = bestSide
+								steered = true
+								if blocked then
+									steerSign = chosenSign
+									steerUntil = now + 0.35
+								end
+							else
+								steerUntil = 0
+							end
+						end
+						hum:MoveTo(moveTarget)
+						local moveDir = Vector3.new(moveTarget.X - hrp.Position.X, 0, moveTarget.Z - hrp.Position.Z)
+						local moveUnit = moveDir.Magnitude > 0.2 and moveDir.Unit or unit
+						local grounded = hum.FloorMaterial ~= Enum.Material.Air
+						if grounded and now - lastJump >= 0.3 then
+							local shouldJump = false
+							local vel = hrp.AssemblyLinearVelocity
+							local horizSpeed = Vector3.new(vel.X, 0, vel.Z).Magnitude
+							local edgeDist = math.clamp(horizSpeed * 0.14, 1.8, 3.2)
+							local edgeRay = workspace:Raycast(hrp.Position + moveUnit * edgeDist + Vector3.new(0, 0.5, 0), Vector3.new(0, -8, 0), rayParams)
+							if not edgeRay then
+								shouldJump = true
+							end
+							if not shouldJump and blocked and not steered and isBlockedAt(hrp.Position, unit, 3.5) then
+								shouldJump = true
+							end
+							if not shouldJump and target.Y - hrp.Position.Y > 2.2 and flatDist <= 10 then
+								shouldJump = true
+							end
+							if shouldJump then
+								lastJump = now
+								hum.Jump = true
+								hum:ChangeState(Enum.HumanoidStateType.Jumping)
+							end
+						end
+					else
+						hum:MoveTo(moveTarget)
+					end
+				end
+			else
+				if airPad then
+					airPad.CanCollide = false
+				end
+			end
+			task.wait(0.02)
+		end
+		destroyAirPad()
+		local char = LocalPlayer.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if hrp and hum then
+			hum:MoveTo(hrp.Position)
+		end
+	end
+	trialEvent.OnClientEvent:Connect(function(kind, data)
+		if kind == "Start" then
+			if type(data) == "table" and data.Mode == "Parkour" then
+				parkourActive = true
+				parkourPhase = "Start"
+				parkourBoss = tostring(data.Boss or "White Tiger")
+				parkourToken = parkourToken + 1
+			else
+				parkourActive = false
+				parkourToken = parkourToken + 1
+			end
+			return
+		end
+		if kind == "End" or kind == "Over" or kind == "Result" then
+			if parkourActive then
+				parkourActive = false
+				parkourPhase = kind
+				parkourToken = parkourToken + 1
+			end
+			return
+		end
+		if parkourActive and kind == "Phase" and type(data) == "table" then
+			parkourPhase = tostring(data.Name or "")
+			if parkourPhase == "Run" then
+				parkourToken = parkourToken + 1
+				local tok = parkourToken
+				local bName = parkourBoss
+				task.spawn(runParkour, bName, tok)
+			end
+		end
+	end)
+end)
+
 local function clearPlayerESP()
 	for _, player in ipairs(Players:GetPlayers()) do
 		local char = player.Character
@@ -2943,6 +4072,101 @@ local function updateESP()
 							esp:Destroy()
 						end
 					end
+				end
+			end
+		end
+	end
+end
+
+local function getPlayerSkillText(player)
+	local df = DataFolder or ReplicatedStorage:FindFirstChild("Data")
+	local pData = df and df:FindFirstChild(tostring(player.UserId))
+	local rodVal = pData and pData:FindFirstChild("FishingRod")
+	local rodName = rodVal and tostring(rodVal.Value or "") or ""
+	if rodName == "" then
+		return ""
+	end
+	local rodInv = pData:FindFirstChild("FishingRodInventory")
+	local rodEntry = rodInv and rodInv:FindFirstChild(rodName)
+	local skillFolder = rodEntry and rodEntry:FindFirstChild("Skill")
+	if not skillFolder then
+		return ""
+	end
+	local skillMap = {}
+	for _, item in ipairs(skillFolder:GetChildren()) do
+		if item:IsA("StringValue") and item.Value ~= "" then
+			skillMap[item.Name] = tostring(item.Value)
+		end
+	end
+	local parts = {}
+	local seen = {}
+	for _, key in ipairs({ "Z", "X", "C", "V" }) do
+		seen[key] = true
+		if skillMap[key] then
+			table.insert(parts, key .. ": " .. skillMap[key])
+		end
+	end
+	for key, val in pairs(skillMap) do
+		if not seen[key] then
+			table.insert(parts, key .. ": " .. val)
+		end
+	end
+	return table.concat(parts, "  |  ")
+end
+
+local function clearSkillESP()
+	for _, player in ipairs(Players:GetPlayers()) do
+		local char = player.Character
+		if char then
+			for _, partName in ipairs({ "Head", "HumanoidRootPart" }) do
+				local part = char:FindFirstChild(partName)
+				local esp = part and part:FindFirstChild("StarCrowSkillESP")
+				if esp then
+					esp:Destroy()
+				end
+			end
+		end
+	end
+end
+
+local function updateSkillESP()
+	if not Config.ESPSkills then
+		return
+	end
+	for _, player in ipairs(Players:GetPlayers()) do
+		if player ~= LocalPlayer then
+			local char = player.Character
+			local head = char and (char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart"))
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			if head and hum then
+				local esp = head:FindFirstChild("StarCrowSkillESP")
+				local summary = hum.Health > 0 and getPlayerSkillText(player) or ""
+				if summary ~= "" then
+					if not esp then
+						esp = Instance.new("BillboardGui")
+						esp.Name = "StarCrowSkillESP"
+						esp.Adornee = head
+						esp.Size = UDim2.new(0, 420, 0, 40)
+						esp.StudsOffset = Vector3.new(0, 3.8, 0)
+						esp.AlwaysOnTop = true
+						esp.MaxDistance = math.huge
+						esp.ResetOnSpawn = false
+						local text = Instance.new("TextLabel")
+						text.Name = "SkillText"
+						text.Parent = esp
+						text.Size = UDim2.new(1, 0, 1, 0)
+						text.BackgroundTransparency = 1
+						text.Font = Enum.Font.GothamBold
+						text.TextSize = 13
+						text.TextColor3 = Color3.fromRGB(225, 110, 255)
+						text.TextStrokeTransparency = 0
+						text.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+						text.TextWrapped = true
+						esp.Parent = head
+					end
+					esp.SkillText.Text = summary
+				elseif esp then
+					esp:Destroy()
 				end
 			end
 		end
@@ -3925,6 +5149,9 @@ task.spawn(function()
 	while task.wait(0.4) do
 		if Config.ESPEnabled then
 			updateESP()
+		end
+		if Config.ESPSkills then
+			updateSkillESP()
 		end
 		entityCheckThrottle = entityCheckThrottle + 0.4
 		if entityCheckThrottle >= 1.2 then
@@ -5796,18 +7023,49 @@ local StepAutoClaimDailyQuest, StepAutoClaimDailyReward
 	end
 end)()
 
-local function GetUpgradeArgs(mode)
-	if mode == "Cash + Ticket" then
-		return { { "Cash", "Ticket" } }
-	elseif mode == "Ticket + Level" then
-		return { { "Ticket", "Level" } }
-	else
-		return { { "Cash", "Level" } }
-	end
+local UpgradeRequirements = {
+	Cash = { needed = 5000000000, getPath = function(pData) return pData:FindFirstChild("Cash") end },
+	Level = { needed = 500, getPath = function(pData) local lvl = pData:FindFirstChild("Level"); return lvl and lvl:FindFirstChild("Level") end },
+	Crystal = { needed = 500, getPath = function(pData) return pData:FindFirstChild("Crystal") end },
+	Ticket = { needed = 100, getPath = function(pData) return pData:FindFirstChild("Ticket") end },
+}
+
+local function GetUpgradePlayerData()
+	local df = DataFolder or ReplicatedStorage:FindFirstChild("Data")
+	return PlayerData or (df and df:FindFirstChild(tostring(LocalPlayer.UserId)))
 end
 
-local function DoUpgradeCharacter(mode)
-	local args = GetUpgradeArgs(mode or Config.SelectedUpgradeType)
+local function GetUpgradeResourceValue(pData, key)
+	local req = UpgradeRequirements[key]
+	local valObj = req and req.getPath(pData)
+	return valObj and tonumber(valObj.Value) or 0
+end
+
+local function HasUpgradeResources(options)
+	if type(options) ~= "table" or #options ~= 2 then
+		return false
+	end
+	local pData = GetUpgradePlayerData()
+	if not pData then
+		return false
+	end
+	for _, opt in ipairs(options) do
+		local req = UpgradeRequirements[opt]
+		if not req then
+			return false
+		end
+		if GetUpgradeResourceValue(pData, opt) < req.needed then
+			return false
+		end
+	end
+	return true
+end
+
+local function DoUpgradeCharacter(options)
+	local opts = type(options) == "table" and options or Config.SelectedUpgradeOptions
+	if type(opts) ~= "table" or #opts ~= 2 then
+		return
+	end
 	local ev = UpgradeCharacterEvent or (Events and Events:FindFirstChild("UpgradeCharacter"))
 	if not ev then
 		return
@@ -5815,11 +7073,11 @@ local function DoUpgradeCharacter(mode)
 	task.spawn(function()
 		pcall(function()
 			if ev:IsA("RemoteFunction") then
-				ev:InvokeServer(unpack(args))
+				ev:InvokeServer(opts)
 			elseif ev:IsA("RemoteEvent") then
-				ev:FireServer(unpack(args))
+				ev:FireServer(opts)
 			else
-				ev:InvokeServer(unpack(args))
+				ev:InvokeServer(opts)
 			end
 		end)
 	end)
@@ -5830,13 +7088,15 @@ local function StepAutoUpgradeCharacter()
 	if not Config.AutoUpgradeCharacter then
 		return
 	end
+	if not HasUpgradeResources(Config.SelectedUpgradeOptions) then
+		return
+	end
 	local now = os.clock()
-	local delaySec = (tonumber(Config.UpgradeCharacterDelay) or 5) * 60
-	if lastUpgradeAttempt > 0 and (now - lastUpgradeAttempt) < delaySec then
+	if lastUpgradeAttempt > 0 and (now - lastUpgradeAttempt) < 2 then
 		return
 	end
 	lastUpgradeAttempt = now
-	DoUpgradeCharacter(Config.SelectedUpgradeType)
+	DoUpgradeCharacter(Config.SelectedUpgradeOptions)
 end
 
 task.spawn(function()
@@ -6843,7 +8103,7 @@ end);
 
 	local Window = Fluent:CreateWindow({
 		Title = "StarCrow Hub",
-		SubTitle = " | Heavyweigh Fishing",
+		SubTitle = " | Heavyweigh Fishing | 00:00:00",
 		TabWidth = 130,
 		Size = UDim2.fromOffset(460, 400),
 		Acrylic = false,
@@ -6855,6 +8115,40 @@ end);
 			Fluent.GUI.DisplayOrder = 5000
 		end
 	end)
+
+	do
+		local SubTitleLabel = nil
+		pcall(function()
+			if Window and Window.TitleBar and Window.TitleBar.Frame then
+				for _, desc in ipairs(Window.TitleBar.Frame:GetDescendants()) do
+					if desc:IsA("TextLabel") and desc.Text == " | Heavyweigh Fishing | 00:00:00" then
+						SubTitleLabel = desc
+						break
+					end
+				end
+			end
+		end)
+
+		task.spawn(function()
+			while not Fluent.Unloaded do
+				local uptime = workspace.DistributedGameTime or time()
+				local d = math.floor(uptime / 86400)
+				local h = math.floor((uptime % 86400) / 3600)
+				local m = math.floor((uptime % 3600) / 60)
+				local s = math.floor(uptime % 60)
+				local timeText = (
+					d > 0 and string.format("%dd %02d:%02d:%02d", d, h, m, s)
+					or string.format("%02d:%02d:%02d", h, m, s)
+				)
+				if SubTitleLabel then
+					pcall(function()
+						SubTitleLabel.Text = " | Heavyweigh Fishing | " .. timeText
+					end)
+				end
+				task.wait(1)
+			end
+		end)
+	end
 
 	local DoServerHop
 
@@ -7546,7 +8840,31 @@ end);
 					BossState.pendingTarget = nil
 					BossState.pendingUntil = 0
 				end
-				if not Config.AutoBoss and not BossState.IsBossFightVisual(cachedChar, FishingGui and FishingGui.Visible) then
+				if not Config.AutoBoss and not Config.AutoWhiteTigerTrial and not BossState.IsBossFightVisual(cachedChar, FishingGui and FishingGui.Visible) then
+					BossState.inFight = false
+					BossState.activeTarget = nil
+				end
+			end
+		end,
+	})
+
+	Tabs.Boss:AddToggle("AutoWhiteTigerTrialToggle", {
+		Title = "Auto Join Trial White Tiger",
+		Default = Config.AutoWhiteTigerTrial,
+		Callback = function(Value)
+			Config.AutoWhiteTigerTrial = Value
+			SaveConfig()
+			if Value then
+				task.spawn(function()
+					CheckBossStatusOnToggle("White Tiger")
+				end)
+			else
+				BossState.failCounts["White Tiger"] = 0
+				if BossState.pendingTarget == "White Tiger" then
+					BossState.pendingTarget = nil
+					BossState.pendingUntil = 0
+				end
+				if not Config.AutoBoss and not Config.AutoSecretBoss and not BossState.IsBossFightVisual(cachedChar, FishingGui and FishingGui.Visible) then
 					BossState.inFight = false
 					BossState.activeTarget = nil
 				end
@@ -7563,7 +8881,7 @@ end);
 				pcall(function()
 					Fluent:Notify({
 						Title = "Auto Mini Game",
-						Content = "Support Enzo Long DiaoHai Namless Octoparasite Black Tortoise Bloodline",
+						Content = "Support Enzo, Long DiaoHai, Namless Octoparasite, Black Tortoise Bloodline, Wrathful Vajra, White Tiger",
 						Duration = 3,
 					})
 				end)
@@ -7571,6 +8889,126 @@ end);
 			SaveConfig()
 		end,
 	})
+
+	Tabs.Boss:AddSection("Sacred Beast")
+
+	local lastAutoCheckSacredBeast = 0
+	local lastNotifiedSacredBeastKey = ""
+
+	local function RunSacredBeastCheck()
+		if IsCheckingSacredBeast then
+			return
+		end
+		IsCheckingSacredBeast = true
+		local cBefore = cachedChar or LocalPlayer.Character
+		local hBefore = (cBefore and cBefore:FindFirstChild("HumanoidRootPart")) or cachedHrp
+		local prevCF = hBefore and hBefore.CFrame or nil
+		if cBefore and cBefore:GetAttribute("Fishing") == true and hBefore and not (FishingGui and FishingGui.Visible) then
+			pcall(function()
+				FishingEvent:FireServer(hBefore.CFrame)
+			end)
+			task.wait(0.15)
+		end
+		local ok, chuText = CheckChuTianjiaoDialogue(3.5)
+		local appeared = IsSacredBeastAppeared(chuText)
+		if appeared then
+			local targetCF, islandName = GetSacredBeastIslandCFrame(chuText)
+			local c = cachedChar or LocalPlayer.Character
+			local h = (c and c:FindFirstChild("HumanoidRootPart")) or cachedHrp
+			if targetCF and h then
+				h.CFrame = targetCF
+				BossState.lastIslandTeleportTick = os.clock()
+			end
+			pcall(function()
+				Fluent:Notify({
+					Title = "Sacred Beast",
+					Content = (
+						targetCF and ("Found Sacred Beast at " .. tostring(islandName) .. "! Teleporting...")
+						or ("Sacred Beast appeared: " .. tostring(chuText))
+					),
+					Duration = 5,
+				})
+			end)
+			local sbKey = string.lower(tostring(chuText or "")) .. "_" .. tostring(game.JobId)
+			if lastNotifiedSacredBeastKey ~= sbKey then
+				lastNotifiedSacredBeastKey = sbKey
+				task.spawn(function()
+					NotifySacredBeastWebhook(chuText, islandName)
+				end)
+			end
+		else
+			lastNotifiedSacredBeastKey = ""
+			if prevCF and not Config.AutoFarmIsland and not Config.AutoTPPos and not Config.AutoFarmMaterialBait then
+				local c = cachedChar or LocalPlayer.Character
+				local h = (c and c:FindFirstChild("HumanoidRootPart")) or cachedHrp
+				if h then
+					h.CFrame = prevCF
+				end
+			end
+			pcall(function()
+				Fluent:Notify({
+					Title = "Sacred Beast",
+					Content = (chuText and chuText ~= "") and chuText or "No Sacred Beast spawned.",
+					Duration = 4,
+				})
+			end)
+		end
+		IsCheckingSacredBeast = false
+	end
+
+	Tabs.Boss:AddToggle("AutoCheckSacredBeastToggle", {
+		Title = "Auto Check Sacred Beast",
+		Default = Config.AutoCheckSacredBeast,
+		Callback = function(Value)
+			Config.AutoCheckSacredBeast = Value
+			SaveConfig()
+			if Value then
+				lastAutoCheckSacredBeast = os.clock()
+				task.spawn(RunSacredBeastCheck)
+			else
+				lastAutoCheckSacredBeast = 0
+			end
+		end,
+	})
+
+	Tabs.Boss:AddSlider("AutoCheckSacredBeastDelaySlider", {
+		Title = "Check Delay Min",
+		Default = Config.AutoCheckSacredBeastDelay or 1,
+		Min = 1,
+		Max = 5,
+		Rounding = 0,
+		Callback = function(Value)
+			Config.AutoCheckSacredBeastDelay = math.clamp(math.floor(tonumber(Value) or 1), 1, 5)
+			SaveConfig()
+		end,
+	})
+
+	Tabs.Boss:AddButton({
+		Title = "Check Sacred Beast",
+		Callback = function()
+			task.spawn(RunSacredBeastCheck)
+		end,
+	})
+
+	task.spawn(function()
+		task.wait(3)
+		while not Fluent.Unloaded do
+			task.wait(1)
+			if Config.AutoCheckSacredBeast and not IsCheckingSacredBeast then
+				local isMinigameNow = FishingGui and FishingGui.Visible
+				local charNow = cachedChar or LocalPlayer.Character
+				local hrpNow = charNow and charNow:FindFirstChild("HumanoidRootPart")
+				if not isMinigameNow and hrpNow then
+					local delaySec = math.clamp(math.floor(tonumber(Config.AutoCheckSacredBeastDelay) or 1), 1, 5) * 60
+					local now = os.clock()
+					if lastAutoCheckSacredBeast == 0 or (now - lastAutoCheckSacredBeast) >= delaySec then
+						lastAutoCheckSacredBeast = now
+						RunSacredBeastCheck()
+					end
+				end
+			end
+		end
+	end)
 
 	Tabs.Quest:AddSection("Auto Claim Daily Quest")
 
@@ -8835,33 +10273,52 @@ end);
 
 	Tabs.Player:AddSection("Upgrade Character")
 
-	local upgradeOptions = { "Level + Cash", "Cash + Ticket", "Ticket + Level" }
-	if not table.find(upgradeOptions, Config.SelectedUpgradeType) then
-		Config.SelectedUpgradeType = "Level + Cash"
+	local upgradeOptionKeys = { "Cash", "Level", "Crystal", "Ticket" }
+	local defaultUpgradeSelection = {}
+	for _, k in ipairs(Config.SelectedUpgradeOptions) do
+		defaultUpgradeSelection[k] = true
 	end
 
-	Tabs.Player:AddDropdown("SelectUpgradeTypeDropdown", {
+	local UpgradeOptionsDropdown = Tabs.Player:AddDropdown("SelectUpgradeTypeDropdown", {
 		Title = "Upgrade Type",
-		Values = upgradeOptions,
-		Default = Config.SelectedUpgradeType,
-		Multi = false,
-		Callback = function(Value)
-			Config.SelectedUpgradeType = Value or "Level + Cash"
-			SaveConfig()
-		end,
+		Values = upgradeOptionKeys,
+		Default = defaultUpgradeSelection,
+		Multi = true,
 	})
 
-	Tabs.Player:AddSlider("UpgradeCharacterDelaySlider", {
-		Title = "Delay Min",
-		Default = Config.UpgradeCharacterDelay or 5,
-		Min = 1,
-		Max = 10,
-		Rounding = 0,
-		Callback = function(Value)
-			Config.UpgradeCharacterDelay = Value
-			SaveConfig()
-		end,
-	})
+	local updatingUpgradeDropdown = false
+	UpgradeOptionsDropdown:OnChanged(function(Value)
+		if updatingUpgradeDropdown or type(Value) ~= "table" then
+			return
+		end
+		local selected = {}
+		for _, k in ipairs(Config.SelectedUpgradeOptions) do
+			if Value[k] then
+				table.insert(selected, k)
+			end
+		end
+		for _, k in ipairs(upgradeOptionKeys) do
+			if Value[k] and not table.find(selected, k) then
+				table.insert(selected, k)
+			end
+		end
+		if #selected > 2 then
+			while #selected > 2 do
+				table.remove(selected, 1)
+			end
+			Config.SelectedUpgradeOptions = selected
+			local cappedMap = {}
+			for _, k in ipairs(selected) do
+				cappedMap[k] = true
+			end
+			updatingUpgradeDropdown = true
+			UpgradeOptionsDropdown:SetValue(cappedMap)
+			updatingUpgradeDropdown = false
+		else
+			Config.SelectedUpgradeOptions = selected
+		end
+		SaveConfig()
+	end)
 
 	Tabs.Player:AddToggle("AutoUpgradeCharacterToggle", {
 		Title = "Auto Upgrade Character",
@@ -8878,7 +10335,7 @@ end);
 	Tabs.Player:AddButton({
 		Title = "Upgrade Character",
 		Callback = function()
-			DoUpgradeCharacter(Config.SelectedUpgradeType)
+			DoUpgradeCharacter(Config.SelectedUpgradeOptions)
 		end,
 	})
 
@@ -9362,6 +10819,20 @@ end);
 			SaveConfig()
 			if not Value then
 				clearPlayerESP()
+			end
+		end,
+	})
+
+	Tabs.ESP:AddToggle("ESPSkills", {
+		Title = "ESP Skills",
+		Default = Config.ESPSkills,
+		Callback = function(Value)
+			Config.ESPSkills = Value
+			SaveConfig()
+			if Value then
+				task.spawn(updateSkillESP)
+			else
+				clearSkillESP()
 			end
 		end,
 	})
@@ -10001,6 +11472,17 @@ end
 				end
 				local visited = LoadVisitedServers()
 				SaveVisitedServers(visited)
+				local friendJobIds = {}
+				pcall(function()
+					local friends = LocalPlayer:GetFriendsOnline(200)
+					if type(friends) == "table" then
+						for _, f in ipairs(friends) do
+							if type(f) == "table" and f.GameId and tostring(f.GameId) ~= "" then
+								friendJobIds[tostring(f.GameId)] = true
+							end
+						end
+					end
+				end)
 
 				pcall(function()
 					local desc = "Searching for a server..."
@@ -10054,12 +11536,13 @@ end
 						if data and type(data.data) == "table" then
 							local unvisitedServers = {}
 							for _, s in ipairs(data.data) do
-								if type(s) == "table" and s.id and tostring(s.id) ~= curJobId then
+								local sid = type(s) == "table" and s.id and tostring(s.id) or ""
+								if sid ~= "" and sid ~= curJobId and not friendJobIds[sid] then
 									local playing = tonumber(s.playing) or 0
 									local maxP = tonumber(s.maxPlayers) or 1
 									if playing < maxP and playing > 0 then
 										table.insert(allValidServers, s)
-										if not visited[tostring(s.id)] then
+										if not visited[sid] then
 											table.insert(unvisitedServers, s)
 										end
 									end
@@ -10136,7 +11619,7 @@ end
 					end)
 					task.wait(5)
 					isHoppingServer = false
-					if Config.AutoHopSacredBeast or Config.AutoHopWeather then
+					if Config.AutoHopSacredBeast or Config.AutoHopWeather or Config.AutoHopMerchant or Config.AutoHopGodSpirit then
 						DoServerHop(mode)
 					end
 				else
@@ -10159,31 +11642,6 @@ end
 		end
 
 		Tabs.Server:AddSection("Server")
-
-		do
-			local ServerTimeParagraph = Tabs.Server:AddParagraph({
-				Title = "Status : 00:00:00",
-				Content = "",
-			})
-
-			task.spawn(function()
-				while true do
-					local uptime = workspace.DistributedGameTime or time()
-					local d = math.floor(uptime / 86400)
-					local h = math.floor((uptime % 86400) / 3600)
-					local m = math.floor((uptime % 3600) / 60)
-					local s = math.floor(uptime % 60)
-					local timeText = (
-						d > 0 and string.format("%dd %02d:%02d:%02d", d, h, m, s)
-						or string.format("%02d:%02d:%02d", h, m, s)
-					)
-					pcall(function()
-						ServerTimeParagraph:SetTitle("Status : " .. timeText)
-					end)
-					task.wait(1)
-				end
-			end)
-		end
 
 		Tabs.Server:AddButton({
 			Title = "Rejoin",
@@ -10355,47 +11813,6 @@ end
 				Callback = function(Value)
 					Config.HopBossDelay = Value
 					SaveConfig()
-				end,
-			})
-
-			Tabs.Server:AddButton({
-				Title = "Check Sacred Beast",
-				Callback = function()
-					task.spawn(function()
-						if IsCheckingSacredBeast then
-							return
-						end
-						IsCheckingSacredBeast = true
-						local ok, chuText = CheckChuTianjiaoDialogue(3.5)
-						local appeared = IsSacredBeastAppeared(chuText)
-						if appeared then
-							local targetCF, islandName = GetSacredBeastIslandCFrame(chuText)
-							local c = cachedChar or LocalPlayer.Character
-							local h = (c and c:FindFirstChild("HumanoidRootPart")) or cachedHrp
-							if targetCF and h then
-								h.CFrame = targetCF
-							end
-							pcall(function()
-								Fluent:Notify({
-									Title = "Sacred Beast",
-									Content = (targetCF and ("Found Sacred Beast at " .. tostring(islandName) .. "! Teleporting...") or ("Sacred Beast appeared: " .. tostring(chuText))),
-									Duration = 5,
-								})
-							end)
-							task.spawn(function()
-								NotifySacredBeastWebhook(chuText, islandName)
-							end)
-						else
-							pcall(function()
-								Fluent:Notify({
-									Title = "Sacred Beast",
-									Content = (chuText and chuText ~= "") and chuText or "No Sacred Beast spawned.",
-									Duration = 4,
-								})
-							end)
-						end
-						IsCheckingSacredBeast = false
-					end)
 				end,
 			})
 
@@ -10609,6 +12026,242 @@ end
 					DoServerHop("random")
 				end
 			end
+		end)
+
+		local function ToHopMultiMap(list)
+			local map = {}
+			if type(list) == "table" then
+				for _, v in ipairs(list) do
+					map[v] = true
+				end
+			end
+			return map
+		end
+
+		local function FindMatchingMerchant()
+			local mInfo, tInfo, gList = FindSpecialEntities()
+			for _, name in ipairs(Config.SelectedHopMerchants) do
+				if name == "Maoshan" and mInfo and mInfo.pos then
+					return { label = "Maoshan", pos = mInfo.pos, mInfo = mInfo, tInfo = tInfo, gList = gList }
+				elseif name == "Taoist" and tInfo and tInfo.pos then
+					return { label = "Taoist", pos = tInfo.pos, mInfo = mInfo, tInfo = tInfo, gList = gList }
+				end
+			end
+			return nil
+		end
+
+		local function FindMatchingGodSpirit()
+			local mInfo, tInfo, gList = FindSpecialEntities()
+			local wanted = {}
+			for _, colName in ipairs(Config.SelectedHopGodSpirits) do
+				wanted[string.lower(colName)] = colName
+			end
+			for _, g in ipairs(gList) do
+				local label = wanted[g.lower]
+				if label and g.pos then
+					return { label = label .. " God Spirit", pos = g.pos, mInfo = mInfo, tInfo = tInfo, gList = gList }
+				end
+			end
+			return nil
+		end
+
+		local function RunEntityAutoHop(opts, isStartup)
+			if not Config[opts.configKey] then
+				return
+			end
+			if isStartup then
+				task.wait(2.5)
+				if not Config[opts.configKey] then
+					return
+				end
+				repeat
+					task.wait(0.2)
+				until (
+						game:IsLoaded()
+						and LocalPlayer.Character
+						and (
+							LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+							or LocalPlayer.Character:FindFirstChild("Head")
+						)
+					) or not Config[opts.configKey]
+				if not Config[opts.configKey] then
+					return
+				end
+				task.wait(1)
+			end
+			local found = opts.findFn()
+			if isStartup and not found then
+				for _ = 1, 6 do
+					if not Config[opts.configKey] then
+						return
+					end
+					task.wait(0.25)
+					found = opts.findFn()
+					if found then
+						break
+					end
+				end
+			end
+			if not Config[opts.configKey] then
+				return
+			end
+			if found then
+				Config[opts.configKey] = false
+				SaveConfig()
+				local toggleObj = opts.getToggle()
+				if toggleObj then
+					pcall(function()
+						toggleObj:SetValue(false)
+					end)
+				end
+				local c = cachedChar or LocalPlayer.Character
+				local h = (c and c:FindFirstChild("HumanoidRootPart")) or cachedHrp
+				if found.pos and h then
+					h.CFrame = CFrame.new(found.pos + Vector3.new(0, 3, 0))
+				end
+				local isl = found.pos and GetNearestIslandName(found.pos) or "Unknown"
+				pcall(function()
+					Fluent:Notify({
+						Title = opts.title,
+						Content = "Found " .. found.label .. " at " .. isl .. "! Teleporting...",
+						Duration = 6,
+					})
+				end)
+				task.spawn(function()
+					checkWebhookNotifications(found.mInfo, found.tInfo, found.gList or {})
+				end)
+			else
+				local delaySec = Config[opts.delayKey] or 5
+				pcall(function()
+					Fluent:Notify({
+						Title = opts.title,
+						Content = opts.notFoundMsg .. " | Hopping in " .. tostring(delaySec) .. "s...",
+						Duration = 5,
+					})
+				end)
+				task.wait(delaySec)
+				if Config[opts.configKey] and DoServerHop then
+					DoServerHop("random")
+				end
+			end
+		end
+
+		Tabs.Server:AddSection("Merchant Hop")
+
+		local AutoHopMerchantToggleObj
+		local merchantHopOpts = {
+			title = "Merchant Hop",
+			configKey = "AutoHopMerchant",
+			delayKey = "HopMerchantDelay",
+			notFoundMsg = "No selected merchant spawned",
+			findFn = FindMatchingMerchant,
+			getToggle = function()
+				return AutoHopMerchantToggleObj
+			end,
+		}
+
+		AutoHopMerchantToggleObj = Tabs.Server:AddToggle("AutoHopMerchantToggle", {
+			Title = "Auto Hop Merchant",
+			Default = Config.AutoHopMerchant,
+			Callback = function(Value)
+				Config.AutoHopMerchant = Value
+				SaveConfig()
+				if Value then
+					task.spawn(function()
+						RunEntityAutoHop(merchantHopOpts, false)
+					end)
+				end
+			end,
+		})
+
+		local merchantValidKeys = { "Maoshan", "Taoist" }
+		Tabs.Server:AddDropdown("SelectHopMerchantDropdown", {
+			Title = "Select Merchant",
+			Values = merchantValidKeys,
+			Default = ToHopMultiMap(Config.SelectedHopMerchants),
+			Multi = true,
+			Callback = function(Value)
+				local picked = NormalizeHopSelection(Value, merchantValidKeys)
+				if #picked > 0 then
+					Config.SelectedHopMerchants = picked
+					SaveConfig()
+				end
+			end,
+		})
+
+		Tabs.Server:AddSlider("HopMerchantDelaySlider", {
+			Title = "Delay Hop",
+			Default = Config.HopMerchantDelay or 5,
+			Min = 5,
+			Max = 20,
+			Rounding = 1,
+			Callback = function(Value)
+				Config.HopMerchantDelay = Value
+				SaveConfig()
+			end,
+		})
+
+		task.spawn(function()
+			RunEntityAutoHop(merchantHopOpts, true)
+		end)
+
+		Tabs.Server:AddSection("God Spirit Hop")
+
+		local AutoHopGodSpiritToggleObj
+		local godSpiritHopOpts = {
+			title = "God Spirit Hop",
+			configKey = "AutoHopGodSpirit",
+			delayKey = "HopGodSpiritDelay",
+			notFoundMsg = "No selected God Spirit spawned",
+			findFn = FindMatchingGodSpirit,
+			getToggle = function()
+				return AutoHopGodSpiritToggleObj
+			end,
+		}
+
+		AutoHopGodSpiritToggleObj = Tabs.Server:AddToggle("AutoHopGodSpiritToggle", {
+			Title = "Auto Hop God Spirit",
+			Default = Config.AutoHopGodSpirit,
+			Callback = function(Value)
+				Config.AutoHopGodSpirit = Value
+				SaveConfig()
+				if Value then
+					task.spawn(function()
+						RunEntityAutoHop(godSpiritHopOpts, false)
+					end)
+				end
+			end,
+		})
+
+		local godSpiritValidKeys = { "Yellow", "Blue", "Green" }
+		Tabs.Server:AddDropdown("SelectHopGodSpiritDropdown", {
+			Title = "Select God Spirit",
+			Values = godSpiritValidKeys,
+			Default = ToHopMultiMap(Config.SelectedHopGodSpirits),
+			Multi = true,
+			Callback = function(Value)
+				local picked = NormalizeHopSelection(Value, godSpiritValidKeys)
+				if #picked > 0 then
+					Config.SelectedHopGodSpirits = picked
+					SaveConfig()
+				end
+			end,
+		})
+
+		Tabs.Server:AddSlider("HopGodSpiritDelaySlider", {
+			Title = "Delay Hop",
+			Default = Config.HopGodSpiritDelay or 5,
+			Min = 5,
+			Max = 20,
+			Rounding = 1,
+			Callback = function(Value)
+				Config.HopGodSpiritDelay = Value
+				SaveConfig()
+			end,
+		})
+
+		task.spawn(function()
+			RunEntityAutoHop(godSpiritHopOpts, true)
 		end)
 	end
 
