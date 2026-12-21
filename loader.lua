@@ -2180,7 +2180,6 @@ CastDelay = 0.3,
 AutoReel = false,
 AutoMiniGame = false,
 AutoWhiteTigerTrial = false,
-TigerRunAnimId = "",
 SacredBeastESP = true,
 TigerFinishTime = 85,
 MashRate = 30,
@@ -3949,40 +3948,6 @@ end
 end)
 end
 do
-local function HookAnimator(char)
-local hum = char:WaitForChild("Humanoid", 10)
-local animator = hum and hum:WaitForChild("Animator", 10)
-if not animator then return end
-animator.AnimationPlayed:Connect(function(track)
-pcall(function()
-local anim = track.Animation
-if not anim or anim.AnimationId == "" then return end
-local n = string.lower(anim.Name or "")
-local isSprint = string.find(n, "sprint", 1, true) or string.find(n, "dash", 1, true)
-if not isSprint and not (UzexFilter.InTrial and UzexFilter.InTrial()) and track.Looped and hum.WalkSpeed >= 20 and hum.MoveDirection.Magnitude > 0.1 then
-local stock = {}
-pcall(function()
-local a = char:FindFirstChild("Animate")
-for _, d in ipairs(a and a:GetDescendants() or {}) do
-if d:IsA("Animation") then stock[d.AnimationId] = true end
-end
-end)
-if not stock[anim.AnimationId] and not string.find(n, "idle", 1, true) and not string.find(n, "rod", 1, true) then isSprint = true end
-end
-if isSprint then
-if Config.TigerRunAnimId ~= anim.AnimationId then
-Config.TigerRunAnimId = anim.AnimationId
-SaveConfig()
-if Config.ELog then print("[Uzex][Tiger] đã học animation chạy nhanh:", anim.Name, anim.AnimationId) end
-end
-end
-end)
-end)
-end
-if LocalPlayer.Character then task.spawn(HookAnimator, LocalPlayer.Character) end
-LocalPlayer.CharacterAdded:Connect(function(c) task.spawn(HookAnimator, c) end)
-end
-do
 local WT = { cooldownUntil = 0, pendingUntil = 0, invoking = false, fails = 0, lastMissing = 0, lastTry = 0 }
 UzexFilter.WhiteTiger = WT
 local function wLog(...)
@@ -4240,80 +4205,72 @@ local startPos = nil
 local startFloorY = nil
 local airRatchetY = nil
 local lastRatchetIdx = 1
-local runTrack = nil
-local runSpeedNow, slowSince = 1, nil
-local runAnimScript = nil
-local function UpdateRunAnim(char, hum, hrp)
-if not runTrack then
-local id, from = nil, nil
+-- ===== Animation sprint lấy từ data game =====
+local Sprint = { track = nil, conn = nil, animScript = nil, id = nil }
+local function FindSprintAnimId(char)
+local found, from = nil, nil
+local function check(inst)
+if found then return end
+local n = string.lower(inst.Name)
+if inst:IsA("Animation") and inst.AnimationId ~= "" and string.find(n, "sprint", 1, true) then
+found, from = inst.AnimationId, inst:GetFullName()
+return
+end
+if inst:IsA("StringValue") and string.find(n, "sprint", 1, true) and string.find(inst.Value, "%d") then
+found, from = inst.Value, inst:GetFullName()
+return
+end
+for k, v in pairs(inst:GetAttributes()) do
+if type(v) == "string" and string.find(string.lower(k), "sprint", 1, true) and string.find(v, "%d") then
+found, from = v, inst:GetFullName() .. "@" .. k
+return
+end
+end
+end
+local roots = { ReplicatedStorage, game:GetService("ReplicatedFirst"), game:GetService("StarterPlayer"), LocalPlayer:FindFirstChild("PlayerScripts"), char }
+for _, root in ipairs(roots) do
+if found then break end
+if root then
 pcall(function()
-local function pick(root, label)
-if id or not root then return end
-local best, bestDepth = nil, math.huge
-for _, a in ipairs(root:GetDescendants()) do
-if a:IsA("Animation") and a.AnimationId ~= "" then
-local n = string.lower(a.Name)
-local pn = a.Parent and string.lower(a.Parent.Name) or ""
-local rank = nil
-if string.find(n, "sprint", 1, true) or string.find(pn, "sprint", 1, true) then rank = 0
-elseif string.find(n, "dash", 1, true) then rank = 1
-elseif n == "run" or n == "running" or n == "runanim" or (pn == "run" and n ~= "") then rank = 2 end
-if rank then
-local depth, p = 0, a
-while p and p ~= root do depth = depth + 1 p = p.Parent end
-local score = rank * 100 + depth
-if score < bestDepth then best, bestDepth = a, score end
+for _, d in ipairs(root:GetDescendants()) do
+check(d)
+if found then break end
 end
-end
-end
-if best then id, from = best.AnimationId, label .. " (" .. best:GetFullName() .. ")" end
-end
-local learned = Config.TigerRunAnimId
-if type(learned) == "string" and learned ~= "" then id, from = learned, "animation chạy nhanh đã học" end
-pick(ReplicatedStorage:FindFirstChild("Animations"), "ReplicatedStorage.Animations")
-pick(ReplicatedStorage, "ReplicatedStorage")
-local sp = game:GetService("StarterPlayer")
-local scs = sp and sp:FindFirstChild("StarterCharacterScripts")
-pick(scs and scs:FindFirstChild("Animate"), "StarterCharacterScripts.Animate")
-pick(char:FindFirstChild("Animate"), "Animate của nhân vật")
 end)
-if not id then
-id = (hum.RigType == Enum.HumanoidRigType.R6) and "rbxassetid://180426354" or "rbxassetid://913376220"
-from = "mặc định Roblox"
 end
-if Config.ELog then print("[Uzex][Tiger] animation chạy lấy từ:", from, id) end
-local animator = hum:FindFirstChildOfClass("Animator") or Instance.new("Animator", hum)
+end
+if found and not string.find(found, "rbxassetid://", 1, true) and not string.find(found, "http", 1, true) then
+found = "rbxassetid://" .. string.match(found, "%d+")
+end
+if Config.ELog then print("[Uzex][Tiger] animation sprint:", found or "không tìm thấy", from or "") end
+return found
+end
+local function StartSprintAnim(char, hum)
+if Sprint.track then return end
+local animator = hum:FindFirstChildOfClass("Animator")
+if not animator then return end
+Sprint.id = Sprint.id or FindSprintAnimId(char)
+if not Sprint.id then return end
 local anim = Instance.new("Animation")
-anim.AnimationId = id
+anim.AnimationId = Sprint.id
 local ok, tr = pcall(function() return animator:LoadAnimation(anim) end)
 if not ok or not tr then return end
-runTrack = tr
-runTrack.Looped = true
-runTrack.Priority = Enum.AnimationPriority.Action
-runSpeedNow = 1
-slowSince = nil
+-- tắt Animate gốc để không có animation nào chen vào
+local a = char:FindFirstChild("Animate")
+if a then pcall(function() a.Disabled = true end) Sprint.animScript = a end
+for _, t in ipairs(animator:GetPlayingAnimationTracks()) do pcall(function() t:Stop(0.1) end) end
+tr.Looped = true
+tr.Priority = Enum.AnimationPriority.Action4
+tr:Play(0.15)
+Sprint.track = tr
+Sprint.conn = animator.AnimationPlayed:Connect(function(t)
+if t ~= Sprint.track then pcall(function() t:Stop(0) end) end
+end)
 end
--- Tắt script Animate của nhân vật trong lúc chạy để không có animation nào chen vào
-local animScript = char:FindFirstChild("Animate")
-if animScript and not animScript.Disabled then
-pcall(function() animScript.Disabled = true end)
-runAnimScript = animScript
-end
-local animator = hum:FindFirstChildOfClass("Animator")
-if animator then
-for _, t in ipairs(animator:GetPlayingAnimationTracks()) do
-if t ~= runTrack then pcall(function() t:Stop(0.1) end) end
-end
-end
--- Chạy liên tục suốt màn, không tắt/bật lại
-if not runTrack.IsPlaying then runTrack:Play(0.2, 1, runSpeedNow) end
-local now = os.clock()
-if now - (slowSince or 0) > 0.3 then
-slowSince = now
-local want = math.clamp(hum.WalkSpeed / 16, 0.9, 2)
-runSpeedNow = runSpeedNow + (want - runSpeedNow) * 0.5
-if math.abs(runTrack.Speed - runSpeedNow) > 0.1 then runTrack:AdjustSpeed(runSpeedNow) end
-end
+local function StopSprintAnim()
+if Sprint.conn then pcall(function() Sprint.conn:Disconnect() end) Sprint.conn = nil end
+if Sprint.track then pcall(function() Sprint.track:Stop(0.2) end) Sprint.track = nil end
+if Sprint.animScript then pcall(function() Sprint.animScript.Disabled = false end) Sprint.animScript = nil end
 end
 local function destroyAirPad()
 if padConn then
@@ -4422,7 +4379,7 @@ table.insert(exclude, airPad)
 end
 rayParams.FilterDescendantsInstances = exclude
 updateAirPad()
-pcall(UpdateRunAnim, char, hum, hrp)
+pcall(StartSprintAnim, char, hum)
 while idx < #path do
 local p = path[idx].Pos
 local flat = Vector3.new(p.X - hrp.Position.X, 0, p.Z - hrp.Position.Z).Magnitude
@@ -4534,17 +4491,7 @@ end
 task.wait(0.02)
 end
 destroyAirPad()
-if runTrack then pcall(function() runTrack:Stop(0.2) end) runTrack = nil end
-pcall(function()
-local c = LocalPlayer.Character
-local h = c and c:FindFirstChildOfClass("Humanoid")
-local an = h and h:FindFirstChildOfClass("Animator")
-for _, t in ipairs(an and an:GetPlayingAnimationTracks() or {}) do t:AdjustWeight(1, 0.2) end
-end)
-if runAnimScript then
-pcall(function() runAnimScript.Disabled = false end)
-runAnimScript = nil
-end
+StopSprintAnim()
 local char = LocalPlayer.Character
 local hrp = char and char:FindFirstChild("HumanoidRootPart")
 local hum = char and char:FindFirstChildOfClass("Humanoid")
