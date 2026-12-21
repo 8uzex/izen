@@ -3913,7 +3913,7 @@ end
 local function FlyTo(hrp, from, to, dir, arcH, gen, targetPart)
 local total = math.max(Vector3.new(to.X - from.X, 0, to.Z - from.Z).Magnitude, 0.1)
 local t0 = os.clock()
-local climb = 0
+local stuckT = 0
 while gen == TG.gen and TG.active and hrp.Parent do
 local dt = RunService.Heartbeat:Wait()
 local now = os.clock()
@@ -3928,17 +3928,19 @@ local hdir = flat.Unit
 local look = math.clamp(spd * 0.35, 4, 14)
 local moveDir = hdir
 local blocked = PathBlocked(pos, hdir, math.min(look, left + 1), targetPart, to)
-if blocked then
-climb = math.min(climb + dt * 45, 45)
-moveDir = hdir * 0.2
+local hvNow = hrp.AssemblyLinearVelocity
+local moving = Vector3.new(hvNow.X, 0, hvNow.Z).Magnitude
+if moving < 2 and now - t0 > 0.25 then
+stuckT = stuckT + dt
 else
-local lowerClear = not PathBlocked(pos - UP * 3, hdir, math.min(look, left + 1), targetPart, to)
-if lowerClear or left < 6 then
-climb = math.max(0, climb - dt * 6)
+stuckT = 0
 end
+if (blocked and blocked.Instance ~= targetPart) or stuckT > 0.2 then
+if now >= (TG.noclipUntil or 0) then tLog("dính vật cản → bật noclip") end
+TG.noclipUntil = now + 0.6
 end
 local hv = moveDir * math.min(spd, left / math.max(dt, 1 / 240))
-local vy = math.clamp((wantY + climb - pos.Y) * 10, -60, 60)
+local vy = math.clamp((wantY - pos.Y) * 10, -60, 60)
 if TG.bv and TG.bv.Parent == hrp then
 TG.bv.Velocity = hv + Vector3.new(0, vy, 0)
 end
@@ -4050,6 +4052,28 @@ FlyTo(hrp, pos, pos + heading * 8, heading, 0, gen)
 end
 end
 end
+local ncSaved = {}
+local function RestoreCollide()
+for p, v in pairs(ncSaved) do
+if p.Parent then pcall(function() p.CanCollide = v end) end
+end
+table.clear(ncSaved)
+end
+RunService.Stepped:Connect(function()
+if TG.active and os.clock() < (TG.noclipUntil or 0) then
+local char = LocalPlayer.Character
+if char then
+for _, p in ipairs(char:GetDescendants()) do
+if p:IsA("BasePart") and p.CanCollide then
+if ncSaved[p] == nil then ncSaved[p] = true end
+p.CanCollide = false
+end
+end
+end
+elseif next(ncSaved) ~= nil then
+RestoreCollide()
+end
+end)
 local function Start()
 local char = LocalPlayer.Character
 local hum = char and char:FindFirstChildOfClass("Humanoid")
