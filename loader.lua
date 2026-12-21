@@ -94,7 +94,7 @@ local EN_TRANSLATIONS = {
 ["Cách thả câu"] = "Cast Method", ["Độ trễ thả câu"] = "Cast Delay", ["Tự trang bị mồi tốt nhất"] = "Auto Equip Best Bait",
 ["Tự trang bị cần câu"] = "Auto Equip Rod", ["Kỹ năng"] = "Skills", ["Tự động dùng kỹ năng"] = "Auto Use Skills",
 ["Chọn kỹ năng"] = "Select Skills", ["Boss"] = "Boss", ["Chọn chế độ Boss"] = "Select Boss Mode",
-["Tự động Enzo"] = "Auto Enzo", ["Tự tìm đảo khi Sacred Beast xuất hiện"] = "Auto Find Island When Sacred Beast Spawns", ["Kiểm tra đảo Sacred Beast"] = "Check Sacred Beast Island", ["Dịch chuyển tới đảo Sacred Beast"] = "Teleport To Sacred Beast Island", ["Thời gian về đích (hổ)"] = "Tiger Finish Time", ["Tự động Long DiaoHai"] = "Auto Long DiaoHai",
+["Tự động Enzo"] = "Auto Enzo", ["Quét data Sacred Beast (F9)"] = "Scan Sacred Beast Data (F9)", ["Thời gian về đích (hổ)"] = "Tiger Finish Time", ["Tự động Long DiaoHai"] = "Auto Long DiaoHai",
 ["Tự động chơi mini game"] = "Auto Play Minigame", ["Vị trí"] = "Position", ["Lưu vị trí"] = "Save Position",
 ["Đã lưu vị trí!"] = "Position saved!", ["Tự dịch chuyển đến vị trí"] = "Auto Teleport to Position",
 ["Xóa vị trí"] = "Delete Position", ["Đã xóa vị trí!"] = "Position deleted!",
@@ -2180,7 +2180,7 @@ CastDelay = 0.3,
 AutoReel = false,
 AutoMiniGame = false,
 AutoWhiteTigerTrial = false,
-AutoCheckSacredIsland = true,
+SacredBeastESP = true,
 TigerFinishTime = 85,
 MashRate = 30,
 BarLead = 10,
@@ -3809,10 +3809,10 @@ RunService.Heartbeat:Connect(function() pcall(Step) end)
 RunService.RenderStepped:Connect(function() pcall(Step) end)
 end
 do
-local SB = { busy = false, beasts = {
-{ key = "vermilion", name = "Vermilion Birdblood" },
-{ key = "tortoise", name = "Black Tortoise Bloodline" },
-} }
+local SB = { beasts = {
+{ name = "Vermilion Birdblood", words = { "vermilion", "birdblood" } },
+{ name = "Black Tortoise Bloodline", words = { "black tortoise", "tortoise" } },
+}, esp = {}, worldHits = {}, lastScan = 0 }
 UzexFilter.SacredBeast = SB
 local ISLANDS = {
 ["Beginning Isle"] = Vector3.new(-311.57, 8.08, 60.39),
@@ -3829,16 +3829,36 @@ local ISLANDS = {
 ["Weather Isle"] = Vector3.new(-2886.12, 6.76, 1199.79),
 ["Mystic Reef Isle"] = Vector3.new(-2561.58, 9.28, -1288.64),
 }
-local function sLog(...)
-if Config.ELog then print("[Uzex][SacredBeast]", ...) end
+local function Has(text, words)
+local l = string.lower(tostring(text or ""))
+for _, w in ipairs(words) do
+if string.find(l, w, 1, true) then return true end
+end
+return false
 end
 local function Fmt(sec)
 sec = math.max(0, math.floor(sec))
-local h = math.floor(sec / 3600)
-local m = math.floor(sec % 3600 / 60)
-local s = sec % 60
+local h, m, s = math.floor(sec / 3600), math.floor(sec % 3600 / 60), sec % 60
 if h > 0 then return string.format("%d:%02d:%02d", h, m, s) end
 return string.format("%02d:%02d", m, s)
+end
+local function NearestIsland(pos)
+local best, bd = nil, math.huge
+for n, p in pairs(ISLANDS) do
+local d = (Vector3.new(p.X, 0, p.Z) - Vector3.new(pos.X, 0, pos.Z)).Magnitude
+if d < bd then best, bd = n, d end
+end
+local sp = workspace:FindFirstChild("Spawnpoint")
+if sp then
+for _, c in ipairs(sp:GetChildren()) do
+local part = c:IsA("BasePart") and c or c:FindFirstChildWhichIsA("BasePart", true)
+if part then
+local d = (Vector3.new(part.Position.X, 0, part.Position.Z) - Vector3.new(pos.X, 0, pos.Z)).Magnitude
+if d < bd then best, bd = c.Name, d end
+end
+end
+end
+return best, bd
 end
 local function WeatherText()
 local parts = {}
@@ -3849,194 +3869,199 @@ local i1 = MainGui and MainGui:FindFirstChild("Info")
 local i2 = i1 and i1:FindFirstChild("Info")
 local w = i2 and i2:FindFirstChild("Weather")
 local v = w and w:FindFirstChild("Value")
-if v then
-table.insert(parts, tostring((v:IsA("TextLabel") or v:IsA("TextButton")) and v.Text or v.Value))
-end
+if v then table.insert(parts, tostring((v:IsA("TextLabel") or v:IsA("TextButton")) and v.Text or v.Value)) end
 end)
-return string.lower(table.concat(parts, " | "))
+return table.concat(parts, " | ")
 end
-local function RemainingFromAttributes(key)
-local best = nil
-pcall(function()
-for k, v in pairs(workspace:GetAttributes()) do
-local lk = string.lower(k)
-if type(v) == "number" and (string.find(lk, "weather", 1, true) or string.find(lk, "blood", 1, true) or string.find(lk, key, 1, true))
-and (string.find(lk, "end", 1, true) or string.find(lk, "time", 1, true) or string.find(lk, "left", 1, true) or string.find(lk, "remain", 1, true) or string.find(lk, "duration", 1, true)) then
-local rem
-if v > 1e9 then rem = v - os.time() elseif v > 0 and v < 86400 then rem = v end
-if rem and rem > 0 and (not best or rem < best) then best = rem end
+local function TimeFromValue(v)
+if type(v) == "number" then
+if v > 1e9 then
+local d = v - os.time()
+if d > 0 then return d, "còn" end
+return -d, "đã"
+elseif v > 0 and v < 864000 then
+return v, "còn"
 end
-end
-end)
-return best
-end
-local function IslandFromText(text)
-local lower = string.lower(text or "")
-for name in pairs(ISLANDS) do
-if string.find(lower, string.lower(name), 1, true) then return name end
-end
-local sp = workspace:FindFirstChild("Spawnpoint")
-if sp then
-for _, child in ipairs(sp:GetChildren()) do
-if string.find(lower, string.lower(child.Name), 1, true) then return child.Name end
-end
-end
-return string.match(text or "", "([%u][%w%s]-%s+[Ii]sle)%s*!") or string.match(text or "", "([%w]+%s+[Ii]sle)")
-end
-local function IslandPos(name)
-if not name then return nil end
-if ISLANDS[name] then return ISLANDS[name] end
-local sp = workspace:FindFirstChild("Spawnpoint")
-local c = sp and sp:FindFirstChild(name)
-local p = c and (c:IsA("BasePart") and c or c:FindFirstChildWhichIsA("BasePart", true))
-return p and p.Position or nil
-end
-local function GetChuPrompt()
-local npcFolder = workspace:FindFirstChild("NPC")
-local funcFolder = npcFolder and npcFolder:FindFirstChild("Function")
-local chu = (funcFolder and funcFolder:FindFirstChild("Chu Tianjiao")) or workspace:FindFirstChild("Chu Tianjiao", true)
-return chu and chu:FindFirstChildWhichIsA("ProximityPrompt", true) or nil
-end
-local function ReadDialogue()
-local menu = MainGui and MainGui:FindFirstChild("Menu")
-local dialogue = menu and menu:FindFirstChild("Dialogue")
-if dialogue and dialogue.Visible then
-for _, d in ipairs(dialogue:GetDescendants()) do
-if d:IsA("TextLabel") and d.Visible then
-local txt = tostring(d.Text or ""):gsub("^%s*(.-)%s*$", "%1")
-if #txt > 3 and not string.find(txt, "Close") and not string.find(txt, "Main Quest") and txt ~= "???" and not string.find(txt, "Chu Tianjiao") then
-return txt
-end
-end
-end
+elseif type(v) == "string" then
+local h, m, s = string.match(v, "(%d+):(%d+):(%d+)")
+if h then return tonumber(h) * 3600 + tonumber(m) * 60 + tonumber(s), "còn" end
+m, s = string.match(v, "(%d+):(%d+)")
+if m then return tonumber(m) * 60 + tonumber(s), "còn" end
 end
 return nil
 end
-local function CloseDialogue()
-pcall(function()
-local menu = MainGui and MainGui:FindFirstChild("Menu")
-local dialogue = menu and menu:FindFirstChild("Dialogue")
-if dialogue then dialogue.Visible = false end
-end)
-end
-function SB.CheckIsland(silent)
-if SB.busy then return end
-SB.busy = true
-local char = LocalPlayer.Character
-local hrp = char and char:FindFirstChild("HumanoidRootPart")
-if not hrp or (UzexFilter.InTrial and UzexFilter.InTrial()) or (FishingGui and FishingGui.Visible) then
-SB.busy = false
-return
-end
-local prevCF = hrp.CFrame
-if char:GetAttribute("Fishing") == true then
-pcall(function() FishingEvent:FireServer(hrp.CFrame) end)
-task.wait(0.15)
-end
-hrp.CFrame = CFrame.new(-2569.92, 15.74, -1405.49)
-task.wait(0.3)
-local text, last, stable = "", "", 0
-local t0 = os.clock()
-while os.clock() - t0 < 4 do
-local g = ReadDialogue()
-if not g or g == "" then
-local p = GetChuPrompt()
-if p and fireproximityprompt then
-pcall(function()
-p.HoldDuration = 0
-fireproximityprompt(p)
-end)
-end
-else
-text = g
-local lower = string.lower(g)
-if string.find(lower, "isle!", 1, true) or string.find(lower, "approaching", 1, true)
-or string.find(lower, "don't have any quests", 1, true) or string.find(lower, "maybe you'll find", 1, true) then
-break
-end
-if g == last and #g > 10 then
-stable = stable + 1
-if stable >= 3 then break end
-else
-last, stable = g, 0
+local function ScanData(b)
+local found = {}
+local function consider(path, name, value)
+if Has(name, b.words) or Has(path, b.words) then
+local t, kind = TimeFromValue(value)
+if t then table.insert(found, { path = path, t = t, kind = kind }) end
 end
 end
-task.wait(0.1)
+local roots = { ReplicatedStorage, workspace }
+for _, root in ipairs(roots) do
+for k, v in pairs(root:GetAttributes()) do consider(root.Name .. "@" .. k, k, v) end
 end
-CloseDialogue()
-if hrp.Parent and not Config.AutoTPPos then hrp.CFrame = prevCF end
-local lower = string.lower(text)
-local island = nil
-if string.find(lower, "hurry", 1, true) or string.find(lower, "isle!", 1, true) then
-island = IslandFromText(text)
+local data = ReplicatedStorage:FindFirstChild("Data")
+for _, root in ipairs({ data, ReplicatedStorage }) do
+if root then
+for _, d in ipairs(root:GetDescendants()) do
+if d:IsA("ValueBase") then
+if not (PlayerData and d:IsDescendantOf(PlayerData)) then
+consider(d:GetFullName(), d.Name, d.Value)
 end
-sLog("NPC nói:", text, "→ đảo:", tostring(island))
-local weather = WeatherText()
+end
+if #found > 0 then break end
+end
+end
+if #found > 0 then break end
+end
+local pg = LocalPlayer:FindFirstChild("PlayerGui")
+if #found == 0 and pg then
+for _, d in ipairs(pg:GetDescendants()) do
+if (d:IsA("TextLabel") or d:IsA("TextButton")) and Has(d.Text, b.words) then
+local t, kind = TimeFromValue(d.Text)
+if t then table.insert(found, { path = d:GetFullName(), t = t, kind = kind, text = d.Text }) break end
+end
+end
+end
+return found[1]
+end
+local function WorldMatch(d)
+if not (d:IsA("Model") or d:IsA("BasePart")) then return end
+if LocalPlayer.Character and d:IsDescendantOf(LocalPlayer.Character) then return end
 for _, b in ipairs(SB.beasts) do
-if island and (string.find(lower, b.key, 1, true) or string.find(weather, b.key, 1, true)) then
-b.island = island
-elseif island and not b.island then
-local other = false
-for _, o in ipairs(SB.beasts) do
-if o ~= b and string.find(weather, o.key, 1, true) then other = true end
-end
-if not other then b.island = island end
+if Has(d.Name, b.words) then
+local m = d
+if d:IsA("BasePart") and d.Parent and d.Parent:IsA("Model") and d.Parent ~= workspace then m = d.Parent end
+b.worldObj = m
 end
 end
-SB.lastText = text
-SB.busy = false
-if not silent then
-pcall(function()
-Library:Notify({ Title = "Sacred Beast", Content = island and ("Đang ở đảo: " .. island) or (text ~= "" and text or "Chưa có Sacred Beast."), Duration = 5 })
+end
+task.spawn(function()
+local list = workspace:GetDescendants()
+for i, d in ipairs(list) do
+pcall(WorldMatch, d)
+if i % 3000 == 0 then task.wait() end
+end
+workspace.DescendantAdded:Connect(function(d) pcall(WorldMatch, d) end)
 end)
+local function FindInWorld(b)
+local o = b.worldObj
+if o and o.Parent and o:IsDescendantOf(workspace) then return o end
+b.worldObj = nil
+return nil
 end
+local function PosOf(obj)
+if obj:IsA("BasePart") then return obj.Position end
+local ok, cf = pcall(function() return obj:GetPivot() end)
+return ok and cf.Position or nil
 end
-function SB.Teleport(name)
-local pos = IslandPos(name)
-local char = LocalPlayer.Character
-local hrp = char and char:FindFirstChild("HumanoidRootPart")
-if pos and hrp then hrp.CFrame = CFrame.new(pos + Vector3.new(0, 4, 0)) end
-return pos ~= nil
+local function ClearESP(b)
+if b.bill then pcall(function() b.bill:Destroy() end) b.bill = nil end
+if b.hl then pcall(function() b.hl:Destroy() end) b.hl = nil end
+end
+local function UpdateESP(b, obj, island)
+if not Config.SacredBeastESP or not obj then ClearESP(b) return end
+local adornee = obj:IsA("BasePart") and obj or obj.PrimaryPart or obj:FindFirstChildWhichIsA("BasePart", true)
+if not adornee then ClearESP(b) return end
+if not b.bill or b.bill.Adornee ~= adornee then
+ClearESP(b)
+local bill = Instance.new("BillboardGui")
+bill.Name = "UzexSacredESP"
+bill.AlwaysOnTop = true
+bill.Size = UDim2.fromOffset(240, 46)
+bill.StudsOffset = Vector3.new(0, 8, 0)
+bill.MaxDistance = 1e6
+bill.Adornee = adornee
+local t = Instance.new("TextLabel")
+t.BackgroundTransparency = 1
+t.Size = UDim2.fromScale(1, 1)
+t.Font = Enum.Font.GothamBold
+t.TextSize = 14
+t.TextStrokeTransparency = 0.3
+t.TextColor3 = (b.words[1] == "vermilion") and Color3.fromRGB(255, 120, 70) or Color3.fromRGB(90, 220, 140)
+t.Parent = bill
+pcall(function() bill.Parent = (gethui and gethui()) or game:GetService("CoreGui") end)
+if not bill.Parent then bill.Parent = LocalPlayer:FindFirstChild("PlayerGui") end
+b.bill, b.billText = bill, t
+local hl = Instance.new("Highlight")
+hl.Name = "UzexSacredHL"
+hl.FillTransparency = 0.7
+hl.FillColor = t.TextColor3
+hl.OutlineColor = t.TextColor3
+hl.Adornee = obj
+pcall(function() hl.Parent = (gethui and gethui()) or game:GetService("CoreGui") end)
+b.hl = hl
+end
+b.billText.Text = b.name .. "\n" .. (island or "?")
 end
 function SB.Status(b)
-local now = os.time()
-if b.activeSince then
-local s = b.name .. ": ĐANG CÓ"
-s = s .. " · đảo " .. (b.island or "chưa rõ")
-local rem = RemainingFromAttributes(b.key)
-if rem then
-s = s .. " · còn " .. Fmt(rem)
+local s = b.name .. ": "
+if b.present then
+s = s .. "ĐANG CÓ"
+if b.island then s = s .. " · " .. b.island end
 else
-s = s .. " · đã xuất hiện " .. Fmt(now - b.activeSince)
+s = s .. "chưa có"
+end
+if b.timeInfo then
+s = s .. " · " .. (b.timeInfo.kind == "đã" and "đã " or (b.present and "còn " or "xuất hiện sau ")) .. Fmt(b.timeInfo.t)
+elseif not b.present then
+s = s .. " · chưa đọc được giờ"
 end
 return s
 end
-if b.lastEnd then
-return b.name .. ": không có · lần trước cách đây " .. Fmt(now - b.lastEnd) .. (b.lastIsland and (" (" .. b.lastIsland .. ")") or "")
+function SB.Dump()
+print("[Uzex][SacredBeast] thời tiết:", WeatherText())
+for _, b in ipairs(SB.beasts) do
+local n = 0
+for _, root in ipairs({ ReplicatedStorage, workspace }) do
+for k, v in pairs(root:GetAttributes()) do
+if Has(k, b.words) then print("[Uzex][SacredBeast]", root.Name .. "@" .. k, "=", tostring(v)) n = n + 1 end
 end
-return b.name .. ": không có"
+for _, d in ipairs(root:GetDescendants()) do
+if Has(d.Name, b.words) and not (PlayerData and d:IsDescendantOf(PlayerData)) then
+local val = d:IsA("ValueBase") and (" = " .. tostring(d.Value)) or ""
+print("[Uzex][SacredBeast]", d.ClassName, d:GetFullName() .. val)
+n = n + 1
+if n > 40 then break end
+end
+end
+end
+local pg = LocalPlayer:FindFirstChild("PlayerGui")
+for _, d in ipairs(pg and pg:GetDescendants() or {}) do
+if (d:IsA("TextLabel") or d:IsA("TextButton")) and Has(d.Text, b.words) then
+print("[Uzex][SacredBeast] chữ:", d:GetFullName(), "=", d.Text)
+end
+end
+end
 end
 task.spawn(function()
+local tick = 0
 while true do
 task.wait(1)
+tick = tick + 1
 pcall(function()
 local weather = WeatherText()
-local now = os.time()
 for _, b in ipairs(SB.beasts) do
-local on = string.find(weather, b.key, 1, true) ~= nil or (b.key == "vermilion" and string.find(weather, "birdblood", 1, true) ~= nil)
-if on and not b.activeSince then
-b.activeSince = now
+local wasPresent = b.present
+local obj = FindInWorld(b)
+b.present = Has(weather, b.words) or obj ~= nil
+if obj then
+local p = PosOf(obj)
+if p then b.island = NearestIsland(p) end
+elseif not b.present then
 b.island = nil
-sLog(b.name, "xuất hiện")
-pcall(function() Library:Notify({ Title = "Sacred Beast", Content = b.name .. " vừa xuất hiện!", Duration = 5 }) end)
-if Config.AutoCheckSacredIsland then task.spawn(SB.CheckIsland, false) end
-elseif not on and b.activeSince then
-b.lastEnd = now
-b.lastIsland = b.island
-b.activeSince = nil
-b.island = nil
-sLog(b.name, "đã hết")
 end
+if tick % 10 == 1 then
+b.timeInfo = ScanData(b)
+elseif b.timeInfo then
+b.timeInfo.t = b.timeInfo.kind == "đã" and b.timeInfo.t + 1 or math.max(0, b.timeInfo.t - 1)
+end
+if b.present and not wasPresent then
+pcall(function() Library:Notify({ Title = "Sacred Beast", Content = b.name .. " đã xuất hiện" .. (b.island and (" ở " .. b.island) or "") .. "!", Duration = 5 }) end)
+end
+UpdateESP(b, obj, b.island)
 if b.label then b.label:Set(SB.Status(b)) end
 end
 end)
@@ -4304,14 +4329,36 @@ local lastRatchetIdx = 1
 local runTrack = nil
 local function UpdateRunAnim(char, hum, hrp)
 if not runTrack then
-local id = nil
+local id, from = nil, nil
 pcall(function()
-local a = char:FindFirstChild("Animate")
-local run = a and a:FindFirstChild("run")
-local anim = run and run:FindFirstChildWhichIsA("Animation")
-if anim and anim.AnimationId ~= "" then id = anim.AnimationId end
+local function pick(root, label)
+if id or not root then return end
+local best, bestDepth = nil, math.huge
+for _, a in ipairs(root:GetDescendants()) do
+if a:IsA("Animation") and a.AnimationId ~= "" then
+local n = string.lower(a.Name)
+local pn = a.Parent and string.lower(a.Parent.Name) or ""
+if n == "run" or n == "running" or n == "runanim" or n == "sprint" or (pn == "run" and n ~= "") then
+local depth, p = 0, a
+while p and p ~= root do depth = depth + 1 p = p.Parent end
+if depth < bestDepth then best, bestDepth = a, depth end
+end
+end
+end
+if best then id, from = best.AnimationId, label .. " (" .. best:GetFullName() .. ")" end
+end
+pick(ReplicatedStorage:FindFirstChild("Animations"), "ReplicatedStorage.Animations")
+pick(ReplicatedStorage, "ReplicatedStorage")
+local sp = game:GetService("StarterPlayer")
+local scs = sp and sp:FindFirstChild("StarterCharacterScripts")
+pick(scs and scs:FindFirstChild("Animate"), "StarterCharacterScripts.Animate")
+pick(char:FindFirstChild("Animate"), "Animate của nhân vật")
 end)
-id = id or ((hum.RigType == Enum.HumanoidRigType.R6) and "rbxassetid://180426354" or "rbxassetid://913376220")
+if not id then
+id = (hum.RigType == Enum.HumanoidRigType.R6) and "rbxassetid://180426354" or "rbxassetid://913376220"
+from = "mặc định Roblox"
+end
+if Config.ELog then print("[Uzex][Tiger] animation chạy lấy từ:", from, id) end
 local animator = hum:FindFirstChildOfClass("Animator") or Instance.new("Animator", hum)
 local anim = Instance.new("Animation")
 anim.AnimationId = id
@@ -11047,35 +11094,19 @@ end
 end
 end
 Tabs.Fishing:CreateToggle({
-Flag = "AutoCheckSacredIslandToggle",
-Name = "Tự tìm đảo khi Sacred Beast xuất hiện",
-CurrentValue = Config.AutoCheckSacredIsland,
+Flag = "SacredBeastESPToggle",
+Name = "ESP Sacred Beast",
+CurrentValue = Config.SacredBeastESP,
 Callback = function(Value)
-Config.AutoCheckSacredIsland = Value
+Config.SacredBeastESP = Value
 SaveConfig()
 end
 })
 Tabs.Fishing:CreateButton({
-Name = "Kiểm tra đảo Sacred Beast",
+Name = "Quét data Sacred Beast (F9)",
 Callback = function()
-if UzexFilter.SacredBeast then task.spawn(UzexFilter.SacredBeast.CheckIsland, false) end
-end
-})
-Tabs.Fishing:CreateButton({
-Name = "Dịch chuyển tới đảo Sacred Beast",
-Callback = function()
-local sbm = UzexFilter.SacredBeast
-local name = nil
-if sbm then
-for _, b in ipairs(sbm.beasts) do
-if b.activeSince and b.island then name = b.island break end
-end
-end
-if name and sbm.Teleport(name) then
-Library:Notify({ Title = "Sacred Beast", Content = "Đã dịch chuyển tới " .. name, Duration = 3 })
-else
-Library:Notify({ Title = "Sacred Beast", Content = "Chưa biết đảo. Bấm Kiểm tra đảo trước.", Duration = 3 })
-end
+if UzexFilter.SacredBeast then UzexFilter.SacredBeast.Dump() end
+Library:Notify({ Title = "Sacred Beast", Content = "Đã in data vào F9.", Duration = 3 })
 end
 })
 Tabs.Fishing:CreateSection("Tinh chỉnh mini game Buddha")
