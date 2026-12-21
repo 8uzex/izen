@@ -166,7 +166,7 @@ local EXTRA_EN_TRANSLATIONS = {
 ["Đường dẫn Feed"] = "Feed URL",
 ["Dán đường dẫn Feed..."] = "Paste Feed URL...",
 ["Độ trong suốt giao diện"] = "UI Transparency",
-["Chạy trốn boss (White Tiger)"] = "Boss Chase (White Tiger)", ["Thời gian về đích"] = "Finish Time", ["Bấm sớm thanh ô xanh (ms)"] = "Green Bar Lead (ms)", ["giây"] = "s",
+["Chạy trốn boss (White Tiger)"] = "Boss Chase (White Tiger)", ["Thời gian về đích"] = "Finish Time", ["Quét đảo quanh nhân vật (F9)"] = "Scan Nearby Islands (F9)", ["Bấm sớm thanh ô xanh (ms)"] = "Green Bar Lead (ms)", ["giây"] = "s",
 ["Tinh chỉnh mini game Buddha"] = "Buddha Minigame Tuning", ["Cách bấm (Buddha)"] = "Click Method (Buddha)",
 ["Tự động"] = "Auto", ["Bấm chuột"] = "Mouse Click", ["Phím E"] = "E Key",
 ["Bấm khi vòng còn lớn hơn (%)"] = "Click When Ring Is Within (%)", ["Độ trễ dự phòng (ms)"] = "Fallback Delay (ms)",
@@ -3892,9 +3892,22 @@ hum.PlatformStand = false
 pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
 end
 end
+local function PathBlocked(pos, hdir, len, to)
+for _, h in ipairs({ -0.8, 0.8, 2.2 }) do
+local origin = pos + UP * h
+local ok, res = pcall(function() return workspace:Spherecast(origin, 1.3, hdir * len, rayParams) end)
+if not ok then res = workspace:Raycast(origin, hdir * len, rayParams) end
+if res and res.Normal.Y < 0.75 then
+local hp = res.Position
+if Vector3.new(hp.X - to.X, 0, hp.Z - to.Z).Magnitude > 2 then return res end
+end
+end
+return nil
+end
 local function FlyTo(hrp, from, to, dir, arcH, gen, targetPart)
 local total = math.max(Vector3.new(to.X - from.X, 0, to.Z - from.Z).Magnitude, 0.1)
 local t0 = os.clock()
+local side, lift = 0, 0
 while gen == TG.gen and TG.active and hrp.Parent do
 local dt = RunService.Heartbeat:Wait()
 local now = os.clock()
@@ -3907,9 +3920,30 @@ local wantY = from.Y + (to.Y - from.Y) * a
 local spd = TG.speed
 local hdir = flat.Unit
 local moveDir = hdir
-TG.noclipUntil = now + 0.5
+local look = math.clamp(spd * 0.35, 4, 12)
+local blocked = PathBlocked(pos, hdir, math.min(look, left + 1), to)
+if blocked then
+local chosen = nil
+local order = (side >= 0) and { 30, -30, 55, -55 } or { -30, 30, -55, 55 }
+for _, ang in ipairs(order) do
+local d2 = CFrame.Angles(0, math.rad(ang), 0) * hdir
+if not PathBlocked(pos, d2, look, to) then
+chosen = d2
+side = ang > 0 and 1 or -1
+break
+end
+end
+if chosen then
+moveDir = chosen
+else
+lift = math.min(lift + dt * 20, 12)
+moveDir = hdir * 0.3
+end
+else
+lift = math.max(0, lift - dt * 6)
+end
 local hv = moveDir * math.min(spd, left / math.max(dt, 1 / 240))
-local vy = math.clamp((wantY - pos.Y) * 10, -60, 60)
+local vy = math.clamp((wantY + lift - pos.Y) * 10, -60, 60)
 if TG.bv and TG.bv.Parent == hrp then
 TG.bv.Velocity = hv + Vector3.new(0, vy, 0)
 end
@@ -4006,7 +4040,10 @@ local startPos = hrp.Position
 local hover = hum.HipHeight + hrp.Size.Y / 2 + 0.2
 local visited = setmetatable({}, { __mode = "k" })
 local lastSpeedCheck = 0
-tLog("bắt đầu bay (fly) qua từng đảo")
+local _, bestPct = ReadProgress()
+bestPct = bestPct or 0
+local goodPos, goodHeading = hrp.Position, heading
+tLog("bắt đầu bay (fly) qua từng đảo, hướng đầu:", bh and "theo boss" or "theo nhân vật")
 while gen == TG.gen and TG.active and hrp.Parent do
 Hold(hrp, hum, heading)
 if os.clock() - lastSpeedCheck > 0.5 then
@@ -4023,39 +4060,56 @@ if land then
 visited[part] = true
 local to = land + UP * hover
 local d = Vector3.new(to.X - pos.X, 0, to.Z - pos.Z).Magnitude
-local arcH = 2.5 + d * 0.12 + math.max(0, to.Y - pos.Y)
 local nd = Flat(to - pos)
+tLog(string.format("bay tới đảo %s (%s): %.1f studs, cao %.1f", part.Name, part.Parent and part.Parent.Name or "?", d, to.Y - pos.Y))
+FlyTo(hrp, pos, to, nd or heading, 0, gen, part)
+task.wait(0.15)
+local _, pct = ReadProgress()
+if pct and pct + 1 < bestPct then
+tLog(string.format("sai hướng (%d%% < %d%%), quay lại đảo trước", pct, bestPct))
+local back = goodPos
+FlyTo(hrp, hrp.Position, back, Flat(back - hrp.Position) or heading, 0, gen)
+heading = goodHeading
+else
+if pct and pct > bestPct then bestPct = pct end
 if nd then heading = Flat(heading:Lerp(nd, 0.5)) or heading end
-tLog(string.format("bay tới đảo %s: %.1f studs, cao %.1f", part.Name, d, to.Y - pos.Y))
-FlyTo(hrp, pos, to, nd or heading, arcH, gen, part)
+goodPos, goodHeading = hrp.Position, heading
+end
 else
 tLog("không thấy đảo gần, bay tiếp 8 studs")
 FlyTo(hrp, pos, pos + heading * 8, heading, 0, gen)
 end
 end
 end
-local ncSaved = {}
-local function RestoreCollide()
-for p, v in pairs(ncSaved) do
-if p.Parent then pcall(function() p.CanCollide = v end) end
-end
-table.clear(ncSaved)
-end
-RunService.Stepped:Connect(function()
-if TG.active and os.clock() < (TG.noclipUntil or 0) then
+function TG.Dump()
 local char = LocalPlayer.Character
-if char then
-for _, p in ipairs(char:GetDescendants()) do
-if p:IsA("BasePart") and p.CanCollide then
-if ncSaved[p] == nil then ncSaved[p] = true end
-p.CanCollide = false
+local hrp = char and char:FindFirstChild("HumanoidRootPart")
+if not hrp then return 0 end
+rayParams.FilterDescendantsInstances = { char }
+local _, boss = BossHeading(hrp)
+print("[Uzex][Tiger] boss:", boss and boss:GetFullName() or "không thấy")
+local op = OverlapParams.new()
+op.FilterType = Enum.RaycastFilterType.Exclude
+op.FilterDescendantsInstances = { char }
+local pos = hrp.Position
+local list = {}
+for _, part in ipairs(workspace:GetPartBoundsInRadius(pos, 70, op)) do
+if part:IsA("BasePart") and part.CanCollide then
+local hit = Ground(part.Position.X, part.Position.Z, pos.Y + 20, 45)
+if hit and hit.Instance == part then
+table.insert(list, { p = part, d = (part.Position - pos).Magnitude, g = IsGrassTop(hit), y = hit.Position.Y - pos.Y })
 end
 end
 end
-elseif next(ncSaved) ~= nil then
-RestoreCollide()
+table.sort(list, function(x, y) return x.d < y.d end)
+for i = 1, math.min(#list, 20) do
+local e = list[i]
+local c = e.p.Color
+print(string.format("[Uzex][Tiger] %2d. %s | cách %.0f | cao %.1f | cỏ=%s | màu %d,%d,%d | %s", i, e.p:GetFullName(), e.d, e.y, tostring(e.g),
+math.floor(c.R * 255), math.floor(c.G * 255), math.floor(c.B * 255), e.p.Material.Name))
 end
-end)
+return #list
+end
 local function Start()
 local char = LocalPlayer.Character
 local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -10570,6 +10624,13 @@ Library:Notify({ Title = "Mini game Buddha", Content = "Đang hiện " .. n .. "
 end
 })
 Tabs.Fishing:CreateSection("Chạy trốn boss (White Tiger)")
+Tabs.Fishing:CreateButton({
+Name = "Quét đảo quanh nhân vật (F9)",
+Callback = function()
+local n = UzexFilter.Run and UzexFilter.Run.Dump and UzexFilter.Run.Dump() or 0
+Library:Notify({ Title = "Chạy trốn boss", Content = "Đã in " .. math.min(n, 20) .. " khối gần nhất vào F9.", Duration = 4 })
+end
+})
 Tabs.Fishing:CreateSlider({
 Flag = "RunTargetTimeSlider",
 Name = "Thời gian về đích",
