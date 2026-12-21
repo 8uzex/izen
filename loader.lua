@@ -94,7 +94,7 @@ local EN_TRANSLATIONS = {
 ["Cách thả câu"] = "Cast Method", ["Độ trễ thả câu"] = "Cast Delay", ["Tự trang bị mồi tốt nhất"] = "Auto Equip Best Bait",
 ["Tự trang bị cần câu"] = "Auto Equip Rod", ["Kỹ năng"] = "Skills", ["Tự động dùng kỹ năng"] = "Auto Use Skills",
 ["Chọn kỹ năng"] = "Select Skills", ["Boss"] = "Boss", ["Chọn chế độ Boss"] = "Select Boss Mode",
-["Tự động Enzo"] = "Auto Enzo", ["Tự động Long DiaoHai"] = "Auto Long DiaoHai",
+["Tự động Enzo"] = "Auto Enzo", ["Thời gian về đích (hổ)"] = "Tiger Finish Time", ["Tự động Long DiaoHai"] = "Auto Long DiaoHai",
 ["Tự động chơi mini game"] = "Auto Play Minigame", ["Vị trí"] = "Position", ["Lưu vị trí"] = "Save Position",
 ["Đã lưu vị trí!"] = "Position saved!", ["Tự dịch chuyển đến vị trí"] = "Auto Teleport to Position",
 ["Xóa vị trí"] = "Delete Position", ["Đã xóa vị trí!"] = "Position deleted!",
@@ -166,7 +166,7 @@ local EXTRA_EN_TRANSLATIONS = {
 ["Đường dẫn Feed"] = "Feed URL",
 ["Dán đường dẫn Feed..."] = "Paste Feed URL...",
 ["Độ trong suốt giao diện"] = "UI Transparency",
-["Chạy trốn boss (White Tiger)"] = "Boss Chase (White Tiger)", ["Thời gian về đích"] = "Finish Time", ["Tốc độ bấm nhanh Phật (lần/giây)"] = "Buddha Mash Speed (per sec)", ["Quét đảo quanh nhân vật (F9)"] = "Scan Nearby Islands (F9)", ["Bấm sớm thanh ô xanh (ms)"] = "Green Bar Lead (ms)", ["giây"] = "s",
+["Tốc độ bấm nhanh Phật (lần/giây)"] = "Buddha Mash Speed (per sec)", ["Bấm sớm thanh ô xanh (ms)"] = "Green Bar Lead (ms)",
 ["Tinh chỉnh mini game Buddha"] = "Buddha Minigame Tuning", ["Cách bấm (Buddha)"] = "Click Method (Buddha)",
 ["Tự động"] = "Auto", ["Bấm chuột"] = "Mouse Click", ["Phím E"] = "E Key",
 ["Bấm khi vòng còn lớn hơn (%)"] = "Click When Ring Is Within (%)",
@@ -2179,7 +2179,8 @@ HopFeedUrl = "http://78.154.103.15:17017",
 CastDelay = 0.3,
 AutoReel = false,
 AutoMiniGame = false,
-RunFinishTime = 80,
+AutoWhiteTigerTrial = false,
+TigerFinishTime = 85,
 MashRate = 30,
 BarLead = 10,
 ERingTolerance = 6,
@@ -2681,6 +2682,7 @@ end
 end
 local function StepAutoTPPos(char)
 if not Config.AutoTPPos then return end
+if UzexFilter and UzexFilter.InTrial and UzexFilter.InTrial() then return end
 if Config.AutoBoss or Config.AutoSecretBoss then return end
 local targetCF = GetSavedCFrame()
 if not targetCF then return end
@@ -3816,494 +3818,520 @@ RunService.Heartbeat:Connect(function() pcall(Step) end)
 RunService.RenderStepped:Connect(function() pcall(Step) end)
 end
 do
-local TG = { active = false, gen = 0, chaseLabel = nil, lastScan = 0, speed = 30, hist = {} }
-UzexFilter.Run = TG
-local UP = Vector3.new(0, 1, 0)
-local function tLog(...)
-if Config.ELog then print("[Uzex][Tiger]", ...) end
+local WT = { cooldownUntil = 0, pendingUntil = 0, invoking = false, fails = 0, lastMissing = 0, lastTry = 0 }
+UzexFilter.WhiteTiger = WT
+local function wLog(...)
+if Config.ELog then print("[Uzex][WhiteTiger]", ...) end
 end
-local function Flat(v)
-local f = Vector3.new(v.X, 0, v.Z)
-if f.Magnitude < 1e-3 then return nil end
-return f.Unit
+local function Notify(text, dur)
+pcall(function() Library:Notify({ Title = "White Tiger Trial", Content = text, Duration = dur or 3 }) end)
 end
-local function ShownGui(g)
-local p = g
-while p and p:IsA("GuiObject") do
-if not p.Visible then return false end
-p = p.Parent
-end
-if p and p:IsA("ScreenGui") and not p.Enabled then return false end
+function WT.HasItem()
+local pData = PlayerData
+if not pData then return true end
+local items = pData:FindFirstChild("Items")
+if items then
+local it = items:FindFirstChild("White Tiger Trial")
+if it then
+if it:IsA("ValueBase") then
+if (tonumber(it.Value) or 0) > 0 then return true end
+else
 return true
 end
-local function IsChaseText(t)
-t = string.lower(t or "")
-return string.find(t, "studs behind", 1, true) ~= nil
 end
-local function ChaseLabelActive()
-local l = TG.chaseLabel
-if not (l and l.Parent and IsChaseText(l.Text)) then
-l = nil
-TG.chaseLabel = nil
-local now = os.clock()
-if now - TG.lastScan >= 2 then
-TG.lastScan = now
+end
+local hotbar = pData:FindFirstChild("Hotbar")
+if hotbar then
+for _, child in ipairs(hotbar:GetChildren()) do
+if child.Name == "White Tiger Trial" or (child:IsA("ValueBase") and tostring(child.Value) == "White Tiger Trial") then
+local qty = child:FindFirstChild("Quantity")
+if not qty or (tonumber(qty.Value) or 0) > 0 then return true end
+end
+end
+end
+local inv = pData:FindFirstChild("Inventory")
+if inv then
+for _, child in ipairs(inv:GetChildren()) do
+if string.find(string.lower(child.Name), "white tiger trial", 1, true) then return true end
+end
+end
+return items == nil
+end
+function WT.InTrial()
+if LocalPlayer:GetAttribute("InTrial") == true then return true end
+if workspace:FindFirstChild("TrialParkourLocal") or workspace:FindFirstChild("TrialLocal") then return true end
 local pg = LocalPlayer:FindFirstChild("PlayerGui")
-if pg then
-for _, d in ipairs(pg:GetDescendants()) do
-if d:IsA("TextLabel") and IsChaseText(d.Text) then l = d break end
+local tp = pg and pg:FindFirstChild("TrialParkour")
+local tpMain = tp and tp:FindFirstChild("Main")
+if tpMain and tpMain.Visible then return true end
+local umg = MainGui and MainGui:FindFirstChild("UltraMiniGame")
+if umg and umg.Visible then return true end
+return false
 end
+UzexFilter.InTrial = WT.InTrial
+local function ParseSeconds(lower)
+local h, m, s = string.match(lower, "(%d+):(%d+):(%d+)")
+if h then return tonumber(h) * 3600 + tonumber(m) * 60 + tonumber(s) end
+m, s = string.match(lower, "(%d+):(%d+)")
+if m then return tonumber(m) * 60 + tonumber(s) end
+local total, found = 0, false
+for ns, u in string.gmatch(lower, "(%d+)%s*([hms])") do
+found = true
+local n = tonumber(ns)
+if u == "h" then total = total + n * 3600 elseif u == "m" then total = total + n * 60 else total = total + n end
 end
-TG.chaseLabel = l
+if found then return total end
+local n = string.match(lower, "(%d+)%s*sec") or string.match(lower, "(%d+)")
+return n and tonumber(n) or nil
 end
-end
-return l ~= nil and ShownGui(l)
-end
-local ReadProgress
-local function ChaseActive()
-if ChaseLabelActive() then return true end
-local el = ReadProgress and ReadProgress()
-local l = TG.progLabel
-if el == nil or l == nil or not ShownGui(l) then return false end
-if TG.progIsTiger == nil or TG.progIsTigerFor ~= l then
-TG.progIsTigerFor = l
-TG.progIsTiger = false
-local root = l.Parent and l.Parent.Parent or l.Parent
-if root then
-for _, d in ipairs(root:GetDescendants()) do
-if (d:IsA("TextLabel") or d:IsA("TextButton")) and string.find(string.lower(d.Text or ""), "tiger", 1, true) then
-TG.progIsTiger = true
-break
-end
-end
-end
-end
-return TG.progIsTiger
-end
-local function ReadBehind()
-local l = TG.chaseLabel
-if not (l and l.Parent) then return nil end
-local n = string.match(l.Text or "", "(%d+)%s*[Ss]tuds")
-return tonumber(n)
-end
-ReadProgress = function()
-local l = TG.progLabel
-if not (l and l.Parent) then
-l = nil
+function WT.CheckText(text)
+if type(text) ~= "string" or text == "" then return end
+local lower = string.lower(text)
+if not (string.find(lower, "white tiger", 1, true) or string.find(lower, "whitetiger", 1, true) or string.find(lower, "trial", 1, true)) then return end
 local now = os.clock()
-if now - (TG.progScan or 0) < 1 then return nil end
-TG.progScan = now
-local pg = LocalPlayer:FindFirstChild("PlayerGui")
-if pg then
-for _, d in ipairs(pg:GetDescendants()) do
-if d:IsA("TextLabel") and string.match(d.Text or "", "%d+:%d+[%.%d]*.-%d+%s*%%") then l = d break end
+if string.find(lower, "cooldown", 1, true) or string.find(lower, "again in", 1, true) then
+local sec = ParseSeconds(lower)
+if sec and sec > 0 and sec <= 3600 then
+WT.cooldownUntil = now + sec
+WT.fails = 0
+WT.pendingUntil = 0
+wLog("hồi chiêu", sec, "giây")
+if Config.AutoWhiteTigerTrial then Notify("Đang hồi, thử lại sau " .. math.floor(sec) .. " giây.", 3) end
+end
+elseif string.find(lower, "busy", 1, true) or string.find(lower, "already", 1, true) then
+WT.cooldownUntil = math.max(WT.cooldownUntil, now + 5)
+WT.pendingUntil = 0
+elseif string.find(lower, "don't have", 1, true) or string.find(lower, "do not have", 1, true) or string.find(lower, "don't own", 1, true)
+or string.find(lower, "missing", 1, true) or string.find(lower, "need", 1, true) or string.find(lower, "require", 1, true) then
+WT.cooldownUntil = math.max(WT.cooldownUntil, now + 15)
+WT.pendingUntil = 0
+if Config.AutoWhiteTigerTrial and now - WT.lastMissing > 12 then
+WT.lastMissing = now
+Notify("Bạn không có vé White Tiger Trial!", 3)
 end
 end
-TG.progLabel = l
 end
-if not l then return nil end
-local m, sec, pct = string.match(l.Text or "", "(%d+):(%d+[%.%d]*).-(%d+)%s*%%")
-if not m then return nil end
-return tonumber(m) * 60 + (tonumber(sec) or 0), tonumber(pct)
+pcall(function()
+local pg = LocalPlayer:FindFirstChild("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui", 5)
+if not pg then return end
+pg.DescendantAdded:Connect(function(d)
+if d:IsA("TextLabel") then
+pcall(WT.CheckText, d.Text)
+d:GetPropertyChangedSignal("Text"):Connect(function() pcall(WT.CheckText, d.Text) end)
 end
-local function UpdateSpeed()
-local elapsed, pct = ReadProgress()
-if not elapsed or not pct or pct <= 0 or pct >= 100 then return end
-local hist = TG.hist
-table.insert(hist, { t = elapsed, p = pct })
-while #hist > 2 and hist[#hist].t - hist[1].t > 5 do table.remove(hist, 1) end
-local first = hist[1]
-local dt = elapsed - first.t
-if dt < 2 then return end
-local rate = (pct - first.p) / dt
-if rate <= 0 then return end
-local need = (100 - pct) / math.max(1, (tonumber(Config.RunFinishTime) or 80) - elapsed)
-TG.speed = math.clamp(TG.speed * math.clamp(need / rate, 0.8, 1.25), 14, 120)
-tLog(string.format("%d%% lúc %.1fs → tốc độ %.0f", pct, elapsed, TG.speed))
+end)
+end)
+local function BusyWithBoss(char)
+if BossFightBar and BossFightBar.Visible then return true end
+if RhythmGui and RhythmGui.Visible then return true end
+if char and char:GetAttribute("Phase2") == true then return true end
+return false
 end
-local rayParams = RaycastParams.new()
-rayParams.FilterType = Enum.RaycastFilterType.Exclude
-local function Ground(x, z, fromY, depth)
-local res = workspace:Raycast(Vector3.new(x, fromY, z), Vector3.new(0, -depth, 0), rayParams)
-if res and res.Normal.Y > 0.6 then return res end
+local function Step()
+if not Config.AutoWhiteTigerTrial then return end
+local now = os.clock()
+if WT.invoking or now < WT.cooldownUntil or now < WT.pendingUntil then return end
+if WT.InTrial() then
+WT.fails = 0
+return
+end
+local char = LocalPlayer.Character
+local hrp = char and char:FindFirstChild("HumanoidRootPart")
+local hum = char and char:FindFirstChildOfClass("Humanoid")
+if not hrp or (hum and hum.Health <= 0) or BusyWithBoss(char) then return end
+if not WT.HasItem() then
+if now - WT.lastMissing > 12 then
+WT.lastMissing = now
+Notify("Bạn không có vé White Tiger Trial!", 3)
+end
+WT.cooldownUntil = now + 15
+return
+end
+if WT.pendingUntil > 0 then
+WT.pendingUntil = 0
+WT.fails = WT.fails + 1
+if WT.fails >= 3 then
+WT.fails = 0
+WT.cooldownUntil = now + 10
+return
+end
+end
+if char:GetAttribute("Fishing") == true then
+if char:GetAttribute("Type") ~= "Fishing Rod" then
+pcall(function() ToggleHotbar:InvokeServer("1") end)
+else
+pcall(function() FishingEvent:FireServer(hrp.CFrame) end)
+end
+return
+end
+if now - WT.lastTry < 0.5 then return end
+WT.lastTry = now
+WT.invoking = true
+WT.pendingUntil = now + 3.5
+wLog("đang vào White Tiger Trial")
+task.spawn(function()
+local ok, r1, r2, r3 = pcall(function()
+return Events:WaitForChild("JoinTrial", 10):InvokeServer("White Tiger Trial")
+end)
+WT.invoking = false
+if ok then
+for _, rv in ipairs({ r1, r2, r3 }) do
+if type(rv) == "string" then
+WT.CheckText(rv)
+elseif type(rv) == "table" then
+for _, sub in pairs(rv) do
+if type(sub) == "string" then WT.CheckText(sub) end
+end
+end
+end
+else
+wLog("lỗi vào trial:", r1)
+end
+end)
+end
+task.spawn(function()
+while true do
+task.wait(0.5)
+pcall(Step)
+end
+end)
+end
+do
+task.spawn(function()
+local trialEvent = Events:FindFirstChild("TrialEvent") or Events:WaitForChild("TrialEvent")
+if not trialEvent then
+return
+end
+local parkourActive = false
+local parkourPhase = ""
+local parkourBoss = ""
+local parkourToken = 0
+local function getParkourPath(bossName)
+local tb = workspace:FindFirstChild("TrialBoss")
+local folder = tb and tb:FindFirstChild(bossName)
+local pathFolder = folder and folder:FindFirstChild("Path")
+if not pathFolder then
 return nil
 end
-local function JumpV0(hum)
-if hum.UseJumpPower then return hum.JumpPower end
-return math.sqrt(2 * workspace.Gravity * hum.JumpHeight)
+local list = {}
+for _, child in ipairs(pathFolder:GetChildren()) do
+local idx = tonumber(child.Name)
+if idx and child:IsA("BasePart") then
+table.insert(list, { Index = idx, Pos = child.Position, Part = child })
 end
-local function AirTime(hum, dy)
-local g = workspace.Gravity
-local v0 = JumpV0(hum)
-local disc = v0 * v0 - 2 * g * dy
-if disc < 0 then return nil end
-return (v0 + math.sqrt(disc)) / g
 end
-TG.moveDir = nil
-pcall(function()
-RunService:BindToRenderStep("UzexTigerMove", Enum.RenderPriority.Character.Value + 1, function()
-if not TG.active then return end
-local char = LocalPlayer.Character
-local hum = char and char:FindFirstChildOfClass("Humanoid")
-if hum then
-hum:Move(TG.moveDir or Vector3.zero, false)
-if TG.jumpUntil and os.clock() < TG.jumpUntil then hum.Jump = true end
-end
+table.sort(list, function(a, b)
+return a.Index < b.Index
 end)
-end)
-local function WalkTo(hrp, hum, land, gen, targetPart)
-local t0 = os.clock()
-local jumped = false
-local jumpSpeed = nil
-local bestLeft, lastImprove = math.huge, t0
-while gen == TG.gen and TG.active and hrp.Parent do
-RunService.Heartbeat:Wait()
-local now = os.clock()
-local pos = hrp.Position
-local flat = Vector3.new(land.X - pos.X, 0, land.Z - pos.Z)
-local left = flat.Magnitude
-local onGround = hum.FloorMaterial ~= Enum.Material.Air
-if onGround and targetPart and now - t0 > 0.15 then
-local under = Ground(pos.X, pos.Z, pos.Y + 1, 8)
-if under and under.Instance == targetPart then break end
+if #list < 2 then
+return nil
 end
-if (onGround and left < 2.5 and (jumped or now - t0 > 0.1)) or now - t0 > 7 then break end
-if left < bestLeft - 0.3 then
-bestLeft, lastImprove = left, now
-elseif now - lastImprove > 1.5 then
-tLog("kẹt, đổi cột khác")
-break
+local floorRay = RaycastParams.new()
+floorRay.FilterType = Enum.RaycastFilterType.Exclude
+local ex = { pathFolder }
+if LocalPlayer.Character then
+table.insert(ex, LocalPlayer.Character)
 end
-local base = TG.speed
-if onGround and not jumped then
-local g = Ground(pos.X, pos.Z, pos.Y + 1, 12)
-local feetY = g and g.Position.Y or (pos.Y - 3)
-local dir = left > 0.05 and flat.Unit or Vector3.zero
-local ahead = pos + dir * 2
-local ag = Ground(ahead.X, ahead.Z, feetY + 2, 8)
-local edge = not ag or ag.Position.Y < feetY - 2
-local wall = workspace:Raycast(pos - UP * 1.5, dir * 2.5, rayParams)
-local higher = land.Y > feetY + 1.2 and left < 9
-if edge and left > 26 then
-TG.moveDir = Vector3.zero
-tLog("cột quá xa, không nhảy")
-break
+local localFolder = workspace:FindFirstChild("TrialParkourLocal")
+if localFolder then
+table.insert(ex, localFolder)
 end
-if edge or higher or (wall and wall.Normal.Y < 0.5) then
-local t = AirTime(hum, land.Y - feetY)
-if t then
-jumpSpeed = math.clamp(left / (t * 0.9), 12, 70)
-end
-hum.WalkSpeed = jumpSpeed or base
-hum.Jump = true
-TG.jumpUntil = os.clock() + 0.12
-pcall(function() hum:ChangeState(Enum.HumanoidStateType.Jumping) end)
-tLog(string.format("nhảy: còn %.1f studs, tốc độ %.0f", left, jumpSpeed or base))
-jumped = edge or higher
-end
-end
-if not jumped then hum.WalkSpeed = base end
-if not onGround and left < 0.8 then
-TG.moveDir = Vector3.zero
+floorRay.FilterDescendantsInstances = ex
+for _, wp in ipairs(list) do
+local hit = workspace:Raycast(wp.Pos + Vector3.new(0, 3, 0), Vector3.new(0, -18, 0), floorRay)
+if hit and hit.Instance.CanCollide and hit.Position.Y <= wp.Pos.Y + 0.5 then
+wp.FloorY = hit.Position.Y
 else
-TG.moveDir = left > 0.05 and flat.Unit or Vector3.zero
-end
-if onGround and jumped and now - t0 > 0.3 and left >= 2.5 then
-jumped = false
+wp.FloorY = wp.Pos.Y - 3
 end
 end
+return list
 end
-local function IsGrassTop(hit)
-local m = hit.Material
-if m == Enum.Material.Grass or m == Enum.Material.LeafyGrass then return true end
-local p = hit.Instance
-if p and p:IsA("BasePart") then
-local c = p.Color
-return c.G > 0.35 and c.G > c.R * 1.15 and c.G > c.B * 1.1
+local function runParkour(bossName, tok)
+local path = getParkourPath(bossName)
+if not path then
+return
+end
+local tb = workspace:FindFirstChild("TrialBoss")
+local bossFolder = tb and tb:FindFirstChild(bossName)
+local pathFolder = bossFolder and bossFolder:FindFirstChild("Path")
+local rayParams = RaycastParams.new()
+rayParams.FilterType = Enum.RaycastFilterType.Exclude
+local idx = 1
+local runT0 = os.clock()
+local origSpeed = nil
+local suffix = {}
+suffix[#path] = 0
+for i = #path - 1, 1, -1 do
+local a, b = path[i].Pos, path[i + 1].Pos
+suffix[i] = suffix[i + 1] + Vector3.new(b.X - a.X, 0, b.Z - a.Z).Magnitude
+end
+local lastJump = 0
+local steerSign = 0
+local steerUntil = 0
+local airPad = nil
+local padConn = nil
+local startPos = nil
+local startFloorY = nil
+local airRatchetY = nil
+local lastRatchetIdx = 1
+local function destroyAirPad()
+if padConn then
+pcall(function()
+padConn:Disconnect()
+end)
+padConn = nil
+end
+if airPad then
+pcall(function()
+airPad:Destroy()
+end)
+airPad = nil
+end
+end
+local function ensureAirPad()
+if airPad and airPad.Parent then
+return airPad
+end
+local p = Instance.new("Part")
+p.Name = "TrialStepPad"
+p.Size = Vector3.new(18, 0.5, 18)
+p.Transparency = 1
+p.CastShadow = false
+p.Anchored = true
+p.CanCollide = true
+p.CanTouch = false
+p.CanQuery = false
+p.Parent = workspace:FindFirstChild("TrialParkourLocal") or workspace
+airPad = p
+return p
+end
+local function updateAirPad()
+if not parkourActive or tok ~= parkourToken or parkourPhase ~= "Run" or not Config.AutoMiniGame then
+if airPad then
+airPad.CanCollide = false
+end
+return
+end
+local char = LocalPlayer.Character
+local hrp = char and char:FindFirstChild("HumanoidRootPart")
+local hum = char and char:FindFirstChildOfClass("Humanoid")
+if not (char and hrp and hum and hum.Health > 0) then
+return
+end
+local footOffset = (hum.RigType == Enum.HumanoidRigType.R6) and (hrp.Size.Y * 0.5 + 2) or (hum.HipHeight + hrp.Size.Y * 0.5)
+local footY = hrp.Position.Y - footOffset
+if not startPos then
+startPos = hrp.Position
+startFloorY = footY
+end
+local curIdx = math.clamp(idx, 1, #path)
+if curIdx ~= lastRatchetIdx then
+lastRatchetIdx = curIdx
+airRatchetY = nil
+end
+local p0 = curIdx > 1 and path[curIdx - 1].Pos or startPos
+local f0 = curIdx > 1 and path[curIdx - 1].FloorY or startFloorY
+local p1 = path[curIdx].Pos
+local f1 = path[curIdx].FloorY
+local segVec = Vector3.new(p1.X - p0.X, 0, p1.Z - p0.Z)
+local segLenSq = segVec:Dot(segVec)
+local t = 0
+if segLenSq > 0.01 then
+t = math.clamp(Vector3.new(hrp.Position.X - p0.X, 0, hrp.Position.Z - p0.Z):Dot(segVec) / segLenSq, 0, 1)
+end
+local segFloorY = f0 + (f1 - f0) * t
+local downHit = workspace:Raycast(hrp.Position, Vector3.new(0, -(footOffset + 4), 0), rayParams)
+local hasRealGround = downHit and downHit.Instance.CanCollide and downHit.Position.Y >= math.min(f0, f1) - 1.5 and downHit.Position.Y <= hrp.Position.Y - 1
+local desiredTopY
+if hasRealGround then
+airRatchetY = nil
+desiredTopY = downHit.Position.Y - 0.12
+else
+if f1 > f0 then
+airRatchetY = math.max(airRatchetY or f0, math.min(footY, f1))
+desiredTopY = math.max(segFloorY, airRatchetY) - 0.05
+if desiredTopY > footY + 0.35 then
+desiredTopY = footY + 0.35
+end
+else
+desiredTopY = segFloorY - 0.05
+end
+end
+local pad = ensureAirPad()
+pad.CanCollide = true
+pad.CFrame = CFrame.new(hrp.Position.X, desiredTopY - pad.Size.Y * 0.5, hrp.Position.Z)
+end
+padConn = RunService.Heartbeat:Connect(updateAirPad)
+while parkourActive and tok == parkourToken and parkourPhase == "Run" and idx <= #path do
+if Config.AutoMiniGame then
+local char = LocalPlayer.Character
+local hrp = char and char:FindFirstChild("HumanoidRootPart")
+local hum = char and char:FindFirstChildOfClass("Humanoid")
+if char and hrp and hum and hum.Health > 0 then
+local exclude = { char }
+if pathFolder then
+table.insert(exclude, pathFolder)
+end
+local localFolder = workspace:FindFirstChild("TrialParkourLocal")
+if localFolder then
+table.insert(exclude, localFolder)
+end
+if airPad then
+table.insert(exclude, airPad)
+end
+rayParams.FilterDescendantsInstances = exclude
+updateAirPad()
+while idx < #path do
+local p = path[idx].Pos
+local flat = Vector3.new(p.X - hrp.Position.X, 0, p.Z - hrp.Position.Z).Magnitude
+if flat <= 4.5 and math.abs(p.Y - hrp.Position.Y) <= 10 then
+idx = idx + 1
+else
+break
+end
+end
+local target = path[idx].Pos
+local moveTarget = target
+local dir = Vector3.new(target.X - hrp.Position.X, 0, target.Z - hrp.Position.Z)
+local flatDist = dir.Magnitude
+if not origSpeed then origSpeed = hum.WalkSpeed end
+local goal = tonumber(Config.TigerFinishTime) or 85
+local timeLeft = math.max(1, goal - (os.clock() - runT0))
+local remain = flatDist + (suffix[idx] or 0)
+hum.WalkSpeed = math.clamp(remain / timeLeft, 10, 60)
+if flatDist > 0.4 then
+local unit = dir.Unit
+local rightVec = Vector3.new(-unit.Z, 0, unit.X)
+local now = os.clock()
+local function isBlockedAt(origin, castDir, dist)
+local h1 = workspace:Raycast(origin - Vector3.new(0, 1.5, 0), castDir * dist, rayParams)
+if h1 and h1.Instance.CanCollide then
+return true
+end
+local h2 = workspace:Raycast(origin, castDir * dist, rayParams)
+if h2 and h2.Instance.CanCollide then
+return true
 end
 return false
 end
-local function TopAt(x, z, feetY)
-local fromY = feetY + 22
-for _ = 1, 4 do
-local res = workspace:Raycast(Vector3.new(x, fromY, z), Vector3.new(0, -(fromY - feetY + 14), 0), rayParams)
-if not res then return nil end
-if res.Position.Y <= feetY + 6 then
-if res.Normal.Y > 0.6 and res.Position.Y >= feetY - 10 then return res end
-return nil
-end
-fromY = res.Position.Y - 0.05
-end
-return nil
-end
-local SAMPLE = { { 0, 0 }, { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 }, { 0.7, 0.7 }, { -0.7, 0.7 }, { 0.7, -0.7 }, { -0.7, -0.7 } }
-local function PickIsland(pos, feetY, startPos, bossPart, curPart, visited, char, heading, minCos)
-local op = OverlapParams.new()
-op.FilterType = Enum.RaycastFilterType.Exclude
-op.FilterDescendantsInstances = { char }
-local parts = workspace:GetPartBoundsInRadius(pos, 70, op)
-local best, bestScore, bestLand = nil, math.huge, nil
-local tried = {}
-for _, part in ipairs(parts) do
-if part:IsA("BasePart") and part.CanCollide and not part:IsA("Terrain") and not tried[part] then
-tried[part] = true
-local c = part.Position
-local d = Vector3.new(c.X - pos.X, 0, c.Z - pos.Z).Magnitude
-if d > 4 and d < 66 then
-local r = math.min(math.max(part.Size.X, part.Size.Z) * 0.3, 4)
-local island, landPt, landD = nil, nil, math.huge
-for _, o in ipairs(SAMPLE) do
-local hit = TopAt(c.X + o[1] * r, c.Z + o[2] * r, feetY)
-if hit and IsGrassTop(hit) and hit.Instance ~= curPart and not visited[hit.Instance] then
-local hp = hit.Position
-local hd = Vector3.new(hp.X - pos.X, 0, hp.Z - pos.Z).Magnitude
-if hd < landD and hd > 3 then
-island, landPt, landD = hit.Instance, hp, hd
+local blocked = isBlockedAt(hrp.Position, unit, 8)
+or isBlockedAt(hrp.Position + rightVec * 1.2, unit, 6.5)
+or isBlockedAt(hrp.Position - rightVec * 1.2, unit, 6.5)
+local steered = false
+if blocked or now < steerUntil then
+local order = steerSign ~= 0 and { steerSign, -steerSign } or { -1, 1 }
+local bestSide = nil
+local chosenSign = 0
+for _, requireRealGround in ipairs({ true, false }) do
+for _, sign in ipairs(order) do
+for _, width in ipairs({ 4.5, 7 }) do
+local sideOffset = rightVec * (sign * width)
+local sidePos = hrp.Position + sideOffset
+local sideGround = not requireRealGround or workspace:Raycast(sidePos + Vector3.new(0, 1, 0), Vector3.new(0, -8, 0), rayParams) ~= nil
+local sideBlocked = isBlockedAt(hrp.Position, rightVec * sign, width)
+local fwdBlocked = isBlockedAt(sidePos, unit, 6)
+if sideGround and not sideBlocked and not fwdBlocked then
+bestSide = sidePos + unit * 6
+chosenSign = sign
+break
 end
 end
-end
-if island then
-local hp = landPt
-local forward = Vector3.new(hp.X - startPos.X, 0, hp.Z - startPos.Z).Magnitude > Vector3.new(pos.X - startPos.X, 0, pos.Z - startPos.Z).Magnitude + 1
-if forward then
-local fv = Vector3.new(hp.X - pos.X, 0, hp.Z - pos.Z)
-local cosA = (fv / landD):Dot(heading)
-if cosA >= (minCos or 0.8) then
-local score = landD * (1 + 1.5 * (1 - cosA))
-if score < bestScore then best, bestScore, bestLand = island, score, hp end
+if bestSide then
+break
 end
 end
+if bestSide then
+break
 end
 end
+if bestSide then
+moveTarget = bestSide
+steered = true
+if blocked then
+steerSign = chosenSign
+steerUntil = now + 0.35
+end
+else
+steerUntil = 0
 end
 end
-if not bestLand then return nil end
-local toCenter = Vector3.new(best.Position.X - bestLand.X, 0, best.Position.Z - bestLand.Z)
-if toCenter.Magnitude > 2 then
-local inward = bestLand + toCenter.Unit * 1.5
-local h = TopAt(inward.X, inward.Z, feetY)
-if h and h.Instance == best then bestLand = h.Position end
+hum:MoveTo(moveTarget)
+local moveDir = Vector3.new(moveTarget.X - hrp.Position.X, 0, moveTarget.Z - hrp.Position.Z)
+local moveUnit = moveDir.Magnitude > 0.2 and moveDir.Unit or unit
+local grounded = hum.FloorMaterial ~= Enum.Material.Air
+if grounded and now - lastJump >= 0.3 then
+local shouldJump = false
+local vel = hrp.AssemblyLinearVelocity
+local horizSpeed = Vector3.new(vel.X, 0, vel.Z).Magnitude
+local edgeDist = math.clamp(horizSpeed * 0.14, 1.8, 3.2)
+local edgeRay = workspace:Raycast(hrp.Position + moveUnit * edgeDist + Vector3.new(0, 0.5, 0), Vector3.new(0, -8, 0), rayParams)
+if not edgeRay then
+shouldJump = true
 end
-return bestLand, best
+if not shouldJump and blocked and not steered and isBlockedAt(hrp.Position, unit, 3.5) then
+shouldJump = true
 end
-local function GrassTops(pos, feetY, radius, char)
-local op = OverlapParams.new()
-op.FilterType = Enum.RaycastFilterType.Exclude
-op.FilterDescendantsInstances = { char }
-local out, seen = {}, {}
-for _, part in ipairs(workspace:GetPartBoundsInRadius(pos, radius, op)) do
-if part:IsA("BasePart") and part.CanCollide then
-local c = part.Position
-local hit = TopAt(c.X, c.Z, feetY)
-if hit and not seen[hit.Instance] and IsGrassTop(hit) then
-seen[hit.Instance] = true
-table.insert(out, { part = hit.Instance, p = hit.Position })
+if not shouldJump and target.Y - hrp.Position.Y > 2.2 and flatDist <= 10 then
+shouldJump = true
 end
-end
-end
-return out
-end
-local function ChainHeading(pos, feetY, char, curPart)
-local tops = GrassTops(pos, feetY, 110, char)
-local bestDir, bestCount, bestD = nil, -1, math.huge
-for _, t in ipairs(tops) do
-if t.part ~= curPart then
-local fv = Vector3.new(t.p.X - pos.X, 0, t.p.Z - pos.Z)
-local d = fv.Magnitude
-if d > 5 and d < 28 then
-local dir = fv.Unit
-local count = 0
-for _, u in ipairs(tops) do
-local uv = Vector3.new(u.p.X - pos.X, 0, u.p.Z - pos.Z)
-local ud = uv.Magnitude
-if ud > d + 4 and ud > 0 and (uv / ud):Dot(dir) > 0.85 then count = count + 1 end
-end
-if count > bestCount or (count == bestCount and d < bestD) then
-bestDir, bestCount, bestD = dir, count, d
+if shouldJump then
+lastJump = now
+hum.Jump = true
+hum:ChangeState(Enum.HumanoidStateType.Jumping)
 end
 end
+else
+hum:MoveTo(moveTarget)
 end
 end
-if bestDir then tLog("hướng theo dãy đảo, số đảo phía trước:", bestCount) end
-return bestDir
+else
+if airPad then
+airPad.CanCollide = false
 end
-local function RunLoop(gen)
+end
+task.wait(0.02)
+end
+destroyAirPad()
 local char = LocalPlayer.Character
 local hrp = char and char:FindFirstChild("HumanoidRootPart")
 local hum = char and char:FindFirstChildOfClass("Humanoid")
-if not hrp or not hum then return end
-rayParams.FilterDescendantsInstances = { char }
-local bossPart = nil
-local g0 = Ground(hrp.Position.X, hrp.Position.Z, hrp.Position.Y + 1, 12)
-local heading = ChainHeading(hrp.Position, g0 and g0.Position.Y or hrp.Position.Y - 3, char, g0 and g0.Instance)
-heading = heading or Flat(hrp.CFrame.LookVector) or Vector3.new(0, 0, -1)
-local startPos = hrp.Position
-local hover = hum.HipHeight + hrp.Size.Y / 2 + 0.2
-local visited = setmetatable({}, { __mode = "k" })
-local lastSpeedCheck = 0
-local _, bestPct = ReadProgress()
-bestPct = bestPct or 0
-local goodPos, goodHeading = hrp.Position, heading
-tLog("bắt đầu chạy nhảy qua từng đảo")
-pcall(function()
-Library:Notify({ Title = "Mini game hổ", Content = "Bắt đầu tự chạy qua từng đảo.", Duration = 3 })
-end)
-while gen == TG.gen and TG.active and hrp.Parent do
-if os.clock() - lastSpeedCheck > 0.5 then
-lastSpeedCheck = os.clock()
-UpdateSpeed()
+if hrp and hum then
+hum:MoveTo(hrp.Position)
+if origSpeed then hum.WalkSpeed = origSpeed end
 end
-local pos = hrp.Position
-local under = Ground(pos.X, pos.Z, pos.Y + 2, 20)
-local feetY = under and under.Position.Y or (pos.Y - hover)
-local curPart = under and under.Instance
-if curPart then visited[curPart] = true end
-local land, part = PickIsland(pos, feetY, startPos, bossPart, curPart, visited, char, heading, 0.8)
-if not land then land, part = PickIsland(pos, feetY, startPos, bossPart, curPart, visited, char, heading, 0.4) end
-if land then
-visited[part] = true
-local to = land + UP * hover
-local d = Vector3.new(to.X - pos.X, 0, to.Z - pos.Z).Magnitude
-local nd = Flat(to - pos)
-tLog(string.format("nhảy tới đảo %s (%s): %.1f studs, cao %.1f", part.Name, part.Parent and part.Parent.Name or "?", d, to.Y - pos.Y))
-local behind0 = ReadBehind()
-WalkTo(hrp, hum, land, gen, part)
-task.wait(0.15)
-local _, pct = ReadProgress()
-local behind1 = ReadBehind()
-local wrongWay = (pct and pct + 1 < bestPct) or (behind0 and behind1 and behind1 < behind0 - 6)
-if wrongWay then
-tLog(string.format("sai hướng (tiến độ %s%%, boss cách %s→%s), quay lại đảo trước", tostring(pct), tostring(behind0), tostring(behind1)))
-local back = goodPos
-WalkTo(hrp, hum, back, gen)
-if nd and goodHeading:Dot(nd) > 0.7 then
-heading = -goodHeading
+end
+trialEvent.OnClientEvent:Connect(function(kind, data)
+if kind == "Start" then
+if type(data) == "table" and data.Mode == "Parkour" then
+parkourActive = true
+parkourPhase = "Start"
+parkourBoss = tostring(data.Boss or "White Tiger")
+parkourToken = parkourToken + 1
 else
-heading = goodHeading
+parkourActive = false
+parkourToken = parkourToken + 1
 end
-goodHeading = heading
-else
-if pct and pct > bestPct then bestPct = pct end
-if nd then heading = Flat(heading:Lerp(nd, 0.5)) or heading end
-goodPos, goodHeading = hrp.Position, heading
+return
 end
-else
-local ahead = pos + heading * 2.5
-local ag = Ground(ahead.X, ahead.Z, feetY + 2, 8)
-if ag and ag.Position.Y >= feetY - 2 then
-TG.moveDir = heading
-else
-TG.moveDir = Vector3.zero
+if kind == "End" or kind == "Over" or kind == "Result" then
+if parkourActive then
+parkourActive = false
+parkourPhase = kind
+parkourToken = parkourToken + 1
 end
-tLog("không thấy đảo kế tiếp, dò lại")
-task.wait(0.2)
+return
 end
+if parkourActive and kind == "Phase" and type(data) == "table" then
+parkourPhase = tostring(data.Name or "")
+if parkourPhase == "Run" then
+parkourToken = parkourToken + 1
+local tok = parkourToken
+local bName = parkourBoss
+task.spawn(runParkour, bName, tok)
 end
-end
-function TG.Dump()
-local char = LocalPlayer.Character
-local hrp = char and char:FindFirstChild("HumanoidRootPart")
-if not hrp then return 0 end
-rayParams.FilterDescendantsInstances = { char }
-local op = OverlapParams.new()
-op.FilterType = Enum.RaycastFilterType.Exclude
-op.FilterDescendantsInstances = { char }
-local pos = hrp.Position
-local list = {}
-for _, part in ipairs(workspace:GetPartBoundsInRadius(pos, 70, op)) do
-if part:IsA("BasePart") and part.CanCollide then
-local hit = Ground(part.Position.X, part.Position.Z, pos.Y + 20, 45)
-if hit and hit.Instance == part then
-table.insert(list, { p = part, d = (part.Position - pos).Magnitude, g = IsGrassTop(hit), y = hit.Position.Y - pos.Y })
-end
-end
-end
-table.sort(list, function(x, y) return x.d < y.d end)
-for i = 1, math.min(#list, 20) do
-local e = list[i]
-local c = e.p.Color
-print(string.format("[Uzex][Tiger] %2d. %s | cách %.0f | cao %.1f | cỏ=%s | màu %d,%d,%d | %s", i, e.p:GetFullName(), e.d, e.y, tostring(e.g),
-math.floor(c.R * 255), math.floor(c.G * 255), math.floor(c.B * 255), e.p.Material.Name))
-end
-return #list
-end
-local function Start()
-local char = LocalPlayer.Character
-local hum = char and char:FindFirstChildOfClass("Humanoid")
-TG.gen = TG.gen + 1
-TG.active = true
-TG.hist = {}
-TG.oldSpeed = hum and hum.WalkSpeed or nil
-TG.speed = math.max(hum and hum.WalkSpeed or 16, 16) * 1.3
-local gen = TG.gen
-task.spawn(function()
-local ok, err = pcall(RunLoop, gen)
-if not ok then tLog("lỗi:", err) end
-end)
-end
-local function Stop()
-TG.gen = TG.gen + 1
-TG.active = false
-TG.moveDir = nil
-local char = LocalPlayer.Character
-local hum = char and char:FindFirstChildOfClass("Humanoid")
-if hum then
-hum:Move(Vector3.zero, false)
-if TG.oldSpeed then hum.WalkSpeed = TG.oldSpeed end
-end
-TG.oldSpeed = nil
-tLog("dừng")
-end
-local function IsRunText(t)
-t = string.upper(string.gsub(t or "", "[%s%p]", ""))
-return t == "RUN"
-end
-local function HookLabel(d)
-if d:IsA("TextLabel") then
-if IsRunText(d.Text) then TG.runSeenAt = os.clock() end
-d:GetPropertyChangedSignal("Text"):Connect(function()
-if IsRunText(d.Text) then
-TG.runSeenAt = os.clock()
-tLog("thấy RUN!")
 end
 end)
-end
-end
-task.spawn(function()
-local pg = LocalPlayer:WaitForChild("PlayerGui", 30)
-if not pg then return end
-for _, d in ipairs(pg:GetDescendants()) do pcall(HookLabel, d) end
-pg.DescendantAdded:Connect(function(d) pcall(HookLabel, d) end)
-end)
-task.spawn(function()
-while true do
-task.wait(0.15)
-pcall(function()
-local now = os.clock()
-local chase = ChaseActive()
-if chase then
-TG.everChase = true
-TG.lastChase = now
-end
-if not TG.active then
-local runNow = TG.runSeenAt and now - TG.runSeenAt < 3
-if Config.AutoMiniGame and (runNow or chase) then
-TG.runSeenAt = nil
-TG.everChase = chase
-TG.lastChase = now
-TG.startAt = now
-TG.startChar = LocalPlayer.Character
-Start()
-end
-else
-local stop = not Config.AutoMiniGame
-or LocalPlayer.Character ~= TG.startChar
-or (TG.everChase and now - (TG.lastChase or now) > 3)
-or (not TG.everChase and now - (TG.startAt or now) > 150)
-if stop then Stop() end
-end
-end)
-end
 end)
 end
 local GetModelPart, FindBossTarget, GetButtonLabelText, FindBossMenuFrame, CheckBossStatusOnToggle, clearPlayerESP
@@ -4888,6 +4916,7 @@ trackingBossFight = false
 end)
 end
 local function StepAutoBoss(char, isMinigame)
+if UzexFilter and UzexFilter.InTrial and UzexFilter.InTrial() then return end
 if isMinigame then
 bossSummoned = true
 bossSummonTick = os.clock()
@@ -5921,7 +5950,6 @@ end)
 return ok and v == true
 end
 local function isStuck()
-if UzexFilter.Run and UzexFilter.Run.active then return false end
 local tg, hum, hrp = getParts()
 local isTouch = pcall(function() return game:GetService("UserInputService").TouchEnabled end)
 and game:GetService("UserInputService").TouchEnabled
@@ -5955,7 +5983,6 @@ return false
 end
 local restoreControls
 restoreControls = function()
-if UzexFilter.Run and UzexFilter.Run.active then return end
 pcall(function() GuiService.TouchControlsEnabled = true end)
 pcall(function()
 local controls = getControls()
@@ -10709,6 +10736,39 @@ end
 end
 })
 Tabs.Fishing:CreateToggle({
+Flag = "AutoWhiteTigerTrialToggle",
+Name = "Auto Join Trial White Tiger",
+CurrentValue = Config.AutoWhiteTigerTrial,
+Callback = function(Value)
+Config.AutoWhiteTigerTrial = Value
+SaveConfig()
+local wt = UzexFilter.WhiteTiger
+if wt then
+wt.fails = 0
+wt.pendingUntil = 0
+if Value then
+if not wt.HasItem() then
+Library:Notify({ Title = "White Tiger Trial", Content = "Bạn không có vé White Tiger Trial!", Duration = 3 })
+elseif os.clock() < wt.cooldownUntil then
+Library:Notify({ Title = "White Tiger Trial", Content = "Đang hồi, còn " .. math.ceil(wt.cooldownUntil - os.clock()) .. " giây.", Duration = 3 })
+end
+end
+end
+end
+})
+Tabs.Fishing:CreateSlider({
+Flag = "TigerFinishTimeSlider",
+Name = "Thời gian về đích (hổ)",
+Range = { 40, 150 },
+Increment = 1,
+CurrentValue = tonumber(Config.TigerFinishTime) or 85,
+Suffix = "giây",
+Callback = function(Value)
+Config.TigerFinishTime = tonumber(Value) or 85
+SaveConfig()
+end
+})
+Tabs.Fishing:CreateToggle({
 Flag = "AutoMiniGameToggle",
 Name = "Tự động chơi mini game",
 CurrentValue = Config.AutoMiniGame,
@@ -10782,26 +10842,6 @@ local ec = UzexFilter.EClick
 local n = ec and ec.Scan() or 0
 local st = ec and ec.stats or { PERFECT = 0, MISS = 0, OTHER = 0 }
 Library:Notify({ Title = "Mini game Buddha", Content = "Đang hiện " .. n .. " nút | Perfect " .. st.PERFECT .. " / Miss " .. st.MISS .. ". Mở F9 để xem chi tiết.", Duration = 5 })
-end
-})
-Tabs.Fishing:CreateSection("Chạy trốn boss (White Tiger)")
-Tabs.Fishing:CreateButton({
-Name = "Quét đảo quanh nhân vật (F9)",
-Callback = function()
-local n = UzexFilter.Run and UzexFilter.Run.Dump and UzexFilter.Run.Dump() or 0
-Library:Notify({ Title = "Chạy trốn boss", Content = "Đã in " .. math.min(n, 20) .. " khối gần nhất vào F9.", Duration = 4 })
-end
-})
-Tabs.Fishing:CreateSlider({
-Flag = "RunFinishTimeSlider",
-Name = "Thời gian về đích",
-Range = { 40, 150 },
-Increment = 1,
-CurrentValue = tonumber(Config.RunFinishTime) or 80,
-Suffix = "giây",
-Callback = function(Value)
-Config.RunFinishTime = tonumber(Value) or 80
-SaveConfig()
 end
 })
 Tabs.Fishing:CreateSlider({
