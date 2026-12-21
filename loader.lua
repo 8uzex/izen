@@ -3939,7 +3939,17 @@ return Flat(hrp.Position - best.Position), best
 end
 return nil
 end
-local function PickIsland(pos, feetY, startPos, bossPart, curPart, visited, char)
+local function IsGrassTop(hit)
+local m = hit.Material
+if m == Enum.Material.Grass or m == Enum.Material.LeafyGrass then return true end
+local p = hit.Instance
+if p and p:IsA("BasePart") then
+local c = p.Color
+return c.G > 0.35 and c.G > c.R * 1.15 and c.G > c.B * 1.1
+end
+return false
+end
+local function PickIsland(pos, feetY, startPos, bossPart, curPart, visited, char, heading)
 local op = OverlapParams.new()
 op.FilterType = Enum.RaycastFilterType.Exclude
 op.FilterDescendantsInstances = { char }
@@ -3954,7 +3964,7 @@ local d = flat.Magnitude
 if d > 4 and d < 66 then
 local hit = Ground(c.X, c.Z, feetY + 22, 45)
 if hit and not tops[hit.Instance] and hit.Instance ~= curPart and not visited[hit.Instance]
-and hit.Position.Y >= feetY - 8 and hit.Position.Y <= feetY + 4 then
+and hit.Position.Y >= feetY - 8 and hit.Position.Y <= feetY + 4 and IsGrassTop(hit) then
 tops[hit.Instance] = true
 local hp = hit.Position
 local forward
@@ -3965,8 +3975,11 @@ else
 forward = Vector3.new(hp.X - startPos.X, 0, hp.Z - startPos.Z).Magnitude > Vector3.new(pos.X - startPos.X, 0, pos.Z - startPos.Z).Magnitude + 2
 end
 if forward then
-local hd = Vector3.new(hp.X - pos.X, 0, hp.Z - pos.Z).Magnitude
-if hd < bestScore then best, bestScore, bestHit = hit.Instance, hd, hit end
+local fv = Vector3.new(hp.X - pos.X, 0, hp.Z - pos.Z)
+local hd = fv.Magnitude
+local cosA = hd > 0 and (fv / hd):Dot(heading) or 1
+local score = hd * (1 + 1.2 * (1 - cosA))
+if score < bestScore then best, bestScore, bestHit = hit.Instance, score, hit end
 end
 end
 end
@@ -4005,7 +4018,7 @@ local under = Ground(pos.X, pos.Z, pos.Y + 2, 20)
 local feetY = under and under.Position.Y or (pos.Y - hover)
 local curPart = under and under.Instance
 if curPart then visited[curPart] = true end
-local land, part = PickIsland(pos, feetY, startPos, bossPart, curPart, visited, char)
+local land, part = PickIsland(pos, feetY, startPos, bossPart, curPart, visited, char, heading)
 if land then
 visited[part] = true
 local to = land + UP * hover
