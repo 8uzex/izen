@@ -3892,28 +3892,9 @@ hum.PlatformStand = false
 pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
 end
 end
-local function CastAhead(origin, dirv, len)
-local ok, res = pcall(function() return workspace:Spherecast(origin, 1.4, dirv * len, rayParams) end)
-if ok then return res end
-return workspace:Raycast(origin, dirv * len, rayParams)
-end
-local function PathBlocked(pos, hdir, len, targetPart, to)
-for _, h in ipairs({ -0.8, 0.8, 2.2 }) do
-local res = CastAhead(pos + UP * h, hdir, len)
-if res then
-local hp = res.Position
-local nearTarget = Vector3.new(hp.X - to.X, 0, hp.Z - to.Z).Magnitude < 2
-if not (nearTarget and res.Normal.Y > 0.6) and res.Normal.Y < 0.75 then
-return res
-end
-end
-end
-return nil
-end
 local function FlyTo(hrp, from, to, dir, arcH, gen, targetPart)
 local total = math.max(Vector3.new(to.X - from.X, 0, to.Z - from.Z).Magnitude, 0.1)
 local t0 = os.clock()
-local stuckT = 0
 while gen == TG.gen and TG.active and hrp.Parent do
 local dt = RunService.Heartbeat:Wait()
 local now = os.clock()
@@ -3922,23 +3903,11 @@ local flat = Vector3.new(to.X - pos.X, 0, to.Z - pos.Z)
 local left = flat.Magnitude
 if left < 1.2 or now - t0 > 8 then break end
 local a = math.clamp(1 - left / total, 0, 1)
-local wantY = from.Y + (to.Y - from.Y) * a + 4 * arcH * a * (1 - a)
+local wantY = from.Y + (to.Y - from.Y) * a
 local spd = TG.speed
 local hdir = flat.Unit
-local look = math.clamp(spd * 0.35, 4, 14)
 local moveDir = hdir
-local blocked = PathBlocked(pos, hdir, math.min(look, left + 1), targetPart, to)
-local hvNow = hrp.AssemblyLinearVelocity
-local moving = Vector3.new(hvNow.X, 0, hvNow.Z).Magnitude
-if moving < 2 and now - t0 > 0.25 then
-stuckT = stuckT + dt
-else
-stuckT = 0
-end
-if (blocked and blocked.Instance ~= targetPart) or stuckT > 0.2 then
-if now >= (TG.noclipUntil or 0) then tLog("dính vật cản → bật noclip") end
-TG.noclipUntil = now + 0.6
-end
+TG.noclipUntil = now + 0.5
 local hv = moveDir * math.min(spd, left / math.max(dt, 1 / 240))
 local vy = math.clamp((wantY - pos.Y) * 10, -60, 60)
 if TG.bv and TG.bv.Parent == hrp then
@@ -3985,7 +3954,7 @@ local d = flat.Magnitude
 if d > 4 and d < 66 then
 local hit = Ground(c.X, c.Z, feetY + 22, 45)
 if hit and not tops[hit.Instance] and hit.Instance ~= curPart and not visited[hit.Instance]
-and hit.Position.Y >= feetY - 8 and hit.Position.Y <= feetY + 10 then
+and hit.Position.Y >= feetY - 8 and hit.Position.Y <= feetY + 4 then
 tops[hit.Instance] = true
 local hp = hit.Position
 local forward
