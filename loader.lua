@@ -3955,6 +3955,7 @@ local function WalkTo(hrp, hum, land, gen, targetPart)
 local t0 = os.clock()
 local jumped = false
 local jumpSpeed = nil
+local bestLeft, lastImprove = math.huge, t0
 while gen == TG.gen and TG.active and hrp.Parent do
 RunService.Heartbeat:Wait()
 local now = os.clock()
@@ -3967,6 +3968,12 @@ local under = Ground(pos.X, pos.Z, pos.Y + 1, 8)
 if under and under.Instance == targetPart then break end
 end
 if (onGround and left < 2.5 and (jumped or now - t0 > 0.1)) or now - t0 > 7 then break end
+if left < bestLeft - 0.3 then
+bestLeft, lastImprove = left, now
+elseif now - lastImprove > 1.5 then
+tLog("kẹt, đổi cột khác")
+break
+end
 local base = TG.speed
 if onGround and not jumped then
 local g = Ground(pos.X, pos.Z, pos.Y + 1, 12)
@@ -4016,52 +4023,68 @@ return c.G > 0.35 and c.G > c.R * 1.15 and c.G > c.B * 1.1
 end
 return false
 end
+local function TopAt(x, z, feetY)
+local fromY = feetY + 22
+for _ = 1, 4 do
+local res = workspace:Raycast(Vector3.new(x, fromY, z), Vector3.new(0, -(fromY - feetY + 14), 0), rayParams)
+if not res then return nil end
+if res.Position.Y <= feetY + 6 then
+if res.Normal.Y > 0.6 and res.Position.Y >= feetY - 10 then return res end
+return nil
+end
+fromY = res.Position.Y - 0.05
+end
+return nil
+end
+local SAMPLE = { { 0, 0 }, { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 }, { 0.7, 0.7 }, { -0.7, 0.7 }, { 0.7, -0.7 }, { -0.7, -0.7 } }
 local function PickIsland(pos, feetY, startPos, bossPart, curPart, visited, char, heading, minCos)
 local op = OverlapParams.new()
 op.FilterType = Enum.RaycastFilterType.Exclude
 op.FilterDescendantsInstances = { char }
 local parts = workspace:GetPartBoundsInRadius(pos, 70, op)
-local best, bestScore, bestHit = nil, math.huge, nil
-local tops = {}
+local best, bestScore, bestLand = nil, math.huge, nil
+local tried = {}
 for _, part in ipairs(parts) do
-if part:IsA("BasePart") and part.CanCollide and not part:IsA("Terrain") then
+if part:IsA("BasePart") and part.CanCollide and not part:IsA("Terrain") and not tried[part] then
+tried[part] = true
 local c = part.Position
-local flat = Vector3.new(c.X - pos.X, 0, c.Z - pos.Z)
-local d = flat.Magnitude
+local d = Vector3.new(c.X - pos.X, 0, c.Z - pos.Z).Magnitude
 if d > 4 and d < 66 then
-local hit = Ground(c.X, c.Z, feetY + 22, 45)
-if hit and not tops[hit.Instance] and hit.Instance ~= curPart and not visited[hit.Instance]
-and hit.Position.Y >= feetY - 10 and hit.Position.Y <= feetY + 6 and IsGrassTop(hit) then
-tops[hit.Instance] = true
+local r = math.min(math.max(part.Size.X, part.Size.Z) * 0.3, 4)
+local island, landPt, landD = nil, nil, math.huge
+for _, o in ipairs(SAMPLE) do
+local hit = TopAt(c.X + o[1] * r, c.Z + o[2] * r, feetY)
+if hit and IsGrassTop(hit) and hit.Instance ~= curPart and not visited[hit.Instance] then
 local hp = hit.Position
-local forward
-if bossPart and bossPart.Parent then
-local bp = bossPart.Position
-forward = Vector3.new(hp.X - bp.X, 0, hp.Z - bp.Z).Magnitude > Vector3.new(pos.X - bp.X, 0, pos.Z - bp.Z).Magnitude - 3
-else
-forward = Vector3.new(hp.X - startPos.X, 0, hp.Z - startPos.Z).Magnitude > Vector3.new(pos.X - startPos.X, 0, pos.Z - startPos.Z).Magnitude + 2
+local hd = Vector3.new(hp.X - pos.X, 0, hp.Z - pos.Z).Magnitude
+if hd < landD and hd > 3 then
+island, landPt, landD = hit.Instance, hp, hd
 end
+end
+end
+if island then
+local hp = landPt
+local forward = Vector3.new(hp.X - startPos.X, 0, hp.Z - startPos.Z).Magnitude > Vector3.new(pos.X - startPos.X, 0, pos.Z - startPos.Z).Magnitude + 1
 if forward then
 local fv = Vector3.new(hp.X - pos.X, 0, hp.Z - pos.Z)
-local hd = fv.Magnitude
-local cosA = hd > 0 and (fv / hd):Dot(heading) or 1
+local cosA = (fv / landD):Dot(heading)
 if cosA >= (minCos or 0.8) then
-local score = hd * (1 + 1.5 * (1 - cosA))
-if score < bestScore then best, bestScore, bestHit = hit.Instance, score, hit end
+local score = landD * (1 + 1.5 * (1 - cosA))
+if score < bestScore then best, bestScore, bestLand = island, score, hp end
 end
 end
 end
 end
 end
 end
-if not bestHit then return nil end
-local land = bestHit.Position
-local part = best
-if part:IsA("BasePart") and part.Size.X < 20 and part.Size.Z < 20 then
-local top = Ground(part.Position.X, part.Position.Z, feetY + 22, 45)
-if top and top.Instance == part then land = top.Position end
+if not bestLand then return nil end
+local toCenter = Vector3.new(best.Position.X - bestLand.X, 0, best.Position.Z - bestLand.Z)
+if toCenter.Magnitude > 2 then
+local inward = bestLand + toCenter.Unit * 1.5
+local h = TopAt(inward.X, inward.Z, feetY)
+if h and h.Instance == best then bestLand = h.Position end
 end
-return land, part
+return bestLand, best
 end
 local function GrassTops(pos, feetY, radius, char)
 local op = OverlapParams.new()
@@ -4071,8 +4094,8 @@ local out, seen = {}, {}
 for _, part in ipairs(workspace:GetPartBoundsInRadius(pos, radius, op)) do
 if part:IsA("BasePart") and part.CanCollide then
 local c = part.Position
-local hit = Ground(c.X, c.Z, feetY + 22, 50)
-if hit and not seen[hit.Instance] and hit.Position.Y >= feetY - 12 and hit.Position.Y <= feetY + 10 and IsGrassTop(hit) then
+local hit = TopAt(c.X, c.Z, feetY)
+if hit and not seen[hit.Instance] and IsGrassTop(hit) then
 seen[hit.Instance] = true
 table.insert(out, { part = hit.Instance, p = hit.Position })
 end
@@ -4110,7 +4133,7 @@ local hrp = char and char:FindFirstChild("HumanoidRootPart")
 local hum = char and char:FindFirstChildOfClass("Humanoid")
 if not hrp or not hum then return end
 rayParams.FilterDescendantsInstances = { char }
-local bh, bossPart = nil, nil
+local bossPart = nil
 local g0 = Ground(hrp.Position.X, hrp.Position.Z, hrp.Position.Y + 1, 12)
 local heading = ChainHeading(hrp.Position, g0 and g0.Position.Y or hrp.Position.Y - 3, char, g0 and g0.Instance)
 heading = heading or Flat(hrp.CFrame.LookVector) or Vector3.new(0, 0, -1)
