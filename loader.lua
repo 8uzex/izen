@@ -166,7 +166,7 @@ local EXTRA_EN_TRANSLATIONS = {
 ["Đường dẫn Feed"] = "Feed URL",
 ["Dán đường dẫn Feed..."] = "Paste Feed URL...",
 ["Độ trong suốt giao diện"] = "UI Transparency",
-["Chạy trốn boss (White Tiger)"] = "Boss Chase (White Tiger)", ["Thời gian về đích"] = "Finish Time", ["Quét đảo quanh nhân vật (F9)"] = "Scan Nearby Islands (F9)", ["Bấm sớm thanh ô xanh (ms)"] = "Green Bar Lead (ms)", ["giây"] = "s",
+["Chạy trốn boss (White Tiger)"] = "Boss Chase (White Tiger)", ["Thời gian về đích"] = "Finish Time", ["Tốc độ bấm nhanh Phật (lần/giây)"] = "Buddha Mash Speed (per sec)", ["Quét đảo quanh nhân vật (F9)"] = "Scan Nearby Islands (F9)", ["Bấm sớm thanh ô xanh (ms)"] = "Green Bar Lead (ms)", ["giây"] = "s",
 ["Tinh chỉnh mini game Buddha"] = "Buddha Minigame Tuning", ["Cách bấm (Buddha)"] = "Click Method (Buddha)",
 ["Tự động"] = "Auto", ["Bấm chuột"] = "Mouse Click", ["Phím E"] = "E Key",
 ["Bấm khi vòng còn lớn hơn (%)"] = "Click When Ring Is Within (%)",
@@ -2180,6 +2180,7 @@ CastDelay = 0.3,
 AutoReel = false,
 AutoMiniGame = false,
 RunFinishTime = 80,
+MashRate = 30,
 BarLead = 10,
 ERingTolerance = 6,
 EClickMethod = "Tự động",
@@ -3731,6 +3732,88 @@ RunService.Heartbeat:Connect(function()
 local bar = BossFightBar
 if Config.AutoMiniGame and bar and bar.Visible and UzexFilter.BuddhaUntil and os.clock() < UzexFilter.BuddhaUntil then pcall(ExactStep, bar) end
 end)
+end
+do
+local MS = { label = nil, last = 0, count = 0, active = false }
+UzexFilter.BuddhaMash = MS
+local GuiSvc = game:GetService("GuiService")
+local function mLog(...)
+if Config.ELog then print("[Uzex][BuddhaMash]", ...) end
+end
+local function Shown(g)
+local p = g
+while p and p:IsA("GuiObject") do
+if not p.Visible then return false end
+p = p.Parent
+end
+if p and p:IsA("ScreenGui") and not p.Enabled then return false end
+return true
+end
+local function IsPressText(t)
+local u = string.upper(string.gsub(t or "", "^%s+", ""))
+return string.match(u, "^PRESS!?%s*%d+%.?%d*%s*S%s*$") ~= nil
+end
+local function Hook(d)
+if not d:IsA("TextLabel") then return end
+if IsPressText(d.Text) then MS.label = d end
+d:GetPropertyChangedSignal("Text"):Connect(function()
+if IsPressText(d.Text) then MS.label = d end
+end)
+end
+task.spawn(function()
+local pg = LocalPlayer:WaitForChild("PlayerGui", 30)
+if not pg then return end
+for _, d in ipairs(pg:GetDescendants()) do pcall(Hook, d) end
+pg.DescendantAdded:Connect(function(d) pcall(Hook, d) end)
+end)
+local function MashOnce(target)
+local ok = false
+if MobileFishingBtn and getconnections then
+pcall(function()
+for _, conn in pairs(getconnections(MobileFishingBtn.MouseButton1Down)) do
+if conn.Function then
+task.spawn(conn.Function)
+ok = true
+end
+end
+end)
+end
+if not ok and target then
+pcall(function()
+local pos = target.AbsolutePosition + target.AbsoluteSize / 2
+local sg = target:FindFirstAncestorWhichIsA("ScreenGui")
+if not (sg and sg.IgnoreGuiInset) then pos = pos + GuiSvc:GetGuiInset() end
+VirtualInputManager:SendMouseButtonEvent(pos.X, pos.Y, 0, true, game, 0)
+VirtualInputManager:SendMouseButtonEvent(pos.X, pos.Y, 0, false, game, 0)
+ok = true
+end)
+end
+return ok
+end
+local function Step()
+local l = MS.label
+local on = Config.AutoMiniGame and l and l.Parent and IsPressText(l.Text) and Shown(l)
+if not on then
+if MS.active then
+mLog("xong lượt bấm nhanh, đã bấm", MS.count, "lần")
+MS.active = false
+end
+return
+end
+if not MS.active then
+MS.active = true
+MS.count = 0
+mLog("bắt đầu bấm siêu nhanh:", l:GetFullName())
+end
+local now = os.clock()
+local rate = math.clamp(tonumber(Config.MashRate) or 30, 5, 60)
+if now - MS.last < 1 / rate then return end
+MS.last = now
+local target = l.Parent and l.Parent:IsA("GuiObject") and l.Parent or l
+if MashOnce(target) then MS.count = MS.count + 1 end
+end
+RunService.Heartbeat:Connect(function() pcall(Step) end)
+RunService.RenderStepped:Connect(function() pcall(Step) end)
 end
 do
 local TG = { active = false, gen = 0, chaseLabel = nil, lastScan = 0, speed = 30, hist = {} }
@@ -10640,6 +10723,17 @@ CurrentValue = tonumber(Config.ERingTolerance) or 6,
 Suffix = "%",
 Callback = function(Value)
 Config.ERingTolerance = tonumber(Value) or 6
+SaveConfig()
+end
+})
+Tabs.Fishing:CreateSlider({
+Flag = "MashRateSlider",
+Name = "Tốc độ bấm nhanh Phật (lần/giây)",
+Range = { 5, 60 },
+Increment = 1,
+CurrentValue = tonumber(Config.MashRate) or 30,
+Callback = function(Value)
+Config.MashRate = tonumber(Value) or 30
 SaveConfig()
 end
 })
