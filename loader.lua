@@ -3597,50 +3597,84 @@ hrp.CFrame = CFrame.lookAt(pos, pos + look)
 hrp.AssemblyLinearVelocity = look * (speed or 0)
 hrp.AssemblyAngularVelocity = Vector3.zero
 end
-local function PlanAuto(hrp)
+local function PlanAuto(hrp, hum, wide)
 local pos = hrp.Position
 local under = Ground(pos, 12)
-local curPart = under and under.Instance
 local feetY = under and under.Position.Y or (pos.Y - 3)
 local dir = RUN.courseDir
-local bestNext, bestNextScore = nil, math.huge
-local bestFar, bestFarProg = nil, -math.huge
-for d = 4, 34, 2 do
-for a = -60, 60, 10 do
+local grav = workspace.Gravity
+local v0 = hum.UseJumpPower and hum.JumpPower or math.sqrt(2 * grav * hum.JumpHeight)
+local maxUp = v0 * v0 / (2 * grav) - 0.8
+local function OkHeight(y)
+return y >= feetY - 6 and y <= feetY + maxUp
+end
+local function HasGap(to)
+local flat = Vector3.new(to.X - pos.X, 0, to.Z - pos.Z)
+local len = flat.Magnitude
+if len < 2 then return false end
+local stepDir = flat.Unit
+for k = 1.5, len - 0.5, 1.5 do
+local p = pos + stepDir * k
+local res = Ground(Vector3.new(p.X, feetY + 6, p.Z), 10)
+if not res or not OkHeight(res.Position.Y) then return true end
+end
+return false
+end
+local cands = {}
+local maxD = wide and 44 or 34
+local maxA = wide and 100 or 60
+for d = 3, maxD, 2 do
+for a = -maxA, maxA, 10 do
 local v = (CFrame.Angles(0, math.rad(a), 0) * dir) * d
-local origin = Vector3.new(pos.X + v.X, feetY + 12, pos.Z + v.Z)
-local res = Ground(origin, 30)
-if res and res.Position.Y > feetY - 14 and res.Position.Y < feetY + 8 then
-if res.Instance ~= curPart then
-local score = d + math.abs(a) * 0.12
-if score < bestNextScore then bestNext, bestNextScore = res, score end
-else
+local origin = Vector3.new(pos.X + v.X, feetY + maxUp + 4, pos.Z + v.Z)
+local res = Ground(origin, maxUp + 20)
+if res and OkHeight(res.Position.Y) then
 local prog = (res.Position - pos):Dot(dir)
-if prog > bestFarProg then bestFar, bestFarProg = res, prog end
+if prog > 1.5 then
+table.insert(cands, { res = res, d = d, a = a, prog = prog, score = d + math.abs(a) * 0.15 })
 end
 end
+end
+end
+table.sort(cands, function(x, y) return x.score < y.score end)
+local nextIsland, walk = nil, nil
+local checked = 0
+for _, c in ipairs(cands) do
+if checked >= 14 then break end
+checked = checked + 1
+if HasGap(c.res.Position) then
+if not nextIsland then nextIsland = c end
+elseif not walk or c.prog > walk.prog then
+walk = c
+end
+end
+if not walk then
+for _, c in ipairs(cands) do
+if c.d <= 9 and not HasGap(c.res.Position) and (not walk or c.prog > walk.prog) then walk = c end
 end
 end
 RUN.nextLand = nil
 local goal
-if bestNext then
-local part = bestNext.Instance
+if nextIsland then
+local res = nextIsland.res
+local part = res.Instance
+local land = res.Position + dir * 2.5
 if part:IsA("BasePart") and part.Size.X < 30 and part.Size.Z < 30 then
-goal = Vector3.new(part.Position.X, bestNext.Position.Y, part.Position.Z)
-local top = Ground(goal + UP * 12, 20)
-if top then goal = top.Position end
-else
-goal = bestNext.Position + dir * 3
+land = Vector3.new(part.Position.X, res.Position.Y, part.Position.Z)
 end
-RUN.nextLand = goal
-elseif bestFar then
-goal = bestFar.Position
+local top = Ground(Vector3.new(land.X, feetY + maxUp + 4, land.Z), maxUp + 20)
+if top and OkHeight(top.Position.Y) then land = top.Position else land = res.Position end
+RUN.nextLand = land
+goal = land
+elseif walk then
+goal = walk.res.Position
 end
 RUN.target = goal
 if goal then
 local nd = Flat(goal - pos)
 if nd then RUN.courseDir = Flat(dir:Lerp(nd, 0.25)) or dir end
 end
+return goal ~= nil
 end
 local function JumpV0(hum)
 if hum.UseJumpPower then return hum.JumpPower end
@@ -3674,7 +3708,7 @@ RUN.airTarget = nil
 end
 if onGround and not RUN.airTarget and now >= RUN.nextPlan then
 RUN.nextPlan = now + 0.1
-PlanAuto(hrp)
+if not PlanAuto(hrp, hum, false) then PlanAuto(hrp, hum, true) end
 end
 local desired
 local goal = RUN.airTarget or RUN.target
@@ -3692,13 +3726,24 @@ end
 local base = RUN.speed or 24
 if onGround and not RUN.airTarget and g then
 local ahead = pos + RUN.moveDir * 1.8
-local edge = not Ground(Vector3.new(ahead.X, pos.Y, ahead.Z), 7)
+local aheadGround = Ground(Vector3.new(ahead.X, pos.Y, ahead.Z), 12)
+local edge = not aheadGround or aheadGround.Position.Y < (RUN.feetY or pos.Y - 3) - 2.5
 local wall = workspace:Raycast(pos - UP * 1.5, RUN.moveDir * 2.5, rayParams)
 local blocked = wall and wall.Normal.Y < 0.5
-if (edge or blocked) and RUN.nextLand then
+if edge and not RUN.nextLand then
+hum:Move(Vector3.zero, false)
+RUN.nextPlan = 0
+PlanAuto(hrp, hum, true)
+elseif (edge or blocked) and RUN.nextLand then
 local land = RUN.nextLand
 local t = AirTime(hum, land.Y - (RUN.feetY or land.Y))
 local need = t and HDist(land, pos) / (t * 0.9) or base
+if not t or need > 110 then
+hum:Move(Vector3.zero, false)
+RUN.nextLand = nil
+RUN.nextPlan = 0
+return
+end
 RUN.jumpSpeed = math.clamp(need, 12, 110)
 RUN.airTarget = land
 RUN.jumpAt = now
