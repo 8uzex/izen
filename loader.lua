@@ -166,7 +166,7 @@ local EXTRA_EN_TRANSLATIONS = {
 ["Đường dẫn Feed"] = "Feed URL",
 ["Dán đường dẫn Feed..."] = "Paste Feed URL...",
 ["Độ trong suốt giao diện"] = "UI Transparency",
-["Chạy trốn boss (White Tiger)"] = "Boss Chase (White Tiger)", ["Thời gian về đích"] = "Finish Time", ["giây"] = "s",
+["Chạy trốn boss (White Tiger)"] = "Boss Chase (White Tiger)", ["Thời gian về đích"] = "Finish Time", ["Bấm sớm thanh ô xanh (ms)"] = "Green Bar Lead (ms)", ["giây"] = "s",
 ["Tinh chỉnh mini game Buddha"] = "Buddha Minigame Tuning", ["Cách bấm (Buddha)"] = "Click Method (Buddha)",
 ["Tự động"] = "Auto", ["Bấm chuột"] = "Mouse Click", ["Phím E"] = "E Key",
 ["Bấm khi vòng còn lớn hơn (%)"] = "Click When Ring Is Within (%)", ["Độ trễ dự phòng (ms)"] = "Fallback Delay (ms)",
@@ -2180,6 +2180,7 @@ CastDelay = 0.3,
 AutoReel = false,
 AutoMiniGame = false,
 RunTargetTime = 70,
+BarLead = 30,
 EClickDelay = 450,
 ERingTolerance = 6,
 EClickMethod = "Tự động",
@@ -2988,6 +2989,9 @@ end
 return triggered
 end
 local getupval = (debug and debug.getupvalue) or getupvalue
+RunService.RenderStepped:Connect(function(dt)
+if dt > 0 and dt < 0.1 then UzexFilter.P2FrameDt = (UzexFilter.P2FrameDt or dt) * 0.8 + dt * 0.2 end
+end)
 local function StepPhase2MiniGame()
 if not BossFightBar or not BossFightBar.Visible then
 if #phase2BarHistory > 0 then
@@ -3005,7 +3009,7 @@ local hbW = hitbox.Size.X.Scale
 local hbLeft = hitbox.Position.X.Scale - hbW * hitbox.AnchorPoint.X
 local now = os.clock()
 table.insert(phase2BarHistory, { t = now, x = barCenter })
-while #phase2BarHistory > 1 and (now - phase2BarHistory[1].t) > 0.15 do
+while #phase2BarHistory > 1 and (now - phase2BarHistory[1].t) > 0.06 do
 table.remove(phase2BarHistory, 1)
 end
 local hitDelay = math.max(tonumber(Config.BossHitDelay) or 35, 35) / 1000
@@ -3029,13 +3033,21 @@ local u15 = getupval(fn, 9)
 if u12 == true and type(u14) == "number" and type(u27) == "number" and type(u26) == "number" and type(u1) == "number" and type(u25) == "number" and type(u23) == "number" and type(u2) == "number" and type(u15) == "number" then
 if math.abs(u2 - hbW) < 0.005 and math.abs(u15 - hbLeft) < 0.005 then
 handledViaUpval = true
-local v91 = (now - 0.025 - u27) % u26 * u1
+local function BarPosAt(t)
+local v91 = (t - u27) % u26 * u1
 if u25 < v91 then
 v91 = u25 * 2 - v91
 end
-local v92 = u23 + v91
-local v93 = u2 * 0.3
-local inZone = v92 >= (u15 - v93 * 0.8) and v92 <= (u15 + u2 + v93 * 0.8)
+return u23 + v91
+end
+local lead = (tonumber(Config.BarLead) or 30) / 1000
+local frameDt = math.clamp(UzexFilter.P2FrameDt or 0.016, 0.005, 0.05)
+local pNow = BarPosAt(now + lead)
+local pNext = BarPosAt(now + lead + frameDt)
+local zl, zr = u15 + u2 * 0.15, u15 + u2 * 0.85
+local zc = u15 + u2 * 0.5
+local inZone = (pNow >= zl and pNow <= zr)
+or ((pNow - zc) * (pNext - zc) < 0 and math.abs(pNext - pNow) < u25)
 if UzexFilter.P2Locked and (not inZone or now - UzexFilter.P2LockTick > 0.6) then
 UzexFilter.P2Locked = false
 end
@@ -3055,15 +3067,16 @@ end)
 end
 if handledViaUpval then return end
 if now - lastPhase2HitTick < hitDelay then return end
-local evalX = barCenter
-local targetTime = now - 0.041
-for i = #phase2BarHistory, 1, -1 do
-if phase2BarHistory[i].t <= targetTime then
-evalX = phase2BarHistory[i].x
-break
-end
-end
-local pad = hbW * 0.2
+local vel = 0
+local h1 = phase2BarHistory[1]
+if h1 and now - h1.t > 0.01 then vel = (barCenter - h1.x) / (now - h1.t) end
+local lead = (tonumber(Config.BarLead) or 30) / 1000
+local frameDt = math.clamp(UzexFilter.P2FrameDt or 0.016, 0.005, 0.05)
+local evalX = barCenter + vel * lead
+local nextX = evalX + vel * frameDt
+local zc = hbLeft + hbW * 0.5
+if (evalX - zc) * (nextX - zc) < 0 then evalX = zc end
+local pad = -hbW * 0.15
 local badBox = BossFightBar:FindFirstChild("HitboxBad")
 if badBox and badBox.Visible then
 local badW = badBox.Size.X.Scale
@@ -3538,18 +3551,18 @@ end
 task.spawn(EC.Bind)
 end
 do
-local RUN = { active = false, chaseLabel = nil, lastScan = 0, courseDir = nil, flyY = nil, speed = 24, hist = {} }
-UzexFilter.Run = RUN
+local TG = { active = false, gen = 0, chaseLabel = nil, lastScan = 0, speed = 30, hist = {} }
+UzexFilter.Run = TG
 local UP = Vector3.new(0, 1, 0)
-local function rLog(...)
-if Config.ELog then print("[Uzex][Run]", ...) end
+local function tLog(...)
+if Config.ELog then print("[Uzex][Tiger]", ...) end
 end
 local function Flat(v)
 local f = Vector3.new(v.X, 0, v.Z)
 if f.Magnitude < 1e-3 then return nil end
 return f.Unit
 end
-local function IsShownGui(g)
+local function ShownGui(g)
 local p = g
 while p and p:IsA("GuiObject") do
 if not p.Visible then return false end
@@ -3562,48 +3575,39 @@ local function IsChaseText(t)
 t = string.lower(t or "")
 return string.find(t, "studs behind", 1, true) ~= nil or (string.find(t, "boss", 1, true) ~= nil and string.find(t, "stud", 1, true) ~= nil)
 end
-local function FindChaseLabel()
-local l = RUN.chaseLabel
-if l and l.Parent and IsChaseText(l.Text) then return l end
-RUN.chaseLabel = nil
-local now = os.clock()
-if now - RUN.lastScan < 2 then return nil end
-RUN.lastScan = now
-local pg = LocalPlayer:FindFirstChild("PlayerGui")
-if not pg then return nil end
-for _, d in ipairs(pg:GetDescendants()) do
-if d:IsA("TextLabel") and IsChaseText(d.Text) then
-RUN.chaseLabel = d
-return d
-end
-end
-return nil
-end
 local function ChaseActive()
-local l = FindChaseLabel()
-return l ~= nil and IsShownGui(l)
+local l = TG.chaseLabel
+if not (l and l.Parent and IsChaseText(l.Text)) then
+l = nil
+TG.chaseLabel = nil
+local now = os.clock()
+if now - TG.lastScan >= 2 then
+TG.lastScan = now
+local pg = LocalPlayer:FindFirstChild("PlayerGui")
+if pg then
+for _, d in ipairs(pg:GetDescendants()) do
+if d:IsA("TextLabel") and IsChaseText(d.Text) then l = d break end
 end
-local rayParams = RaycastParams.new()
-rayParams.FilterType = Enum.RaycastFilterType.Exclude
-local function Ground(pos, depth)
-local res = workspace:Raycast(pos, Vector3.new(0, -(depth or 40), 0), rayParams)
-if res and res.Normal.Y > 0.6 then return res end
-return nil
+end
+TG.chaseLabel = l
+end
+end
+return l ~= nil and ShownGui(l)
 end
 local function ReadProgress()
-local l = RUN.progLabel
+local l = TG.progLabel
 if not (l and l.Parent) then
 l = nil
 local now = os.clock()
-if now - (RUN.progScan or 0) < 1 then return nil end
-RUN.progScan = now
+if now - (TG.progScan or 0) < 1 then return nil end
+TG.progScan = now
 local pg = LocalPlayer:FindFirstChild("PlayerGui")
 if pg then
 for _, d in ipairs(pg:GetDescendants()) do
 if d:IsA("TextLabel") and string.match(d.Text or "", "%d+:%d+[%.%d]*.-%d+%s*%%") then l = d break end
 end
 end
-RUN.progLabel = l
+TG.progLabel = l
 end
 if not l then return nil end
 local m, sec, pct = string.match(l.Text or "", "(%d+):(%d+[%.%d]*).-(%d+)%s*%%")
@@ -3611,136 +3615,186 @@ if not m then return nil end
 return tonumber(m) * 60 + (tonumber(sec) or 0), tonumber(pct)
 end
 local function UpdateSpeed()
-local now = os.clock()
-if now < (RUN.nextSpeed or 0) then return end
-RUN.nextSpeed = now + 0.5
-local target = tonumber(Config.RunTargetTime) or 70
 local elapsed, pct = ReadProgress()
 if not elapsed or not pct or pct <= 0 or pct >= 100 then return end
-local hist = RUN.hist
+local hist = TG.hist
 table.insert(hist, { t = elapsed, p = pct })
-while #hist > 2 and hist[#hist].t - hist[1].t > 4 do table.remove(hist, 1) end
+while #hist > 2 and hist[#hist].t - hist[1].t > 5 do table.remove(hist, 1) end
 local first = hist[1]
 local dt = elapsed - first.t
-if dt < 1.5 then return end
+if dt < 2 then return end
 local rate = (pct - first.p) / dt
 if rate <= 0 then return end
-local need = (100 - pct) / math.max(1, target - elapsed)
-RUN.speed = math.clamp(RUN.speed * math.clamp(need / rate, 0.85, 1.2), 14, 120)
-rLog(string.format("tiến độ %d%% lúc %.1fs, tốc độ bay %.0f", pct, elapsed, RUN.speed))
+local need = (100 - pct) / math.max(1, (tonumber(Config.RunTargetTime) or 70) - elapsed)
+TG.speed = math.clamp(TG.speed * math.clamp(need / rate, 0.8, 1.25), 14, 120)
+tLog(string.format("%d%% lúc %.1fs → tốc độ %.0f", pct, elapsed, TG.speed))
 end
-local function Context()
-local char = LocalPlayer.Character
-local hrp = char and char:FindFirstChild("HumanoidRootPart")
-local hum = char and char:FindFirstChildOfClass("Humanoid")
-if not hrp or not hum or hum.Health <= 0 then return nil end
-return char, hrp, hum
+local rayParams = RaycastParams.new()
+rayParams.FilterType = Enum.RaycastFilterType.Exclude
+local function Ground(x, z, fromY, depth)
+local res = workspace:Raycast(Vector3.new(x, fromY, z), Vector3.new(0, -depth, 0), rayParams)
+if res and res.Normal.Y > 0.6 then return res end
+return nil
 end
-local function HoverHeight(hrp, hum)
-return hum.HipHeight + hrp.Size.Y / 2 + 2.5
+local function GroundNear(p, feetY)
+local res = Ground(p.X, p.Z, feetY + 14, 30)
+if res and res.Position.Y >= feetY - 6 and res.Position.Y <= feetY + 12 then return res end
+return nil
+end
+local function FindNextIsland(pos, feetY, dir)
+local side = Vector3.new(-dir.Z, 0, dir.X)
+local gapAt = nil
+local lastGround = nil
+for d = 1.5, 70, 1.5 do
+local p = pos + dir * d
+local res = GroundNear(p, feetY)
+if not gapAt then
+if res then
+lastGround = res
+else
+gapAt = d
+end
+else
+local hit = res
+if not hit then
+for _, o in ipairs({ 3, -3, 6, -6 }) do
+hit = GroundNear(p + side * o, feetY)
+if hit then break end
+end
+end
+if hit then
+local part = hit.Instance
+local land
+if part:IsA("BasePart") and part.Size.X < 14 and part.Size.Z < 14 then
+land = Vector3.new(part.Position.X, hit.Position.Y, part.Position.Z)
+local top = GroundNear(land, feetY)
+land = top and top.Position or hit.Position
+else
+local deeper = GroundNear(hit.Position + dir * 3, feetY)
+land = deeper and deeper.Position or hit.Position
+end
+return land, true
+end
+end
+end
+if not gapAt then
+return lastGround and lastGround.Position or nil, false
+end
+return nil, false
 end
 local function Hold(hrp, hum, dir)
-local bv = RUN.bv
-if not bv or bv.Parent ~= hrp then
-bv = Instance.new("BodyVelocity")
-bv.Name = "UzexBossFlyBV"
-bv.MaxForce = Vector3.new(1e9, 1e9, 1e9)
-bv.Velocity = Vector3.zero
-bv.Parent = hrp
-RUN.bv = bv
+if not TG.bv or TG.bv.Parent ~= hrp then
+TG.bv = Instance.new("BodyVelocity")
+TG.bv.Name = "UzexTigerBV"
+TG.bv.MaxForce = Vector3.new(1e9, 1e9, 1e9)
+TG.bv.Velocity = Vector3.zero
+TG.bv.Parent = hrp
 end
-local bg = RUN.bg
-if not bg or bg.Parent ~= hrp then
-bg = Instance.new("BodyGyro")
-bg.Name = "UzexBossFlyBG"
-bg.MaxTorque = Vector3.new(1e9, 1e9, 1e9)
-bg.P = 3e4
-bg.D = 500
-bg.Parent = hrp
-RUN.bg = bg
+if not TG.bg or TG.bg.Parent ~= hrp then
+TG.bg = Instance.new("BodyGyro")
+TG.bg.Name = "UzexTigerBG"
+TG.bg.MaxTorque = Vector3.new(1e9, 1e9, 1e9)
+TG.bg.P = 3e4
+TG.bg.D = 500
+TG.bg.Parent = hrp
 end
-bv.Velocity = Vector3.zero
-bg.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + dir)
-if not hum.PlatformStand then hum.PlatformStand = true end
+TG.bv.Velocity = Vector3.zero
+TG.bg.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + dir)
+hum.PlatformStand = true
 end
-local STEP = 10
-local function NextWaypoint(fromPos, dir, hover)
-local to = fromPos + dir * STEP
-local top = nil
-for d = 0, STEP + 6, 2 do
-local p = fromPos + dir * d
-local res = Ground(Vector3.new(p.X, fromPos.Y + 25, p.Z), 60)
-if res and res.Position.Y > fromPos.Y - hover - 8 then
-if not top or res.Position.Y > top then top = res.Position.Y end
-end
-end
-local y = fromPos.Y
-if top then
-local want = top + hover
-if want > y then
-y = want
-else
-y = y + math.max(want - y, -3)
-end
-end
-return Vector3.new(to.X, y, to.Z)
-end
-local function StepFly(hrp, hum)
-local dir = RUN.courseDir
-Hold(hrp, hum, dir)
-local tw = RUN.tween
-if tw and tw.PlaybackState == Enum.PlaybackState.Playing then return end
-local from = RUN.wp or hrp.Position
-if (hrp.Position - from).Magnitude > 6 then from = hrp.Position end
-local hover = hum.HipHeight + hrp.Size.Y / 2 + 2.5
-local to = NextWaypoint(from, dir, hover)
-local dur = (to - from).Magnitude / math.max(RUN.speed, 1)
-RUN.wp = to
-RUN.tween = TweenService:Create(hrp, TweenInfo.new(dur, Enum.EasingStyle.Linear, Enum.EasingDirection.Out), { CFrame = CFrame.lookAt(to, to + dir) })
-RUN.tween:Play()
-end
-local function StopRun(hum)
-RUN.active = false
-RUN.flyY = nil
-if RUN.tween then pcall(function() RUN.tween:Cancel() end) RUN.tween = nil end
-RUN.wp = nil
-if RUN.bv then pcall(function() RUN.bv:Destroy() end) RUN.bv = nil end
-if RUN.bg then pcall(function() RUN.bg:Destroy() end) RUN.bg = nil end
+local function Release(hum)
+if TG.tw then pcall(function() TG.tw:Cancel() end) TG.tw = nil end
+if TG.bv then pcall(function() TG.bv:Destroy() end) TG.bv = nil end
+if TG.bg then pcall(function() TG.bg:Destroy() end) TG.bg = nil end
 if hum then
 hum.PlatformStand = false
-hum:Move(Vector3.zero, false)
 pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
 end
 end
-local function OnStepped(_, dt)
-local char, hrp, hum = Context()
-if not char then return end
-if not Config.AutoMiniGame then
-if RUN.active then StopRun(hum) end
-return
+local function TweenArc(hrp, from, to, dir, arcH, gen)
+local dist = (to - from).Magnitude
+local dur = math.clamp(dist / math.max(TG.speed, 1), 0.15, 3)
+local nv = Instance.new("NumberValue")
+nv.Value = 0
+local conn = nv.Changed:Connect(function(a)
+if gen ~= TG.gen or not hrp.Parent then return end
+local p = from:Lerp(to, a) + UP * (4 * arcH * a * (1 - a))
+hrp.CFrame = CFrame.lookAt(p, p + dir)
+hrp.AssemblyLinearVelocity = Vector3.zero
+end)
+local tw = TweenService:Create(nv, TweenInfo.new(dur, Enum.EasingStyle.Linear), { Value = 1 })
+TG.tw = tw
+tw:Play()
+tw.Completed:Wait()
+conn:Disconnect()
+nv:Destroy()
 end
-local chase = ChaseActive()
-if chase and not RUN.active then
-RUN.active = true
-RUN.courseDir = Flat(workspace.CurrentCamera.CFrame.LookVector) or Flat(hrp.CFrame.LookVector) or Vector3.new(0, 0, -1)
-RUN.flyY = nil
-RUN.wp = nil
-RUN.tween = nil
-RUN.speed = math.max(hum.WalkSpeed, 16) * 1.3
-RUN.hist = {}
-rLog("bắt đầu bay (tween) qua đảo, tốc độ đầu", math.floor(RUN.speed))
-elseif not chase and RUN.active then
-StopRun(hum)
-rLog("kết thúc chạy trốn boss")
-return
-end
-if not RUN.active then return end
+local function RunLoop(gen)
+local char = LocalPlayer.Character
+local hrp = char and char:FindFirstChild("HumanoidRootPart")
+local hum = char and char:FindFirstChildOfClass("Humanoid")
+if not hrp or not hum then return end
 rayParams.FilterDescendantsInstances = { char }
+local dir = Flat(workspace.CurrentCamera.CFrame.LookVector) or Flat(hrp.CFrame.LookVector) or Vector3.new(0, 0, -1)
+local hover = hum.HipHeight + hrp.Size.Y / 2 + 0.2
+local lastSpeedCheck = 0
+tLog("bắt đầu tween qua đảo")
+while gen == TG.gen and TG.active and hrp.Parent do
+Hold(hrp, hum, dir)
+if os.clock() - lastSpeedCheck > 0.5 then
+lastSpeedCheck = os.clock()
 UpdateSpeed()
-StepFly(hrp, hum)
 end
-RunService.Stepped:Connect(function(t, dt)
-pcall(OnStepped, t, dt)
+local pos = hrp.Position
+local under = Ground(pos.X, pos.Z, pos.Y + 2, 20)
+local feetY = under and under.Position.Y or (pos.Y - hover)
+local land, isIsland = FindNextIsland(pos, feetY, dir)
+if land then
+local to = land + UP * hover
+local d = (Vector3.new(to.X, 0, to.Z) - Vector3.new(pos.X, 0, pos.Z)).Magnitude
+local arcH = isIsland and (2.5 + d * 0.12 + math.max(0, to.Y - pos.Y)) or 0
+if not isIsland and d < 1 then
+to = pos + dir * 6
+end
+tLog(string.format("%s: %.1f studs, cao %.1f", isIsland and "qua đảo" or "chạy trên đảo", d, to.Y - pos.Y))
+TweenArc(hrp, pos, to, dir, arcH, gen)
+else
+TweenArc(hrp, pos, pos + dir * 8, dir, 0, gen)
+end
+end
+end
+local function Start()
+local char = LocalPlayer.Character
+local hum = char and char:FindFirstChildOfClass("Humanoid")
+TG.gen = TG.gen + 1
+TG.active = true
+TG.hist = {}
+TG.speed = math.max(hum and hum.WalkSpeed or 16, 16) * 1.4
+local gen = TG.gen
+task.spawn(function()
+local ok, err = pcall(RunLoop, gen)
+if not ok then tLog("lỗi:", err) end
+end)
+end
+local function Stop()
+TG.gen = TG.gen + 1
+TG.active = false
+local char = LocalPlayer.Character
+Release(char and char:FindFirstChildOfClass("Humanoid"))
+tLog("dừng")
+end
+task.spawn(function()
+while true do
+task.wait(0.2)
+pcall(function()
+local want = Config.AutoMiniGame and ChaseActive()
+if want and not TG.active then
+Start()
+elseif not want and TG.active then
+Stop()
+end
+end)
+end
 end)
 end
 local GetModelPart, FindBossTarget, GetButtonLabelText, FindBossMenuFrame, CheckBossStatusOnToggle, clearPlayerESP
@@ -10165,6 +10219,18 @@ Options = { "Tự động", "Bấm chuột", "Phím E" },
 CurrentOption = Config.EClickMethod or "Tự động",
 Callback = function(Value)
 Config.EClickMethod = type(Value) == "table" and Value[1] or Value
+SaveConfig()
+end
+})
+Tabs.Fishing:CreateSlider({
+Flag = "BarLeadSlider",
+Name = "Bấm sớm thanh ô xanh (ms)",
+Range = { 0, 100 },
+Increment = 5,
+CurrentValue = tonumber(Config.BarLead) or 30,
+Suffix = "ms",
+Callback = function(Value)
+Config.BarLead = tonumber(Value) or 30
 SaveConfig()
 end
 })
