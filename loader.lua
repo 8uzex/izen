@@ -3892,25 +3892,83 @@ hum.PlatformStand = false
 pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
 end
 end
-local function FlyTo(hrp, from, to, dir, arcH, gen)
+local function CastAhead(origin, dirv, len)
+local ok, res = pcall(function() return workspace:Spherecast(origin, 1.4, dirv * len, rayParams) end)
+if ok then return res end
+return workspace:Raycast(origin, dirv * len, rayParams)
+end
+local function PathBlocked(pos, hdir, len, targetPart, to)
+for _, h in ipairs({ -0.8, 0.8, 2.2 }) do
+local res = CastAhead(pos + UP * h, hdir, len)
+if res then
+local hp = res.Position
+local nearTarget = Vector3.new(hp.X - to.X, 0, hp.Z - to.Z).Magnitude < 2
+if not (nearTarget and res.Normal.Y > 0.6) and res.Normal.Y < 0.75 then
+return res
+end
+end
+end
+return nil
+end
+local function FlyTo(hrp, from, to, dir, arcH, gen, targetPart)
 local total = math.max(Vector3.new(to.X - from.X, 0, to.Z - from.Z).Magnitude, 0.1)
 local t0 = os.clock()
+local climb = 0
+local side, sideUntil = 0, 0
 while gen == TG.gen and TG.active and hrp.Parent do
 local dt = RunService.Heartbeat:Wait()
+local now = os.clock()
 local pos = hrp.Position
 local flat = Vector3.new(to.X - pos.X, 0, to.Z - pos.Z)
 local left = flat.Magnitude
-if left < 1.2 or os.clock() - t0 > 6 then break end
+if left < 1.2 or now - t0 > 8 then break end
 local a = math.clamp(1 - left / total, 0, 1)
 local wantY = from.Y + (to.Y - from.Y) * a + 4 * arcH * a * (1 - a)
 local spd = TG.speed
-local hv = flat.Unit * math.min(spd, left / math.max(dt, 1 / 240))
-local vy = math.clamp((wantY - pos.Y) * 10, -60, 60)
+local hdir = flat.Unit
+local look = math.clamp(spd * 0.35, 4, 14)
+local moveDir = hdir
+local blocked = PathBlocked(pos, hdir, math.min(look, left + 1), targetPart, to)
+if blocked then
+local chosen = nil
+local order = { 25, -25, 45, -45, 65, -65, 85, -85 }
+if now < sideUntil and side ~= 0 then
+table.sort(order, function(x, y)
+local sx, sy = (x * side > 0) and 0 or 1, (y * side > 0) and 0 or 1
+if sx ~= sy then return sx < sy end
+return math.abs(x) < math.abs(y)
+end)
+end
+for _, ang in ipairs(order) do
+local d2 = CFrame.Angles(0, math.rad(ang), 0) * hdir
+if not PathBlocked(pos, d2, look, targetPart, to) then
+chosen = d2
+side = ang > 0 and 1 or -1
+sideUntil = now + 0.5
+break
+end
+end
+if chosen then
+moveDir = chosen
+climb = math.max(0, climb - dt * 6)
+else
+climb = math.min(climb + dt * 25, 25)
+moveDir = hdir * 0.3
+end
+if blocked.Instance == targetPart then
+climb = math.min(climb + dt * 20, 15)
+end
+else
+climb = math.max(0, climb - dt * 8)
+end
+local hv = moveDir * math.min(spd, left / math.max(dt, 1 / 240))
+local vy = math.clamp((wantY + climb - pos.Y) * 10, -60, 60)
 if TG.bv and TG.bv.Parent == hrp then
 TG.bv.Velocity = hv + Vector3.new(0, vy, 0)
 end
 if TG.bg and TG.bg.Parent == hrp then
-TG.bg.CFrame = CFrame.lookAt(pos, pos + dir)
+local f = Flat(moveDir) or dir
+TG.bg.CFrame = CFrame.lookAt(pos, pos + f)
 end
 end
 end
@@ -4009,7 +4067,7 @@ local arcH = 2.5 + d * 0.12 + math.max(0, to.Y - pos.Y)
 local nd = Flat(to - pos)
 if nd then heading = Flat(heading:Lerp(nd, 0.5)) or heading end
 tLog(string.format("bay tới đảo %s: %.1f studs, cao %.1f", part.Name, d, to.Y - pos.Y))
-FlyTo(hrp, pos, to, nd or heading, arcH, gen)
+FlyTo(hrp, pos, to, nd or heading, arcH, gen, part)
 else
 tLog("không thấy đảo gần, bay tiếp 8 studs")
 FlyTo(hrp, pos, pos + heading * 8, heading, 0, gen)
