@@ -3777,6 +3777,12 @@ end
 end
 return l ~= nil and ShownGui(l)
 end
+local function ReadBehind()
+local l = TG.chaseLabel
+if not (l and l.Parent) then return nil end
+local n = string.match(l.Text or "", "(%d+)%s*[Ss]tuds")
+return tonumber(n)
+end
 local function ReadProgress()
 local l = TG.progLabel
 if not (l and l.Parent) then
@@ -3892,22 +3898,29 @@ hum.PlatformStand = false
 pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
 end
 end
-local function PathBlocked(pos, hdir, len, to)
-for _, h in ipairs({ -0.8, 0.8, 2.2 }) do
+local function SameIsland(inst, targetPart)
+if not targetPart or not inst then return false end
+if inst == targetPart then return true end
+local m1 = inst:FindFirstAncestorWhichIsA("Model")
+local m2 = targetPart:FindFirstAncestorWhichIsA("Model")
+return m1 ~= nil and m1 == m2 and m1 ~= workspace
+end
+local function PathBlocked(pos, hdir, len, to, targetPart)
+for _, h in ipairs({ -0.5, 1.0 }) do
 local origin = pos + UP * h
-local ok, res = pcall(function() return workspace:Spherecast(origin, 1.3, hdir * len, rayParams) end)
+local ok, res = pcall(function() return workspace:Spherecast(origin, 1.0, hdir * len, rayParams) end)
 if not ok then res = workspace:Raycast(origin, hdir * len, rayParams) end
-if res and res.Normal.Y < 0.75 then
+if res and res.Normal.Y < 0.75 and not SameIsland(res.Instance, targetPart) then
 local hp = res.Position
-if Vector3.new(hp.X - to.X, 0, hp.Z - to.Z).Magnitude > 2 then return res end
+if Vector3.new(hp.X - to.X, 0, hp.Z - to.Z).Magnitude > 3 then return res end
 end
 end
 return nil
 end
 local function FlyTo(hrp, from, to, dir, arcH, gen, targetPart)
-local total = math.max(Vector3.new(to.X - from.X, 0, to.Z - from.Z).Magnitude, 0.1)
 local t0 = os.clock()
-local side, lift = 0, 0
+local side = 0
+local cruiseY = math.max(from.Y, to.Y) + 1
 while gen == TG.gen and TG.active and hrp.Parent do
 local dt = RunService.Heartbeat:Wait()
 local now = os.clock()
@@ -3915,35 +3928,24 @@ local pos = hrp.Position
 local flat = Vector3.new(to.X - pos.X, 0, to.Z - pos.Z)
 local left = flat.Magnitude
 if left < 1.2 or now - t0 > 8 then break end
-local a = math.clamp(1 - left / total, 0, 1)
-local wantY = from.Y + (to.Y - from.Y) * a
+local wantY = left > 6 and cruiseY or (to.Y + (cruiseY - to.Y) * math.clamp((left - 1.2) / 4.8, 0, 1))
 local spd = TG.speed
 local hdir = flat.Unit
 local moveDir = hdir
-local look = math.clamp(spd * 0.35, 4, 12)
-local blocked = PathBlocked(pos, hdir, math.min(look, left + 1), to)
-if blocked then
-local chosen = nil
-local order = (side >= 0) and { 30, -30, 55, -55 } or { -30, 30, -55, 55 }
+local look = math.clamp(spd * 0.25, 3, 8)
+if PathBlocked(pos, hdir, math.min(look, left + 1), to, targetPart) then
+local order = (side >= 0) and { 20, -20, 35, -35 } or { -20, 20, -35, 35 }
 for _, ang in ipairs(order) do
 local d2 = CFrame.Angles(0, math.rad(ang), 0) * hdir
-if not PathBlocked(pos, d2, look, to) then
-chosen = d2
+if not PathBlocked(pos, d2, look, to, targetPart) then
+moveDir = d2
 side = ang > 0 and 1 or -1
 break
 end
 end
-if chosen then
-moveDir = chosen
-else
-lift = math.min(lift + dt * 20, 12)
-moveDir = hdir * 0.3
-end
-else
-lift = math.max(0, lift - dt * 6)
 end
 local hv = moveDir * math.min(spd, left / math.max(dt, 1 / 240))
-local vy = math.clamp((wantY + lift - pos.Y) * 10, -60, 60)
+local vy = math.clamp((wantY - pos.Y) * 10, -60, 60)
 if TG.bv and TG.bv.Parent == hrp then
 TG.bv.Velocity = hv + Vector3.new(0, vy, 0)
 end
@@ -3983,7 +3985,7 @@ return c.G > 0.35 and c.G > c.R * 1.15 and c.G > c.B * 1.1
 end
 return false
 end
-local function PickIsland(pos, feetY, startPos, bossPart, curPart, visited, char, heading)
+local function PickIsland(pos, feetY, startPos, bossPart, curPart, visited, char, heading, minCos)
 local op = OverlapParams.new()
 op.FilterType = Enum.RaycastFilterType.Exclude
 op.FilterDescendantsInstances = { char }
@@ -3998,7 +4000,7 @@ local d = flat.Magnitude
 if d > 4 and d < 66 then
 local hit = Ground(c.X, c.Z, feetY + 22, 45)
 if hit and not tops[hit.Instance] and hit.Instance ~= curPart and not visited[hit.Instance]
-and hit.Position.Y >= feetY - 8 and hit.Position.Y <= feetY + 4 and IsGrassTop(hit) then
+and hit.Position.Y >= feetY - 10 and hit.Position.Y <= feetY + 6 and IsGrassTop(hit) then
 tops[hit.Instance] = true
 local hp = hit.Position
 local forward
@@ -4012,8 +4014,10 @@ if forward then
 local fv = Vector3.new(hp.X - pos.X, 0, hp.Z - pos.Z)
 local hd = fv.Magnitude
 local cosA = hd > 0 and (fv / hd):Dot(heading) or 1
-local score = hd * (1 + 1.2 * (1 - cosA))
+if cosA >= (minCos or 0.8) then
+local score = hd * (1 + 1.5 * (1 - cosA))
 if score < bestScore then best, bestScore, bestHit = hit.Instance, score, hit end
+end
 end
 end
 end
@@ -4055,21 +4059,30 @@ local under = Ground(pos.X, pos.Z, pos.Y + 2, 20)
 local feetY = under and under.Position.Y or (pos.Y - hover)
 local curPart = under and under.Instance
 if curPart then visited[curPart] = true end
-local land, part = PickIsland(pos, feetY, startPos, bossPart, curPart, visited, char, heading)
+local land, part = PickIsland(pos, feetY, startPos, bossPart, curPart, visited, char, heading, 0.8)
+if not land then land, part = PickIsland(pos, feetY, startPos, bossPart, curPart, visited, char, heading, 0.4) end
 if land then
 visited[part] = true
 local to = land + UP * hover
 local d = Vector3.new(to.X - pos.X, 0, to.Z - pos.Z).Magnitude
 local nd = Flat(to - pos)
 tLog(string.format("bay tới đảo %s (%s): %.1f studs, cao %.1f", part.Name, part.Parent and part.Parent.Name or "?", d, to.Y - pos.Y))
+local behind0 = ReadBehind()
 FlyTo(hrp, pos, to, nd or heading, 0, gen, part)
 task.wait(0.15)
 local _, pct = ReadProgress()
-if pct and pct + 1 < bestPct then
-tLog(string.format("sai hướng (%d%% < %d%%), quay lại đảo trước", pct, bestPct))
+local behind1 = ReadBehind()
+local wrongWay = (pct and pct + 1 < bestPct) or (behind0 and behind1 and behind1 < behind0 - 6)
+if wrongWay then
+tLog(string.format("sai hướng (tiến độ %s%%, boss cách %s→%s), quay lại đảo trước", tostring(pct), tostring(behind0), tostring(behind1)))
 local back = goodPos
 FlyTo(hrp, hrp.Position, back, Flat(back - hrp.Position) or heading, 0, gen)
+if nd and goodHeading:Dot(nd) > 0.7 then
+heading = -goodHeading
+else
 heading = goodHeading
+end
+goodHeading = heading
 else
 if pct and pct > bestPct then bestPct = pct end
 if nd then heading = Flat(heading:Lerp(nd, 0.5)) or heading end
