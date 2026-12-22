@@ -322,7 +322,7 @@ end
 local REASONS = {
     invalid_key   = "Key doesn't exist.",
     expired       = "Key has expired.",
-    hwid_mismatch = "Key is linked to another device. Use Reset HWID in Discord.",
+    hwid_mismatch = "Linked to another device. Reset HWID in Discord, then wait here.",
 }
 
 -- Kiểm tra key ở 1 server. Trả về tier, hoặc nil + thông báo + cờ lỗi kết nối.
@@ -431,7 +431,7 @@ local function savedKey()
 end
 
 ---------------- BẢNG NHẬP KEY MỚI (cho người dùng free) ----------------
-local function showPrompt(prefill)
+local function showPrompt(prefill, reason)
     local gui = newGui("UzexKeyPrompt", 10001, true)
     local W = math.clamp(viewport().X * 0.92, 290, 390)
     local H = 304
@@ -698,6 +698,42 @@ local function showPrompt(prefill)
         end)
     end
 
+    local function onValid(tier, key)
+        setStatus("Valid key (" .. string.upper(tier) .. ").", THEME.OK)
+        saveKey(key)
+        checkBtn.Text = "✓ Valid"
+        checkGrad.Color = ColorSequence.new(THEME.OK, THEME.OK2)
+        tween(inStroke, 0.25, { Color = THEME.OK, Thickness = 1.8 })
+        tween(tag, 0.25, { BackgroundColor3 = THEME.OK, TextColor3 = THEME.BG })
+        task.wait(0.8)
+        closeGui()
+        launch(tier, key)
+    end
+
+    -- Key đang gắn máy khác: tự kiểm tra lại mỗi 5 giây (tối đa 10 phút),
+    -- bấm Reset HWID trong Discord xong là tự vào, không cần thoát game.
+    local waitingKey
+    local function waitForReset(key)
+        if waitingKey == key then return end
+        waitingKey = key
+        task.spawn(function()
+            local limit = os.clock() + 600
+            while not done and waitingKey == key and os.clock() < limit do
+                task.wait(5)
+                if done or waitingKey ~= key then return end
+                if input.Text:gsub("%s+", "") ~= key then break end
+                if not busy then
+                    local tier = verify(key)
+                    if tier and not busy and not done then
+                        busy = true
+                        return onValid(tier, key)
+                    end
+                end
+            end
+            if waitingKey == key then waitingKey = nil end
+        end)
+    end
+
     local function submit()
         if busy or done then return end
         local typed = input.Text:gsub("%s+", "")
@@ -723,21 +759,14 @@ local function showPrompt(prefill)
             local tier, message = verify(typed)
             spinning = false
             if tier then
-                setStatus("Valid key (" .. string.upper(tier) .. ").", THEME.OK)
-                saveKey(typed)
-                checkBtn.Text = "✓ Valid"
-                checkGrad.Color = ColorSequence.new(THEME.OK, THEME.OK2)
-                tween(inStroke, 0.25, { Color = THEME.OK, Thickness = 1.8 })
-                tween(tag, 0.25, { BackgroundColor3 = THEME.OK, TextColor3 = THEME.BG })
-                task.wait(0.8)
-                closeGui()
-                launch(tier, typed)
+                onValid(tier, typed)
             else
                 checkBtn.Text = "Check key"
                 setStatus(message or "Invalid key.", THEME.BAD)
                 flashError()
                 shake()
                 busy = false
+                if message == REASONS.hwid_mismatch then waitForReset(typed) end
             end
         end)
     end
@@ -793,6 +822,11 @@ local function showPrompt(prefill)
             tween(s.obj, 0.55, { GroupTransparency = 0, Position = UDim2.fromOffset(16, s.y - 4) })
         end)
     end
+
+    if prefill and reason == REASONS.hwid_mismatch then
+        setStatus(reason, THEME.BAD)
+        waitForReset(prefill)
+    end
 end
 
 ---------------- Luồng chính ----------------
@@ -806,15 +840,18 @@ if type(presetKey) == "string" and presetKey:gsub("%s+", "") ~= "" then
         return launch(tier, presetKey)
     end
     notify(message or "Invalid key.")
-    return showPrompt(presetKey)
+    return showPrompt(presetKey, message)
 end
 
 -- 2) Key đã lưu từ lần trước (free hoặc premium).
 local stored = savedKey()
 if stored then
-    local tier = verify(stored)
+    local tier, message = verify(stored)
     if tier then
         return launch(tier, stored)
+    end
+    if message == REASONS.hwid_mismatch then
+        return showPrompt(stored, message)
     end
 end
 
