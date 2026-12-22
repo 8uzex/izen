@@ -3968,6 +3968,77 @@ local startPos = nil
 local startFloorY = nil
 local airRatchetY = nil
 local lastRatchetIdx = 1
+-- ===== Animation sprint lấy từ data game =====
+local Sprint = { track = nil, conn = nil, animScript = nil, id = nil }
+local function FindSprintAnimId(char)
+local found, from = nil, nil
+local runFallback = nil
+local function check(inst)
+if found then return end
+local n = string.lower(inst.Name)
+if inst:IsA("Animation") and inst.AnimationId ~= "" and string.find(n, "sprint", 1, true) then
+found, from = inst.AnimationId, inst:GetFullName()
+return
+end
+if not runFallback and inst:IsA("Animation") and inst.AnimationId ~= "" and (n == "run" or n == "running" or n == "runanim" or string.find(n, "run", 1, true) == 1) then
+runFallback = inst.AnimationId
+end
+if inst:IsA("StringValue") and string.find(n, "sprint", 1, true) and string.find(inst.Value, "%d") then
+found, from = inst.Value, inst:GetFullName()
+return
+end
+for k, v in pairs(inst:GetAttributes()) do
+if type(v) == "string" and string.find(string.lower(k), "sprint", 1, true) and string.find(v, "%d") then
+found, from = v, inst:GetFullName() .. "@" .. k
+return
+end
+end
+end
+local roots = { ReplicatedStorage, game:GetService("ReplicatedFirst"), game:GetService("StarterPlayer"), LocalPlayer:FindFirstChild("PlayerScripts"), char }
+for _, root in ipairs(roots) do
+if found then break end
+if root then
+pcall(function()
+for _, d in ipairs(root:GetDescendants()) do
+check(d)
+if found then break end
+end
+end)
+end
+end
+found = found or runFallback
+if found and not string.find(found, "rbxassetid://", 1, true) and not string.find(found, "http", 1, true) then
+found = "rbxassetid://" .. string.match(found, "%d+")
+end
+return found
+end
+local function StartSprintAnim(char, hum)
+if Sprint.track then return end
+local animator = hum:FindFirstChildOfClass("Animator")
+if not animator then return end
+Sprint.id = Sprint.id or FindSprintAnimId(char)
+if not Sprint.id then return end
+local anim = Instance.new("Animation")
+anim.AnimationId = Sprint.id
+local ok, tr = pcall(function() return animator:LoadAnimation(anim) end)
+if not ok or not tr then return end
+-- tắt Animate gốc để không có animation nào chen vào
+local a = char:FindFirstChild("Animate")
+if a then pcall(function() a.Disabled = true end) Sprint.animScript = a end
+for _, t in ipairs(animator:GetPlayingAnimationTracks()) do pcall(function() t:Stop(0.1) end) end
+tr.Looped = true
+tr.Priority = Enum.AnimationPriority.Action4
+tr:Play(0.15)
+Sprint.track = tr
+Sprint.conn = animator.AnimationPlayed:Connect(function(t)
+if t ~= Sprint.track then pcall(function() t:Stop(0) end) end
+end)
+end
+local function StopSprintAnim()
+if Sprint.conn then pcall(function() Sprint.conn:Disconnect() end) Sprint.conn = nil end
+if Sprint.track then pcall(function() Sprint.track:Stop(0.2) end) Sprint.track = nil end
+if Sprint.animScript then pcall(function() Sprint.animScript.Disabled = false end) Sprint.animScript = nil end
+end
 local function destroyAirPad()
 if padConn then
 pcall(function()
@@ -4075,6 +4146,7 @@ table.insert(exclude, airPad)
 end
 rayParams.FilterDescendantsInstances = exclude
 updateAirPad()
+pcall(StartSprintAnim, char, hum)
 while idx < #path do
 local p = path[idx].Pos
 local flat = Vector3.new(p.X - hrp.Position.X, 0, p.Z - hrp.Position.Z).Magnitude
@@ -4186,6 +4258,7 @@ end
 task.wait(0.02)
 end
 destroyAirPad()
+StopSprintAnim()
 local char = LocalPlayer.Character
 local hrp = char and char:FindFirstChild("HumanoidRootPart")
 local hum = char and char:FindFirstChildOfClass("Humanoid")
