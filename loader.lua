@@ -650,12 +650,23 @@ NumberSequenceKeypoint.new(0, 0.55), NumberSequenceKeypoint.new(1, 0.9),
 }),
 Parent = mainStroke,
 })
-local function FitScale()
+-- Kích thước menu tự khớp màn hình (điện thoại ngang / máy tính)
+local function CalcSize()
 local cam = workspace.CurrentCamera
-if not cam then return 1 end
-local v = cam.ViewportSize
-return math.clamp(math.min(v.X * 0.94 / 600, v.Y * 0.88 / 390), 0.5, 1)
+local v = cam and cam.ViewportSize or Vector2.new(1280, 720)
+local w = math.clamp(math.floor(v.X * 0.66), 460, 640)
+local h = math.clamp(math.floor(v.Y * 0.84), 280, 430)
+return w, h, v
 end
+local function FitScale()
+local w, h, v = CalcSize()
+return math.clamp(math.min(v.X * 0.96 / w, v.Y * 0.92 / h), 0.5, 1)
+end
+do
+local w, h = CalcSize()
+Main.Size = UDim2.fromOffset(w, h)
+end
+local Window
 local introScale = New("UIScale", { Scale = 0.92 * FitScale(), Parent = Main })
 local fade = New("Frame", {
 Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0),
@@ -666,6 +677,9 @@ do
 local cam = workspace.CurrentCamera
 if cam then
 cam:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+local w, h = CalcSize()
+Main.Size = UDim2.fromOffset(w, h)
+if Window and Window.ApplyLayout then Window.ApplyLayout() end
 if Main.Visible and not fade.Visible then introScale.Scale = FitScale() end
 end)
 end
@@ -725,24 +739,44 @@ local CloseBtn = TopButton("×", -10, Color3.fromRGB(220, 70, 80))
 local MinBtn = TopButton("–", -42, Theme.ElementHover)
 MakeDraggable(Top, Main)
 local Side = New("ScrollingFrame", {
-Position = UDim2.fromOffset(0, 46), Size = UDim2.new(0, 150, 1, -46),
-BackgroundTransparency = 1, BorderSizePixel = 0,
-ScrollBarThickness = 0, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
+Position = UDim2.fromOffset(0, 46), Size = UDim2.new(0, 150, 1, -58),
+BackgroundTransparency = 1, BorderSizePixel = 0, ClipsDescendants = true,
+ScrollBarThickness = 3, ScrollBarImageColor3 = Theme.Accent, ScrollBarImageTransparency = 0.5,
+ScrollingDirection = Enum.ScrollingDirection.Y, ElasticBehavior = Enum.ElasticBehavior.Always,
+VerticalScrollBarInset = Enum.ScrollBarInset.ScrollBar,
+CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
 Parent = Main,
 })
-New("UIListLayout", { Padding = UDim.new(0, 6), Parent = Side })
+New("UIListLayout", { Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder, Parent = Side })
 New("UIPadding", {
 PaddingTop = UDim.new(0, 8), PaddingLeft = UDim.new(0, 8),
-PaddingRight = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8), Parent = Side,
+PaddingRight = UDim.new(0, 6), PaddingBottom = UDim.new(0, 14), Parent = Side,
 })
+-- tự cuộn tới tab đang chọn để không bị che ở mép dưới
+local function ScrollSideTo(btn)
+local top = btn.AbsolutePosition.Y - Side.AbsolutePosition.Y + Side.CanvasPosition.Y
+local bottom = top + btn.AbsoluteSize.Y
+local viewH = Side.AbsoluteSize.Y
+local y = Side.CanvasPosition.Y
+if top - 8 < y then y = top - 8 elseif bottom + 14 > y + viewH then y = bottom + 14 - viewH end
+Tween(Side, { CanvasPosition = Vector2.new(0, math.max(0, y)) })
+end
 local Content = New("Frame", {
 Position = UDim2.fromOffset(150, 46), Size = UDim2.new(1, -150, 1, -46),
 BackgroundTransparency = 1, Parent = Main,
 })
-New("Frame", {
+local SideLine = New("Frame", {
 Position = UDim2.fromOffset(150, 46), Size = UDim2.new(0, 1, 1, -46),
 BackgroundColor3 = Theme.Stroke, BorderSizePixel = 0, Parent = Main,
 })
+local function ApplyLayout()
+local sw = Main.Size.X.Offset < 540 and 128 or 150
+Side.Size = UDim2.new(0, sw, 1, -58)
+Content.Position = UDim2.fromOffset(sw, 46)
+Content.Size = UDim2.new(1, -sw, 1, -46)
+SideLine.Position = UDim2.fromOffset(sw, 46)
+end
+ApplyLayout()
 local NotifyHolder = New("Frame", {
 AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -14, 1, -14),
 Size = UDim2.fromOffset(250, 300), BackgroundTransparency = 1, Parent = Gui,
@@ -752,8 +786,9 @@ Padding = UDim.new(0, 6), VerticalAlignment = Enum.VerticalAlignment.Bottom,
 HorizontalAlignment = Enum.HorizontalAlignment.Right,
 SortOrder = Enum.SortOrder.LayoutOrder, Parent = NotifyHolder,
 })
-local Window = { Gui = Gui, Main = Main, Tabs = {}, Active = nil, ToggleList = {} }
+Window = { Gui = Gui, Main = Main, Tabs = {}, Active = nil, ToggleList = {} }
 UzexUI._current = Window
+Window.ApplyLayout = ApplyLayout
 function Window:Destroy()
 if Window.Destroyed then return end
 Window.Destroyed = true
@@ -1013,16 +1048,29 @@ Window.FabPop = pillPop
 end
 function Window:AddTab(name)
 local Tab = {}
+Window._tabN = (Window._tabN or 0) + 1
 local btn = New("TextButton", {
-Size = UDim2.new(1, 0, 0, 34), BackgroundColor3 = Theme.Element,
-Text = "", AutoButtonColor = false, Parent = Side,
+Size = UDim2.new(1, 0, 0, 32), BackgroundColor3 = Theme.Element,
+Text = "", AutoButtonColor = false, LayoutOrder = Window._tabN, Parent = Side,
 })
 Corner(btn, 10)
 Glass(btn, 0.85)
 local txt = Label({
-Text = name, TextColor3 = Theme.SubText,
-Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -16, 1, 0), Parent = btn,
+Text = name, TextColor3 = Theme.SubText, TextTruncate = Enum.TextTruncate.AtEnd,
+Position = UDim2.fromOffset(14, 0), Size = UDim2.new(1, -18, 1, 0), Parent = btn,
 })
+local ind = New("Frame", {
+AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 5, 0.5, 0),
+Size = UDim2.fromOffset(3, 0), BackgroundColor3 = Theme.OnAccent,
+BackgroundTransparency = 0.2, BorderSizePixel = 0, Parent = btn,
+})
+Corner(ind, 2)
+btn.MouseEnter:Connect(function()
+if Window.Active ~= Tab then Tween(txt, { TextColor3 = Theme.Text }) end
+end)
+btn.MouseLeave:Connect(function()
+if Window.Active ~= Tab then Tween(txt, { TextColor3 = Theme.SubText }) end
+end)
 local Page = New("ScrollingFrame", {
 Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, Visible = false,
 BorderSizePixel = 0, ScrollBarThickness = 3, ScrollBarImageColor3 = Theme.Accent, ScrollBarImageTransparency = 0.6,
@@ -1046,6 +1094,12 @@ else
 Glass(btn, 0.85)
 end
 Page.Visible = on
+if on then
+-- trang mới trượt nhẹ lên khi chuyển tab
+Page.Position = UDim2.fromOffset(0, 10)
+Tween(Page, { Position = UDim2.fromOffset(0, 0) }, TweenInfo.new(0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out))
+end
+Tween(ind, { Size = UDim2.fromOffset(3, on and 16 or 0) })
 if not on and Window.OpenDD then Window.OpenDD(true) end
 Tween(btn, { BackgroundColor3 = on and Theme.Accent or Theme.Element })
 Tween(txt, { TextColor3 = on and Theme.OnAccent or Theme.SubText })
@@ -1057,6 +1111,7 @@ if Window.Active == Tab then return end
 if Window.Active then Window.Active.SetActive(false) end
 Window.Active = Tab
 setActive(true)
+ScrollSideTo(btn)
 end)
 btn.MouseEnter:Connect(function()
 if Window.Active ~= Tab then Tween(btn, { BackgroundColor3 = Theme.ElementHover }) end
@@ -1083,11 +1138,24 @@ Size = UDim2.fromOffset(5, 5), Position = UDim2.new(0, 2, 0.5, -2),
 BackgroundColor3 = Theme.Accent, BorderSizePixel = 0, Parent = f,
 })
 Corner(dot, 3)
-Label({
+local lbl = Label({
 Text = string.upper(title), Font = Enum.Font.GothamBold, TextSize = 11,
 TextColor3 = Theme.SubText, Position = UDim2.fromOffset(14, 0),
-Size = UDim2.new(1, -14, 1, 0), Parent = f,
+Size = UDim2.new(0, 0, 1, 0), AutomaticSize = Enum.AutomaticSize.X, Parent = f,
 })
+local line = New("Frame", {
+AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 0, 0.5, 0),
+Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = Theme.Stroke,
+BackgroundTransparency = 0.3, BorderSizePixel = 0, Parent = f,
+})
+local function place()
+local x = 14 + lbl.AbsoluteSize.X + 8
+line.Position = UDim2.new(0, x, 0.5, 0)
+line.Size = UDim2.new(1, -x, 0, 1)
+end
+lbl:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
+task.defer(place)
+f.Size = UDim2.new(1, 0, 0, 24)
 end
 function Tab:AddLabel(text)
 local r = Row(30)
@@ -1181,18 +1249,33 @@ local value = math.clamp(o.Default or min, min, max)
 local suffix = tostring(o.Suffix or "")
 local function fmt(v)
 local t = tostring(math.floor(v * 1000 + 0.5) / 1000)
-return suffix ~= "" and (t .. " " .. suffix) or t
+return suffix ~= "" and (t .. ' <font color="#8C8C8C">' .. suffix .. "</font>") or t
 end
 local r = Row(36)
 Label({
 Text = o.Name, Position = UDim2.fromOffset(12, 0),
 Size = UDim2.new(1, -216, 1, 0), TextTruncate = Enum.TextTruncate.AtEnd, Parent = r,
 })
+-- khung ô số: cho người mới biết là bấm vào để nhập số
+local valFrame = New("Frame", {
+AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -140, 0.5, 0),
+Size = UDim2.fromOffset(0, 20), AutomaticSize = Enum.AutomaticSize.X,
+BackgroundColor3 = Color3.fromRGB(30, 30, 30), BorderSizePixel = 0, Parent = r,
+})
+Corner(valFrame, 10)
+New("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8), Parent = valFrame })
+New("UISizeConstraint", { MinSize = Vector2.new(34, 20), Parent = valFrame })
+New("UIGradient", {
+Rotation = 90,
+Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(200, 200, 200)),
+Parent = valFrame,
+})
+local valStroke = Stroke(valFrame, Color3.new(1, 1, 1), 1)
+valStroke.Transparency = 0.82
 local valLbl = Label({
-Text = fmt(value), TextColor3 = Theme.SubText, TextSize = 12,
-TextXAlignment = Enum.TextXAlignment.Right,
-AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -144, 0.5, 0),
-Size = UDim2.fromOffset(60, 16), Parent = r,
+Text = fmt(value), TextColor3 = Theme.Text, TextSize = 11, Font = Enum.Font.GothamBold,
+RichText = true, TextXAlignment = Enum.TextXAlignment.Center,
+Size = UDim2.new(0, 0, 1, 0), AutomaticSize = Enum.AutomaticSize.X, Parent = valFrame,
 })
 local track = New("Frame", {
 AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -12, 0.5, 0),
@@ -1218,20 +1301,28 @@ end
 function obj:Get() return value end
 local valBox = New("TextBox", {
 AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -140, 0.5, 0),
-Size = UDim2.fromOffset(64, 22), BackgroundColor3 = Theme.ElementHover,
-BorderSizePixel = 0, Font = Enum.Font.GothamMedium, TextSize = 12,
+Size = UDim2.fromOffset(46, 20), BackgroundColor3 = Color3.fromRGB(30, 30, 30),
+BorderSizePixel = 0, Font = Enum.Font.GothamBold, TextSize = 11,
 TextColor3 = Theme.Text, Text = "", ClearTextOnFocus = false,
-TextXAlignment = Enum.TextXAlignment.Center, Visible = false, Parent = r,
+TextXAlignment = Enum.TextXAlignment.Center, Visible = false, ZIndex = 3, Parent = r,
 })
-Corner(valBox, 6)
-Stroke(valBox, Theme.Accent).Transparency = 0.6
+Corner(valBox, 10)
+Stroke(valBox, Theme.Accent).Transparency = 0.3
 local valBtn = New("TextButton", {
 AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -140, 0.5, 0),
-Size = UDim2.fromOffset(64, 22), BackgroundTransparency = 1,
+Size = UDim2.fromOffset(46, 20), BackgroundTransparency = 1,
 Text = "", AutoButtonColor = false, Parent = r,
 })
-valBtn.MouseEnter:Connect(function() Tween(valLbl, { TextColor3 = Theme.Text }) end)
-valBtn.MouseLeave:Connect(function() Tween(valLbl, { TextColor3 = Theme.SubText }) end)
+-- vùng bấm và ô nhập luôn bằng đúng khung số
+local function syncValSize()
+local w = math.max(valFrame.AbsoluteSize.X, 34)
+valBtn.Size = UDim2.fromOffset(w, 20)
+valBox.Size = UDim2.fromOffset(math.max(w, 46), 20)
+end
+valFrame:GetPropertyChangedSignal("AbsoluteSize"):Connect(syncValSize)
+task.defer(syncValSize)
+valBtn.MouseEnter:Connect(function() Tween(valStroke, { Transparency = 0.45 }) end)
+valBtn.MouseLeave:Connect(function() Tween(valStroke, { Transparency = 0.82 }) end)
 valBtn.MouseButton1Click:Connect(function()
 valLbl.Visible = false
 valBtn.Visible = false
@@ -2009,7 +2100,7 @@ HopListEvent = "Taoist",
 HopListWeather = "Thunderstorm",
 AutoHopConfirmed = false,
 HopFeedReport = true,
-HopFeedUrl = "http://78.154.103.15:17017",
+HopFeedUrl = "",
 CastDelay = 0.3,
 AutoReel = false,
 AutoMiniGame = false,
@@ -7960,7 +8051,6 @@ Settings = Window:CreateTab({ Name = "Cài đặt", Icon = "settings" })
 }
 do
 local bootAt = os.clock()
-local hopping = false
 local HOP_FILE = "UZEXHub/server-hop-visited.json"
 local function Notify(title, content, duration)
 pcall(function()
@@ -8172,8 +8262,10 @@ local LIST_EVENTS = { "Taoist", "Maoshan", "Spirit", "Weather", "Vermilion Birdb
 local function IsListEvent(name)
 return table.find(LIST_EVENTS, name) ~= nil
 end
-if string.find(tostring(Config.HopFeedUrl or ""), "ngrok", 1, true) then
-Config.HopFeedUrl = "http://78.154.103.15:17017"
+-- Địa chỉ máy chủ chạy hop_feed.py. Đổi máy chủ hoặc cổng thì chỉ sửa dòng này.
+local HOP_FEED_URL = "http://78.154.103.15:15445"
+if Config.HopFeedUrl ~= HOP_FEED_URL then
+Config.HopFeedUrl = HOP_FEED_URL -- thay địa chỉ cũ còn lưu trong máy người chơi
 SaveConfig()
 end
 if not IsListEvent(Config.HopListEvent) then
@@ -8261,7 +8353,7 @@ return false
 end
 local function FetchList(eventName)
 local data = FeedCall("GET", "/hop/list?place=" .. tostring(game.PlaceId)
-.. "&event=" .. HttpService:UrlEncode(eventName))
+.. "&event=" .. HttpService:UrlEncode(eventName) .. "&job=" .. tostring(game.JobId))
 if not data or type(data.servers) ~= "table" then return nil end
 return data.servers
 end
@@ -8281,6 +8373,39 @@ return (tonumber(a.age) or 0) < (tonumber(b.age) or 0)
 end)
 return out
 end
+-- Vào một server rồi chờ kết quả. Vào được thì script dừng ở đây luôn,
+-- nên hàm này chỉ trả về (tên lỗi) khi KHÔNG vào được.
+local function HopTo(job)
+if UzexFilter.HopActive then return "IsTeleporting" end
+UzexFilter.HopActive = true
+local failed
+local conn
+pcall(function()
+conn = TeleportService.TeleportInitFailed:Connect(function(plr, result)
+if plr == LocalPlayer then
+UzexFilter.HopFailAt = os.clock()
+failed = (typeof(result) == "EnumItem") and result.Name or tostring(result)
+end
+end)
+end)
+local ok = pcall(function()
+TeleportService:TeleportToPlaceInstance(game.PlaceId, tostring(job), LocalPlayer)
+end)
+local t0 = os.clock()
+while ok and not failed and os.clock() - t0 < 20 do task.wait(0.2) end
+if conn then pcall(function() conn:Disconnect() end) end
+UzexFilter.HopActive = false
+return failed or (ok and "Timeout" or "Failure")
+end
+UzexFilter.HopTo = HopTo
+local function HopErrorText(reason)
+if reason == "GameFull" then return L("Server đã đầy.", "Server is full.") end
+if reason == "GameEnded" or reason == "GameNotFound" then
+return L("Server đã đóng.", "Server has closed.")
+end
+if reason == "IsTeleporting" then return L("Đang chuyển server rồi, chờ chút.", "Already changing server, please wait.") end
+return L("Không vào được server này.", "Could not join this server.")
+end
 local function JoinJob(job)
 job = tostring(job)
 if job == tostring(game.JobId) then
@@ -8288,12 +8413,65 @@ Notify("Server Hop", L("Bạn đang ở server này rồi.", "You are already in
 return
 end
 Notify("Server Hop", L("Đang vào server ", "Joining server ") .. string.sub(job, 1, 8) .. "...", 3)
-local ok = pcall(function()
-TeleportService:TeleportToPlaceInstance(game.PlaceId, job, LocalPlayer)
-end)
-if not ok then
-Notify("Server Hop", L("Không vào được server này.", "Could not join this server."), 4)
+Notify("Server Hop", HopErrorText(HopTo(job)), 4)
 end
+-- Hỏi feed 1 server còn chỗ (feed giữ chỗ để mọi người không dồn vào cùng server).
+-- Feed bản cũ chưa có /hop/next thì tự chọn từ danh sách. Trả về job, feedLoi
+local function NextServer(eventName, target, skipIds)
+local seen, skip = { [tostring(game.JobId)] = true }, {}
+for i, id in ipairs(skipIds) do
+seen[tostring(id)] = true
+if i > #skipIds - 40 then table.insert(skip, tostring(id)) end
+end
+local path = "/hop/next?place=" .. tostring(game.PlaceId)
+.. "&event=" .. HttpService:UrlEncode(eventName) .. "&job=" .. tostring(game.JobId)
+if eventName == "Weather" then path = path .. "&detail=" .. HttpService:UrlEncode(tostring(target)) end
+if #skip > 0 then path = path .. "&skip=" .. table.concat(skip, ",") end
+local data = FeedCall("GET", path)
+if data then
+if type(data.server) ~= "table" then return nil, false end
+local s = FilterServers({ data.server }, eventName, target)[1]
+if s and not seen[tostring(s.job)] then return tostring(s.job), false end
+end
+local servers = FetchList(eventName)
+if not servers then return nil, true end
+for _, s in ipairs(FilterServers(servers, eventName, target)) do
+if not seen[tostring(s.job)] then return tostring(s.job), false end
+end
+return nil, false
+end
+local retryAt = {}
+-- Thử lần lượt tối đa 4 server. Trả về đãThử, feedLỗi
+local function HopToEvent(eventName, target)
+local tried = false
+for _ = 1, 4 do
+if not Config.AutoHopConfirmed or Config.HopListEvent ~= eventName then return true, false end
+local visited = LoadVisited()
+local skipIds = table.clone(visited.ids)
+for job, at in pairs(retryAt) do
+if os.clock() < at then table.insert(skipIds, job) else retryAt[job] = nil end
+end
+local pick, offline = NextServer(eventName, target, skipIds)
+if not pick then return tried, offline end
+tried = true
+table.insert(visited.ids, pick)
+SaveVisited(visited)
+-- để script tự chạy tiếp ở server mới, kể cả khi tắt Auto Execute
+Config.HopWeatherResumeAt = os.time()
+SaveConfig()
+QueueAutoExecute(false, true)
+Notify("Server Hop", L("Đang vào server ", "Joining server ") .. string.sub(pick, 1, 8) .. "...", 3)
+local reason = HopTo(pick)
+if reason ~= "GameEnded" and reason ~= "GameNotFound" and reason ~= "Unauthorized" then
+-- lỗi tạm thời (đầy, mạng chậm): 1 phút sau được thử lại server này
+table.remove(visited.ids)
+SaveVisited(visited)
+retryAt[pick] = os.clock() + 60
+end
+Notify("Server Hop", HopErrorText(reason) .. L(" Đang thử server khác...", " Trying another server..."), 3)
+task.wait((reason == "Flooded" or reason == "IsTeleporting") and 10 or 1)
+end
+return tried, false
 end
 local listStatus, serverList
 local refreshing = false
@@ -8318,8 +8496,9 @@ for _, s in ipairs(found) do
 local job = tostring(s.job)
 local label = (eventName == "Weather") and ("Weather: " .. tostring(s.detail or target)) or eventName
 table.insert(items, {
-Text = string.format("%s | %d/%d | %s", label, tonumber(s.players) or 0,
-tonumber(s.max) or 0, string.sub(job, 1, 8)),
+Text = string.format("%s | %d/%d | %s%ds | %s", label, tonumber(s.players) or 0,
+tonumber(s.max) or 0, s.confirms and ("✓" .. tostring(s.confirms) .. " | ") or "",
+tonumber(s.age) or 0, string.sub(job, 1, 8)),
 Callback = function() JoinJob(job) end,
 })
 end
@@ -8366,6 +8545,7 @@ Name = "Tự động hop server sự kiện đã xác nhận",
 CurrentValue = Config.AutoHopConfirmed,
 Callback = function(Value)
 Config.AutoHopConfirmed = Value
+if not Value then Config.HopWeatherResumeAt = 0 end
 SaveConfig()
 end
 })
@@ -8381,11 +8561,12 @@ task.spawn(function()
 while true do
 pcall(function()
 task.wait(3)
-if Config.AutoHopConfirmed and not hopping and os.clock() - bootAt > 20
+if Config.AutoHopConfirmed and not UzexFilter.HopActive and os.clock() - bootAt > 20
 and LocalPlayer.Character and game:IsLoaded() then
 local eventName, target = Config.HopListEvent, Config.HopListWeather
 if EventPresent(eventName, target) then
 Config.AutoHopConfirmed = false
+Config.HopWeatherResumeAt = 0
 SaveConfig()
 local flag = Library.Flags["AutoHopConfirmedToggle"]
 if flag and flag.Set then
@@ -8394,33 +8575,16 @@ end
 Notify(eventName .. " Found!", L("Đã dừng tự động hop - ", "Auto hop stopped - ")
 .. eventName .. L(" đang ở đây!", " is here!"), 6)
 elseif os.clock() - lastListFetch > 8 then
+local tried, offline = HopToEvent(eventName, target)
 lastListFetch = os.clock()
-local servers = FetchList(eventName)
-local visited = LoadVisited()
-local seen = {}
-for _, id in ipairs(visited.ids) do seen[tostring(id)] = true end
-local pick
-for _, s in ipairs(servers and FilterServers(servers, eventName, target) or {}) do
-local job = tostring(s.job)
-if job ~= tostring(game.JobId) and not seen[job] then
-pick = job
-break
-end
-end
-if pick then
-table.insert(visited.ids, pick)
-SaveVisited(visited)
-hopping = true
-Notify("Server Hop", L("Đang vào server ", "Joining server ") .. string.sub(pick, 1, 8) .. "...", 3)
-pcall(function()
-TeleportService:TeleportToPlaceInstance(game.PlaceId, pick, LocalPlayer)
-end)
-task.wait(8)
-hopping = false
-elseif os.clock() - lastWaitNote > 30 then
+if not tried and os.clock() - lastWaitNote > 30 then
 lastWaitNote = os.clock()
+if offline then
+Notify("Server Hop", L("Không kết nối được feed, đang thử lại...", "Feed is offline, retrying..."), 4)
+else
 Notify("Server Hop", L("Chưa có server xác nhận cho ", "No confirmed server yet for ")
 .. eventName .. L(", đang chờ...", ", waiting..."), 4)
+end
 end
 end
 end
@@ -8429,23 +8593,26 @@ end
 end)
 task.spawn(function()
 task.wait(25)
+local reported = false
 while true do
 pcall(function()
 if Config.HopFeedReport and LocalPlayer.Character and game:IsLoaded()
 and tostring(game.JobId) ~= "" then
 local okE, events = pcall(CurrentEvents)
-if okE and #events > 0 then
-FeedCall("POST", "/hop/report", {
+-- event vừa hết thì vẫn gửi danh sách rỗng để feed xoá server này sớm
+if okE and (#events > 0 or reported) then
+local sent = FeedCall("POST", "/hop/report", {
 place = tostring(game.PlaceId),
 job = tostring(game.JobId),
 events = events,
 players = #Players:GetPlayers(),
 max = Players.MaxPlayers,
 })
+if sent then reported = #events > 0 end
 end
 end
-task.wait(45)
 end)
+task.wait(45)
 end
 end)
 Tabs.Hop:CreateSection("Job ID")
@@ -8466,14 +8633,7 @@ if targetJobId == "" then
 Notify("Job ID", "Hãy nhập Job ID hợp lệ.", 3)
 return
 end
-Notify("Job ID", "Đang vào server " .. targetJobId .. "...", 3)
-task.wait(0.3)
-local ok = pcall(function()
-TeleportService:TeleportToPlaceInstance(game.PlaceId, targetJobId, LocalPlayer)
-end)
-if not ok then
-Notify("Job ID", "Không vào được server này.", 4)
-end
+JoinJob(targetJobId)
 end
 })
 Tabs.Hop:CreateButton({
@@ -11558,7 +11718,14 @@ Duration = 4
 })
 end)
 task.wait(0.5)
-TeleportService:TeleportToPlaceInstance(placeId, targetServer.id, LocalPlayer)
+UzexFilter.HopTo(targetServer.id)
+pcall(function()
+Library:Notify({
+Title = "Đổi máy chủ",
+Content = "Không vào được server này.",
+Duration = 4
+})
+end)
 else
 pcall(function()
 Library:Notify({
@@ -11878,6 +12045,16 @@ end
 overlay.ChildAdded:Connect(function(child)
 if child.Name ~= "ErrorPrompt" then
 return
+end
+-- Hop lỗi (server đầy...) cũng hiện hộp này nhưng vẫn còn trong server: đừng rejoin
+local t0 = os.clock()
+while true do
+if UzexFilter.HopFailAt and os.clock() - UzexFilter.HopFailAt < 4 then
+pcall(function() game:GetService("GuiService"):ClearError() end)
+return
+end
+if not UzexFilter.HopActive or os.clock() - t0 > 1.5 then break end
+task.wait(0.1)
 end
 local reason = ""
 pcall(function()
