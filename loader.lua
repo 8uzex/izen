@@ -1999,6 +1999,7 @@ CastDelay = 0.3,
 AutoReel = false,
 AutoMiniGame = false,
 AutoWhiteTigerTrial = false,
+AutoVajra = false,
 SacredBeastESP = false,
 TigerFinishTime = 85,
 ELog = false,
@@ -3707,6 +3708,64 @@ pcall(SBE.Check)
 elseif not Config.SacredBeastESP and SBE.bill then
 ClearESP()
 end
+end
+end)
+end
+do
+-- ===== Auto Join Wrathful Vajra (vé Wrathful Trial T1 -> T2 -> T3) =====
+local WV = { lastStart = 0 }
+function WV.GetTicket()
+local items = PlayerData and PlayerData:FindFirstChild("Items")
+if not items then return nil end
+for tier = 1, 3 do
+local name = "Wrathful Trial T" .. tier
+local item = items:FindFirstChild(name)
+if item then
+local q = item
+if not item:IsA("ValueBase") then q = item:FindFirstChild("Quantity") end
+if not q or (tonumber(q.Value) or 0) > 0 then return name end
+end
+end
+return nil
+end
+local function Busy(char)
+if FishingGui and FishingGui.Visible then return true end
+if BossFightBar and BossFightBar.Visible then return true end
+if RhythmGui and RhythmGui.Visible then return true end
+if char and char:GetAttribute("Phase2") == true then return true end
+if UzexFilter.InTrial and UzexFilter.InTrial() then return true end
+local wt = UzexFilter.WhiteTiger
+if wt and wt.invoking then return true end
+return false
+end
+local function Step()
+if not Config.AutoVajra then return end
+local char = LocalPlayer.Character
+local hrp = char and char:FindFirstChild("HumanoidRootPart")
+local hum = char and char:FindFirstChildOfClass("Humanoid")
+if not hrp or (hum and hum.Health <= 0) then return end
+if os.clock() - WV.lastStart < 8 then return end
+local ticket = WV.GetTicket()
+if not ticket or Busy(char) then return end
+-- đang thả câu thì thu cần trước
+if char:GetAttribute("Fishing") == true then
+if Config.AutoBoss or Config.AutoSecretBoss then return end
+pcall(function() FishingEvent:FireServer(hrp.CFrame) end)
+task.wait(1)
+return
+end
+WV.lastStart = os.clock()
+local ok, reply = pcall(function()
+return Events:WaitForChild("JoinTrial", 10):InvokeServer(ticket)
+end)
+if ok and type(reply) == "string" then
+pcall(function() Library:Notify({ Title = "Wrathful Vajra", Content = reply, Duration = 6 }) end)
+end
+end
+UzexFilter.WrathfulVajra = WV
+task.spawn(function()
+while task.wait(0.5) do
+pcall(Step)
 end
 end)
 end
@@ -5713,6 +5772,7 @@ if rhythmStop then rhythmStop.OnClientEvent:Connect(StopBlackTortoise) end
 end)
 end
 local lastMinigameEndTick = 0
+local wasFishingBusy = false
 task.spawn(function()
 local lastCastTry = 0
 local lastSkillTry = 0
@@ -5727,6 +5787,15 @@ while task.wait(0.05) do
 local now = os.clock()
 RefreshGuiCache()
 local isMinigame = FishingGui and FishingGui.Visible or false
+do
+-- Bắt đầu tính "Độ trễ thả câu" từ lúc câu xong (hết mini game / thu cần)
+local c = cachedChar
+local busyNow = isMinigame or (c and c:GetAttribute("Fishing") == true) or false
+if wasFishingBusy and not busyNow then
+lastMinigameEndTick = now
+end
+wasFishingBusy = busyNow
+end
 do
 local wchar = cachedChar
 local watching = (Config.AutoCast or Config.FilterBossFish or Config.AutoSkipFish)
@@ -6290,6 +6359,12 @@ local messageSeen = false
 local warnedFallback = false
 local function SellAllFish()
 lastSellTime = os.clock()
+if string.sub(tostring(Config.AutoSellMethod or ""), 1, 2) == "x2" then
+-- Sell x2: gửi 2 lệnh bán cùng lúc
+task.spawn(function() pcall(function() SellFish:FireServer("All") end) end)
+task.spawn(function() pcall(function() SellFish:FireServer("All") end) end)
+return
+end
 pcall(function()
 SellFish:FireServer("All")
 end)
@@ -6385,7 +6460,7 @@ task.spawn(function()
 while task.wait(0.5) do
 if Config.AutoSell then
 local now = os.clock()
-if Config.AutoSellMethod == "When full" then
+if Config.AutoSellMethod == "When full" or Config.AutoSellMethod == "x2 When full" then
 if now - lastSellTime >= FULL_COOLDOWN then
 local ok, full = pcall(IsFishStorageFull)
 if not ok then
@@ -10588,7 +10663,7 @@ end
 Tabs.Fishing:CreateDropdown({
 Flag = "AutoSellMethodDropdown",
 Name = "Cách bán cá #1",
-Options = {"Spam", "When full"},
+Options = {"Spam", "When full", "x2 Spam", "x2 When full"},
 CurrentOption = Config.AutoSellMethod or "Spam",
 MultipleOptions = false,
 AllowNone = false,
@@ -10641,6 +10716,19 @@ if Value then
 task.spawn(function()
 CheckBossStatusOnToggle(true)
 end)
+end
+end
+})
+Tabs.Fishing:CreateToggle({
+Flag = "AutoVajraToggle",
+Name = "Auto Join Wrathful Vajra",
+CurrentValue = Config.AutoVajra,
+Callback = function(Value)
+Config.AutoVajra = Value
+SaveConfig()
+local wv = UzexFilter.WrathfulVajra
+if Value and wv and not wv.GetTicket() then
+Library:Notify({ Title = "Wrathful Vajra", Content = "Bạn không có vé Wrathful Trial (T1/T2/T3)!", Duration = 3 })
 end
 end
 })
