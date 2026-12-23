@@ -1954,6 +1954,21 @@ local Info = ReplicatedStorage:WaitForChild("Info")
 local DataFolder = ReplicatedStorage:WaitForChild("Data")
 local PlayerData = DataFolder:WaitForChild(LocalPlayer.UserId)
 local ToggleHotbar = Events:WaitForChild("ToggleHotbar")
+-- Gọi RemoteFunction có giới hạn thời gian: server không trả lời thì bỏ qua,
+-- tránh cả vòng lặp auto bị treo (đứng im) mãi mãi.
+local function SafeInvoke(remote, timeout, ...)
+local args = table.pack(...)
+local done, res = false, nil
+task.spawn(function()
+res = table.pack(pcall(function() return remote:InvokeServer(table.unpack(args, 1, args.n)) end))
+done = true
+end)
+local t0 = os.clock()
+while not done and os.clock() - t0 < (timeout or 5) do task.wait() end
+if done and res[1] then return table.unpack(res, 2, res.n) end
+if done then error(res[2], 0) end
+return nil
+end
 local FishingEvent = Events:WaitForChild("Fishing")
 local UpdateFishProgression = Events:WaitForChild("UpdateFishProgression")
 local UseSkill = Events:WaitForChild("UseSkill")
@@ -2002,7 +2017,6 @@ AutoWhiteTigerTrial = false,
 AutoVajra = false,
 SacredBeastESP = false,
 TigerFinishTime = 85,
-ELog = false,
 BossHitDelay = 35,
 BossMode = "Normal",
 AutoBoss = false,
@@ -2259,6 +2273,7 @@ AntiAfkPulse()
 end)
 task.spawn(function()
 while true do
+pcall(function()
 task.wait(1)
 if Config.AntiAFK then
 local now = os.clock()
@@ -2278,6 +2293,7 @@ end)
 else
 lastAfkTick = os.clock()
 end
+end)
 end
 end)
 local cachedChar = LocalPlayer.Character
@@ -3667,14 +3683,23 @@ local m = d
 if d:IsA("BasePart") and d.Parent and d.Parent:IsA("Model") and d.Parent ~= workspace then m = d.Parent end
 found[m] = beast
 end
+-- chỉ quét bản đồ khi bật ESP (đỡ lag lúc không dùng)
+local addConn = nil
+local function StartWatch()
+if addConn then return end
+addConn = workspace.DescendantAdded:Connect(function(d) pcall(Consider, d) end)
 task.spawn(function()
 local list = workspace:GetDescendants()
 for i, d in ipairs(list) do
 pcall(Consider, d)
 if i % 3000 == 0 then task.wait() end
 end
-workspace.DescendantAdded:Connect(function(d) pcall(Consider, d) end)
 end)
+end
+local function StopWatch()
+if addConn then addConn:Disconnect() addConn = nil end
+table.clear(found)
+end
 local function PosOf(o)
 if o:IsA("BasePart") then return o.Position end
 local ok, cf = pcall(function() return o:GetPivot() end)
@@ -3702,12 +3727,17 @@ function SBE.Refresh() ShowESP() end
 UzexFilter.SacredESP = SBE
 task.spawn(function()
 while true do
+pcall(function()
 task.wait(2)
 if Config.SacredBeastESP then
+StartWatch()
 pcall(SBE.Check)
-elseif not Config.SacredBeastESP and SBE.bill then
+elseif not Config.SacredBeastESP and (SBE.bill or addConn) then
 ClearESP()
+StopWatch()
+SBE.island, SBE.beast = nil, nil
 end
+end)
 end
 end)
 end
@@ -3756,7 +3786,7 @@ return
 end
 WV.lastStart = os.clock()
 local ok, reply = pcall(function()
-return Events:WaitForChild("JoinTrial", 10):InvokeServer(ticket)
+return SafeInvoke(Events:WaitForChild("JoinTrial", 10), 8, ticket)
 end)
 if ok and type(reply) == "string" then
 pcall(function() Library:Notify({ Title = "Wrathful Vajra", Content = reply, Duration = 6 }) end)
@@ -3773,7 +3803,7 @@ do
 local WT = { cooldownUntil = 0, pendingUntil = 0, invoking = false, fails = 0, lastMissing = 0, lastTry = 0 }
 UzexFilter.WhiteTiger = WT
 local function wLog(...)
-if Config.ELog then print("[Uzex][WhiteTiger]", ...) end
+
 end
 local function Notify(text, dur)
 pcall(function() Library:Notify({ Title = "White Tiger Trial", Content = text, Duration = dur or 3 }) end)
@@ -3910,7 +3940,7 @@ end
 if char:GetAttribute("Fishing") == true then
 if Config.AutoBoss or Config.AutoSecretBoss then return end
 if char:GetAttribute("Type") ~= "Fishing Rod" then
-pcall(function() ToggleHotbar:InvokeServer("1") end)
+pcall(function() SafeInvoke(ToggleHotbar, 5, "1") end)
 else
 pcall(function() FishingEvent:FireServer(hrp.CFrame) end)
 end
@@ -3923,7 +3953,7 @@ WT.pendingUntil = now + 3.5
 wLog("đang vào White Tiger Trial")
 task.spawn(function()
 local ok, r1, r2, r3 = pcall(function()
-return Events:WaitForChild("JoinTrial", 10):InvokeServer("White Tiger Trial")
+return SafeInvoke(Events:WaitForChild("JoinTrial", 10), 8, "White Tiger Trial")
 end)
 WT.invoking = false
 if ok then
@@ -3943,8 +3973,10 @@ end)
 end
 task.spawn(function()
 while true do
+pcall(function()
 task.wait(0.5)
 pcall(Step)
+end)
 end
 end)
 end
@@ -4525,7 +4557,7 @@ if gap > 0 then task.wait(gap) end
 if UzexFilter.HoldingRod() then ok = true break end
 UzexFilter.LastToggle = os.clock()
 pcall(function()
-ToggleHotbar:InvokeServer("1")
+SafeInvoke(ToggleHotbar, 5, "1")
 end)
 local w = 0
 while not UzexFilter.HoldingRod() and w < 1.0 do
@@ -4549,7 +4581,7 @@ task.spawn(function()
 local function toggle()
 UzexFilter.LastToggle = os.clock()
 pcall(function()
-ToggleHotbar:InvokeServer("1")
+SafeInvoke(ToggleHotbar, 5, "1")
 end)
 end
 local function waitFor(state, maxTime)
@@ -4778,7 +4810,7 @@ end
 local char = cachedChar or LocalPlayer.Character
 if char and char:GetAttribute("Type") ~= "Fishing Rod" then
 pcall(function()
-ToggleHotbar:InvokeServer("1")
+SafeInvoke(ToggleHotbar, 5, "1")
 end)
 end
 end
@@ -4894,7 +4926,7 @@ pcall(function()
 if ev:IsA("RemoteEvent") then
 ev:FireServer(targetMode)
 elseif ev:IsA("RemoteFunction") then
-ev:InvokeServer(targetMode)
+SafeInvoke(ev, 5, targetMode)
 end
 end)
 end
@@ -4980,7 +5012,7 @@ end
 end
 if char and char:GetAttribute("Type") ~= "Fishing Rod" then
 pcall(function()
-ToggleHotbar:InvokeServer("1")
+SafeInvoke(ToggleHotbar, 5, "1")
 end)
 end
 local bossFrame = FindBossMenuFrame()
@@ -5031,7 +5063,7 @@ CloseBossMenuFrame(bossFrame)
 end
 if char and char:GetAttribute("Type") ~= "Fishing Rod" then
 pcall(function()
-ToggleHotbar:InvokeServer("1")
+SafeInvoke(ToggleHotbar, 5, "1")
 end)
 elseif char and not char:GetAttribute("Fishing") then
 local castHrp = cachedHrp or char:FindFirstChild("HumanoidRootPart")
@@ -5106,8 +5138,10 @@ SecretFarmNames = set
 end
 task.spawn(function()
 while true do
+pcall(function()
 SecretFarmLoadNames()
 task.wait(30)
+end)
 end
 end)
 local function SecretFarmGetWeather()
@@ -5272,6 +5306,7 @@ end
 task.spawn(function()
 print("[Uzex] Secret Boss farm loop started")
 while true do
+pcall(function()
 if Config.AutoFarmSecretBoss and os.clock() - (SecretFarm.LastDbg or 0) > 10 then
 SecretFarm.LastDbg = os.clock()
 pcall(function()
@@ -5339,6 +5374,7 @@ end
 end
 end)
 end
+end)
 end
 end)
 pcall(function()
@@ -5484,10 +5520,12 @@ return count
 end
 task.spawn(function()
 while true do
+pcall(function()
 if Config.AutoFavoriteFish then
 pcall(FavoriteSelectedFish)
 end
 task.wait(1)
+end)
 end
 end)
 local skipRequestId = 0
@@ -5784,6 +5822,7 @@ local fightKey = nil
 local lineOutSince = nil
 local lastReelFire = 0
 while task.wait(0.05) do
+pcall(function()
 local now = os.clock()
 RefreshGuiCache()
 local isMinigame = FishingGui and FishingGui.Visible or false
@@ -5954,6 +5993,7 @@ end
 end
 end
 end
+end)
 end
 end)
 task.spawn(function()
@@ -6055,11 +6095,6 @@ end)
 end
 UzexFilter.ControlsStuck = isStuck
 UzexFilter.RestoreControls = restoreControls
-local function autoIsOn()
-return Config.AutoBoss or Config.AutoSecretBoss or Config.AutoFarmSecretBoss
-or Config.FilterBossFish or Config.AutoSkipFish or Config.AutoMiniGame or Config.AutoReel
-or Config.AutoCast or Config.AutoSkill or Config.AutoEquipRod
-end
 local hookedGui = nil
 local function hookGui()
 local g = FishingGui
@@ -6069,7 +6104,7 @@ g:GetPropertyChangedSignal("Visible"):Connect(function()
 if g.Visible then return end
 for _, d in ipairs({0.35, 1.2}) do
 task.delay(d, function()
-if not g.Visible and autoIsOn() and isStuck() then
+if not g.Visible and isStuck() then
 lastFix = os.clock()
 restoreControls()
 end
@@ -6078,12 +6113,15 @@ end
 end)
 end
 end
+local guiVisSince = nil
 local function inMinigame()
-if not (FishingGui and FishingGui.Visible) then return false end
-if not Config.AutoFarmSecretBoss then return true end
+if not (FishingGui and FishingGui.Visible) then guiVisSince = nil return false end
+guiVisSince = guiVisSince or os.clock()
 local char = LocalPlayer.Character
-return (char and char:GetAttribute("Fishing") and true)
-or LocalPlayer:GetAttribute("FishID") ~= nil
+local fishing = (char and char:GetAttribute("Fishing") and true) or LocalPlayer:GetAttribute("FishID") ~= nil
+if fishing then return true end
+-- bảng câu cá còn "hiện" nhưng không còn câu nữa quá 4 giây => kẹt, cho phép khôi phục
+return os.clock() - guiVisSince < 4
 end
 while task.wait(0.5) do
 pcall(function()
@@ -6094,7 +6132,8 @@ else
 busySince = nil
 end
 local busy = UzexFilter.Busy and busySince and os.clock() - busySince < 8
-if not autoIsOn() or inMinigame() or busy then
+local inTrial = UzexFilter.InTrial and UzexFilter.InTrial()
+if inMinigame() or busy or inTrial then
 stuckSince = nil
 return
 end
@@ -6106,8 +6145,7 @@ end
 stuckSince = stuckSince or os.clock()
 if os.clock() - stuckSince >= 1 and os.clock() - lastFix >= gap then
 lastFix = os.clock()
-gap = math.min(gap * 1.5, 20)
-print("[Uzex] movement controls were hidden - restoring")
+gap = math.min(gap * 1.5, 3)
 restoreControls()
 end
 end)
@@ -6311,9 +6349,11 @@ end
 end
 task.spawn(function()
 while task.wait(0.4) do
+pcall(function()
 if Config.ESPEnabled then
 updateESP()
 end
+end)
 end
 end)
 local lastSellTime = 0
@@ -6330,7 +6370,7 @@ local ok = pcall(function()
 if ev:IsA("RemoteEvent") then
 ev:FireServer(unpack(args))
 elseif ev:IsA("RemoteFunction") then
-ev:InvokeServer(unpack(args))
+SafeInvoke(ev, 5, unpack(args))
 end
 end)
 return ok
@@ -6458,6 +6498,7 @@ return nil
 end
 task.spawn(function()
 while task.wait(0.5) do
+pcall(function()
 if Config.AutoSell then
 local now = os.clock()
 if Config.AutoSellMethod == "When full" or Config.AutoSellMethod == "x2 When full" then
@@ -6487,11 +6528,13 @@ elseif now - lastSellTime >= SPAM_INTERVAL then
 SellAllFish()
 end
 end
+end)
 end
 end)
 end
 task.spawn(function()
 while task.wait(0.8) do
+pcall(function()
 if Config.AutoBuyBait and Config.SelectedBuyBait ~= "" then
 local delaySec = math.max(1, tonumber(Config.BuyBaitDelay) or 1) * 60
 local now = os.clock()
@@ -6510,6 +6553,7 @@ pcall(function()
 CraftRodEvent:FireServer(Config.SelectedRod)
 end)
 end
+end)
 end
 end)
 local GetBuyableBaits
@@ -6533,7 +6577,9 @@ local npcFolder = workspace:FindFirstChild("NPC")
 local funcFolder = npcFolder and npcFolder:FindFirstChild("Function")
 local giver = funcFolder and funcFolder:FindFirstChild("Ticket Quest Giver")
 if giver then return giver end
-return workspace:WaitForChild("NPC", 9e9):WaitForChild("Function", 9e9):WaitForChild("Ticket Quest Giver", 9e9)
+local n = workspace:WaitForChild("NPC", 5)
+local f = n and n:WaitForChild("Function", 5)
+return f and f:WaitForChild("Ticket Quest Giver", 5) or nil
 end
 local function GetActiveTicketQuest()
 local pData = PlayerData
@@ -7016,15 +7062,15 @@ if not force and curEquipped == bestBait and curQty > 0 then
 return
 end
 lastEquipTime = now
-local ev = EquipBaitEvent or (Events and Events:FindFirstChild("EquipBait")) or (Events and Events:WaitForChild("EquipBait", 9e9))
+local ev = EquipBaitEvent or (Events and Events:FindFirstChild("EquipBait")) or (Events and Events:WaitForChild("EquipBait", 5))
 if ev then
 pcall(function()
 if ev:IsA("RemoteFunction") then
-ev:InvokeServer(bestBait)
+SafeInvoke(ev, 5, bestBait)
 elseif ev:IsA("RemoteEvent") then
 ev:FireServer(bestBait)
 else
-ev:InvokeServer(bestBait)
+SafeInvoke(ev, 5, bestBait)
 end
 end)
 task.delay(0.3, function()
@@ -7033,11 +7079,11 @@ local checkQ = GetSlot2Quantity()
 if checkQ <= 0 and checkEq ~= bestBait then
 pcall(function()
 if ev:IsA("RemoteFunction") then
-ev:InvokeServer(bestBait)
+SafeInvoke(ev, 5, bestBait)
 elseif ev:IsA("RemoteEvent") then
 ev:FireServer(bestBait)
 else
-ev:InvokeServer(bestBait)
+SafeInvoke(ev, 5, bestBait)
 end
 end)
 end
@@ -7077,7 +7123,7 @@ local claimRemote = findRemote({
 })
 if claimRemote then
 if claimRemote:IsA("RemoteFunction") then
-pcall(function() claimRemote:InvokeServer() end)
+pcall(function() SafeInvoke(claimRemote, 5) end)
 else
 pcall(function() claimRemote:FireServer() end)
 end
@@ -7160,6 +7206,7 @@ end
 end
 task.spawn(function()
 while task.wait(1) do
+pcall(function()
 if Config.AutoTicketQuest then
 StepSmartTicketQuest()
 end
@@ -7169,6 +7216,7 @@ end
 if Config.AutoEquipBestBait then
 StepAutoEquipBestBait()
 end
+end)
 end
 end)
 function GetBuyableBaits()
@@ -8331,6 +8379,7 @@ Config.HopFeedReport = true
 local lastListFetch, lastWaitNote = 0, 0
 task.spawn(function()
 while true do
+pcall(function()
 task.wait(3)
 if Config.AutoHopConfirmed and not hopping and os.clock() - bootAt > 20
 and LocalPlayer.Character and game:IsLoaded() then
@@ -8375,11 +8424,13 @@ Notify("Server Hop", L("Chưa có server xác nhận cho ", "No confirmed server
 end
 end
 end
+end)
 end
 end)
 task.spawn(function()
 task.wait(25)
 while true do
+pcall(function()
 if Config.HopFeedReport and LocalPlayer.Character and game:IsLoaded()
 and tostring(game.JobId) ~= "" then
 local okE, events = pcall(CurrentEvents)
@@ -8394,6 +8445,7 @@ max = Players.MaxPlayers,
 end
 end
 task.wait(45)
+end)
 end
 end)
 Tabs.Hop:CreateSection("Job ID")
@@ -8585,7 +8637,7 @@ local char = LocalPlayer.Character
 return char ~= nil and char:GetAttribute("Type") == "Fish"
 end
 local function SelectSlot(slot, expectedName)
-if not pcall(function() ToggleHotbar:InvokeServer(tonumber(slot), nil) end) then
+if not pcall(function() SafeInvoke(ToggleHotbar, 5, tonumber(slot), nil) end) then
 return false
 end
 for _ = 1, 12 do
@@ -8691,6 +8743,7 @@ return true, fish.Name
 end
 task.spawn(function()
 while true do
+pcall(function()
 if Config.AutoGiveFish then
 local ok, success, message = pcall(GiveFish)
 if ok and success then
@@ -8700,6 +8753,7 @@ Warn(message)
 end
 end
 task.wait(1)
+end)
 end
 end)
 Tabs.Main:CreateSection("Dump Guy")
@@ -9098,7 +9152,7 @@ end
 end
 for attempt = 1, 2 do
 pcall(function()
-ToggleHotbar:InvokeServer(tonumber(slot), nil)
+SafeInvoke(ToggleHotbar, 5, tonumber(slot), nil)
 end)
 for _ = 1, 12 do
 task.wait(0.1)
@@ -9153,9 +9207,11 @@ restore()
 end
 task.spawn(function()
 while task.wait(0.25) do
+pcall(function()
 if Config.AutoGiveEventFish then
 pcall(StepAutoGiveEventFish)
 end
+end)
 end
 end)
 Tabs.LimitedEvent:CreateSection("Tự động đưa cá")
@@ -9872,6 +9928,7 @@ end
 end
 task.spawn(function()
 while task.wait(0.1) do
+pcall(function()
 if Config.PvpCardESP then
 for _, p in ipairs(Players:GetPlayers()) do
 if p ~= LocalPlayer then
@@ -9886,6 +9943,7 @@ end)
 end
 end
 end
+end)
 end
 end)
 Tabs.PVP:CreateSection("ESP")
@@ -10008,7 +10066,7 @@ TeleportToShadow()
 end
 local success, result = pcall(function()
 if remote:IsA("RemoteFunction") then
-return remote:InvokeServer(table.clone(options))
+return SafeInvoke(remote, 5, table.clone(options))
 end
 remote:FireServer(table.clone(options))
 return { ok = true }
@@ -10093,12 +10151,14 @@ end
 })
 task.spawn(function()
 while true do
+pcall(function()
 if Config.AutoRebirth then
 pcall(RunUpgradeOnce)
 task.wait(2)
 else
 task.wait(0.5)
 end
+end)
 end
 end)
 end
@@ -10154,7 +10214,9 @@ if Config.HideName then pcall(UzexFilter.ApplyHideName) end
 end)
 task.spawn(function()
 while task.wait(2) do
+pcall(function()
 if Config.HideName then pcall(UzexFilter.ApplyHideName) end
+end)
 end
 end)
 end
@@ -10565,6 +10627,7 @@ task.spawn(UzexFilter.EquipRod, false, "Tự trang bị cần câu")
 end
 task.spawn(function()
 while task.wait(0.5) do
+pcall(function()
 if Config.AutoEquipRod and not UzexFilter.Busy and not UzexFilter.NeedRod then
 local char = LocalPlayer.Character
 if char and char:FindFirstChild("HumanoidRootPart")
@@ -10573,6 +10636,7 @@ and os.clock() - lastRodEquip > 1.5 then
 EquipRodNow()
 end
 end
+end)
 end
 end)
 Tabs.Fishing:CreateToggle({
@@ -11701,6 +11765,7 @@ sendWebhook("UZEX Hub", "The script is running.", COLOR_INFO, {})
 end)
 task.spawn(function()
 while true do
+pcall(function()
 task.wait(30)
 local minutes = tonumber(Config.WebhookInterval) or 0
 if Config.WebhookEnabled and minutes >= 1 and os.clock() - lastReport >= minutes * 60 then
@@ -11709,6 +11774,7 @@ sendWebhook(gameName, "", COLOR_INFO, {
 { name = "Fish caught", value = tostring(fishCaught), inline = true },
 })
 end
+end)
 end
 end)
 local GUARD_FILE = SAVE_FOLDER .. "/rejoin.log"
@@ -11887,11 +11953,13 @@ end
 game:GetService("Players").PlayerAdded:Connect(checkStaff)
 task.spawn(function()
 while task.wait(5) do
+pcall(function()
 if Config.AntiStaff then
 for _, plr in ipairs(game:GetService("Players"):GetPlayers()) do
 checkStaff(plr)
 end
 end
+end)
 end
 end)
 Tabs.Settings:CreateSection("Tự vào lại")
@@ -12718,11 +12786,13 @@ end
 end
 task.spawn(function()
 while task.wait(0.1) do
+pcall(function()
 local ok, err = pcall(updateStance)
 if not ok and not warned.error then
 warned.error = true
 warn("[Uzex] FakeStance: " .. tostring(err))
 end
+end)
 end
 end)
 local function hookAnimator()
@@ -13481,11 +13551,13 @@ if not (template and buoy.Parent) then return end
 local ok, err = pcall(transplant, template, buoy)
 if not ok then warn("[Uzex] FakeBuoy: " .. tostring(err)) return end
 while task.wait(0.6) and buoy.Parent and fakeActive() do
+pcall(function()
 for _, d in ipairs(buoy:GetDescendants()) do
 if d:IsA("ParticleEmitter") and d:GetAttribute("UzexFake") and not d.Enabled then
 d:Emit(tonumber(d:GetAttribute("EmitCount")) or 3)
 end
 end
+end)
 end
 end)
 end
@@ -13593,11 +13665,13 @@ end
 task.spawn(function()
 local warned = false
 while task.wait(0.2) do
+pcall(function()
 local ok, err = pcall(updateLines)
 if not ok and not warned then
 warned = true
 warn("[Uzex] FakeLine: " .. tostring(err))
 end
+end)
 end
 end)
 local tinted = setmetatable({}, { __mode = "k" })
@@ -13761,7 +13835,9 @@ end })
 toggle("HideGuildToggle", "HideGuild", "Ẩn guild")
 task.spawn(function()
 while task.wait(0.5) do
+pcall(function()
 if Config.FakeRodEnabled or Config.FakeTitleEnabled or Config.HideGuild then apply() end
+end)
 end
 end)
 end)()
