@@ -1714,6 +1714,14 @@ r.btn.Visible = false
 end
 end
 end
+function obj:Shown()
+local g = holder
+while g and g:IsA("GuiObject") do
+if not g.Visible then return false end
+g = g.Parent
+end
+return true
+end
 return obj
 end
 return Tab
@@ -8114,21 +8122,55 @@ url = (url:gsub("/+$", ""))
 if not url:match("^https?://") then return nil end
 return url
 end
+local feedFn -- cách gửi request đã dùng được lần trước
+local feedWhy -- vì sao lần gọi feed gần nhất không được
 local function FeedCall(method, path, body)
-local base, fn = FeedBase(), RequestFn()
-if not base or not fn then return nil end
+local base = FeedBase()
+if not base then return nil end
+local payload = body and HttpService:JSONEncode(body) or nil
+local function Read(text)
+local ok, data = pcall(function() return HttpService:JSONDecode(text) end)
+return ok and type(data) == "table" and data or nil
+end
+local t0, tried, why = os.clock(), {}, nil
+for _, fn in ipairs({ feedFn or RequestFn() or false, request or false, http_request or false }) do
+if fn and not tried[fn] and os.clock() - t0 < 6 then
+tried[fn] = true
 local ok, res = pcall(fn, {
 Url = base .. path,
 Method = method,
 Headers = { ["Content-Type"] = "application/json", ["ngrok-skip-browser-warning"] = "1" },
-Body = body and HttpService:JSONEncode(body) or nil,
+Body = payload,
 })
-if not ok or type(res) ~= "table" then return nil end
-local code = tonumber(res.StatusCode or res.Status)
-if code and (code < 200 or code >= 300) then return nil end
-local data
-pcall(function() data = HttpService:JSONDecode(res.Body) end)
-return type(data) == "table" and data or nil
+if ok and type(res) == "table" then
+local code = tonumber(res.StatusCode or res.Status) or 0
+local data = (code == 0 or (code >= 200 and code < 300)) and Read(res.Body)
+if data then
+feedFn, feedWhy = fn, nil
+return data
+end
+if code >= 100 then -- máy chủ có trả lời rồi, gọi cách khác cũng vậy
+feedWhy = "HTTP " .. code
+return nil
+end
+why = tostring(res.StatusMessage or res.Body or "")
+else
+why = tostring(res)
+end
+end
+end
+if method == "GET" and os.clock() - t0 < 6 then
+local ok, text = pcall(function() return game:HttpGet(base .. path) end)
+local data = ok and Read(text)
+if data then
+feedWhy = nil
+return data
+end
+if not why or why == "" then why = tostring(text) end
+end
+why = tostring(why or ""):gsub("^.-:%d+: ", "")
+feedWhy = why ~= "" and string.sub(why, 1, 160) or "request"
+return nil
 end
 local NPC_EVENTS = { Taoist = true, Maoshan = true, Spirit = true }
 local BEAST_EVENTS = { ["Vermilion Birdblood"] = "vermilion", ["Black Tortoise Bloodline"] = "tortoise" }
@@ -8572,10 +8614,10 @@ end
 return tried, false
 end
 local listStatus, serverList
-local refreshing = false
-local function RefreshList()
+local refreshing, lastRefresh, listed = false, -1e9, 0
+local function RefreshList(byHand)
 if refreshing then return end
-refreshing = true
+refreshing, lastRefresh = true, os.clock()
 task.spawn(function()
 local eventName = Config.HopListEvent
 local target = Config.HopListWeather
@@ -8583,9 +8625,15 @@ local servers = FetchList(eventName)
 refreshing = false
 if not (serverList and listStatus) then return end
 if servers == nil then
-listStatus:Set(L("Trạng thái: feed lỗi | ", "Status: feed offline | ") .. eventName)
-serverList:Set({}, L("Không kết nối được feed danh sách server. Kiểm tra Feed URL.",
-"Could not reach the server list feed. Check the Feed URL."))
+listStatus:Set(L("Trạng thái: feed lỗi, đang tự thử lại | ", "Status: feed offline, retrying | ") .. eventName)
+if byHand or listed == 0 then
+listed = 0
+serverList:Set({}, L("Lý do: ", "Reason: ") .. (feedWhy or "?"))
+end
+if byHand then
+Notify("Server Hop", L("Không nối được máy chủ danh sách ", "Cannot reach the list server ") .. tostring(FeedBase())
+.. L("\nLý do: ", "\nReason: ") .. (feedWhy or "?"), 12)
+end
 return
 end
 local found = FilterServers(servers, eventName, target)
@@ -8601,8 +8649,9 @@ Callback = function() JoinJob(job) end,
 })
 end
 listStatus:Set(string.format(L("Trạng thái: %d server | %s", "Status: %d server(s) | %s"), #found, eventName))
-serverList:Set(items, string.format(L("%s chưa có server nào. Bấm Làm mới.",
-"%s has no active server. Press Refresh."), eventName))
+listed = #items
+serverList:Set(items, string.format(L("Chưa ai dùng hub thấy %s ở server khác.",
+"No hub user sees %s in another server yet."), eventName))
 end)
 end
 Tabs.Hop:CreateSection("Danh sách Server Hop")
@@ -8649,16 +8698,17 @@ end
 })
 Tabs.Hop:CreateButton({
 Name = "Làm mới danh sách server",
-Callback = RefreshList
+Callback = function() RefreshList(true) end
 })
 serverList = Tabs.Hop:AddServerList({ Max = 12 })
-serverList:Set({}, L("Bấm Làm mới để tải danh sách server.", "Press Refresh to load the server list."))
+serverList:Set({}, L("Đang tải danh sách server...", "Loading the server list..."))
 Config.HopFeedReport = true
 local lastListFetch, lastWaitNote = 0, 0
 task.spawn(function()
 while true do
 pcall(function()
 task.wait(2)
+if os.clock() - lastRefresh > 15 and serverList:Shown() then RefreshList() end
 local eventName, target = Config.HopListEvent, Config.HopListWeather
 local age = os.clock() - bootAt
 local first = workspace:GetAttribute("Weather") ~= nil and 4 or 8
