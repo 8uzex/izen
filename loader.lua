@@ -2099,7 +2099,7 @@ HopListEvent = "Taoist",
 HopListWeather = "Thunderstorm",
 AutoHopConfirmed = false,
 HopFeedReport = true,
-HopFeedUrl = "http://78.154.103.15:17017",
+HopFeedUrl = "",
 CastDelay = 0.3,
 AutoReel = false,
 AutoMiniGame = false,
@@ -3802,6 +3802,26 @@ end
 end
 end
 function SBE.Refresh() ShowESP() end
+SBE.PosOf, SBE.NearestIsland = PosOf, NearestIsland
+-- Tìm con thú 1 lần để báo tên đảo lên feed (chỉ gọi khi event đang diễn ra)
+local lastFound
+function SBE.Find(beast)
+if lastFound and lastFound:IsDescendantOf(workspace) and BeastOf(lastFound.Name) == beast then return lastFound end
+lastFound = nil
+for i, d in ipairs(workspace:GetDescendants()) do
+if (d:IsA("Model") or d:IsA("BasePart")) and BeastOf(d.Name) == beast and not d:FindFirstAncestorOfClass("Tool") then
+local onPlayer = false
+for _, plr in ipairs(Players:GetPlayers()) do
+if plr.Character and (d == plr.Character or d:IsDescendantOf(plr.Character)) then onPlayer = true break end
+end
+if not onPlayer then
+lastFound = d
+return d
+end
+end
+if i % 3000 == 0 then task.wait() end
+end
+end
 UzexFilter.SacredESP = SBE
 task.spawn(function()
 while true do
@@ -8027,7 +8047,6 @@ Settings = Window:CreateTab({ Name = "Cài đặt", Icon = "settings" })
 }
 do
 local bootAt = os.clock()
-local hopping = false
 local HOP_FILE = "UZEXHub/server-hop-visited.json"
 local function Notify(title, content, duration)
 pcall(function()
@@ -8097,7 +8116,12 @@ local npc = workspace:FindFirstChild("NPC")
 if npc then table.insert(folders, npc:FindFirstChild("God")) end
 for _, folder in pairs(folders) do
 if folder then
-count = math.max(count, #folder:GetChildren())
+local n = 0
+for _, child in ipairs(folder:GetChildren()) do
+local name = Norm(child.Name):gsub(" ", "")
+if name ~= "lamp" and not name:find("diaohai", 1, true) then n = n + 1 end
+end
+count = math.max(count, n)
 end
 end
 if count == 0 then
@@ -8239,8 +8263,10 @@ local LIST_EVENTS = { "Taoist", "Maoshan", "Spirit", "Weather", "Vermilion Birdb
 local function IsListEvent(name)
 return table.find(LIST_EVENTS, name) ~= nil
 end
-if string.find(tostring(Config.HopFeedUrl or ""), "ngrok", 1, true) then
-Config.HopFeedUrl = "http://78.154.103.15:17017"
+-- Địa chỉ máy chủ chạy hop_feed.py. Đổi máy chủ hoặc cổng thì chỉ sửa dòng này.
+local HOP_FEED_URL = "http://78.154.103.26:15445"
+if Config.HopFeedUrl ~= HOP_FEED_URL then
+Config.HopFeedUrl = HOP_FEED_URL -- thay địa chỉ cũ còn lưu trong máy người chơi
 SaveConfig()
 end
 if not IsListEvent(Config.HopListEvent) then
@@ -8317,6 +8343,61 @@ end
 end
 return events
 end
+-- Thêm tên đảo và màu Spirit để bảng Discord hiện đầy đủ
+local function IslandOf(inst)
+if not inst then return nil end
+local ok, name = pcall(function()
+local pos = UzexFilter.SacredESP.PosOf(inst)
+return pos and UzexFilter.SacredESP.NearestIsland(pos)
+end)
+return ok and name or nil
+end
+local function SpiritList()
+local list, seen = {}, {}
+local npc = workspace:FindFirstChild("NPC")
+for _, folder in pairs({ workspace:FindFirstChild("God") or false, npc and npc:FindFirstChild("God") or false }) do
+for _, inst in ipairs(folder and folder:GetChildren() or {}) do
+local name = Norm(tostring(inst:GetAttribute("Name") or "") .. " " .. inst.Name)
+for _, color in ipairs({ "Yellow", "Blue", "Green" }) do
+if not seen[color] and string.find(name, string.lower(color), 1, true) then
+seen[color] = true
+table.insert(list, { color = color, island = IslandOf(inst) })
+end
+end
+end
+end
+return list
+end
+local function AddDetails(events)
+for _, e in ipairs(events) do
+pcall(function()
+if e.event == "Spirit" then
+local list = SpiritList()
+if #list > 0 then e.spirits = list end
+elseif e.event == "Taoist" or e.event == "Maoshan" then
+e.island = IslandOf(FindTracker(string.lower(e.event)))
+elseif e.event ~= "Weather" then
+e.island = IslandOf(UzexFilter.SacredESP.Find(e.event))
+end
+end)
+end
+end
+local serverType -- "Public" / "Private" / nil (không biết)
+task.spawn(function()
+pcall(function()
+local remote = game:GetService("RobloxReplicatedStorage"):WaitForChild("GetServerType", 10)
+local kind = remote and remote:InvokeServer()
+if kind == "StandardServer" then
+serverType = "Public"
+elseif kind == "VIPServer" or kind == "ReservedServer" then
+serverType = "Private"
+end
+end)
+end)
+local function PingMs()
+local ok, ms = pcall(function() return math.floor(LocalPlayer:GetNetworkPing() * 1000 + 0.5) end)
+return ok and ms or nil
+end
 local function EventPresent(eventName, weatherTarget)
 for _, e in ipairs(CurrentEvents()) do
 if e.event == eventName then
@@ -8328,7 +8409,7 @@ return false
 end
 local function FetchList(eventName)
 local data = FeedCall("GET", "/hop/list?place=" .. tostring(game.PlaceId)
-.. "&event=" .. HttpService:UrlEncode(eventName))
+.. "&event=" .. HttpService:UrlEncode(eventName) .. "&job=" .. tostring(game.JobId))
 if not data or type(data.servers) ~= "table" then return nil end
 return data.servers
 end
@@ -8348,6 +8429,39 @@ return (tonumber(a.age) or 0) < (tonumber(b.age) or 0)
 end)
 return out
 end
+-- Vào một server rồi chờ kết quả. Vào được thì script dừng ở đây luôn,
+-- nên hàm này chỉ trả về (tên lỗi) khi KHÔNG vào được.
+local function HopTo(job)
+if UzexFilter.HopActive then return "IsTeleporting" end
+UzexFilter.HopActive = true
+local failed
+local conn
+pcall(function()
+conn = TeleportService.TeleportInitFailed:Connect(function(plr, result)
+if plr == LocalPlayer then
+UzexFilter.HopFailAt = os.clock()
+failed = (typeof(result) == "EnumItem") and result.Name or tostring(result)
+end
+end)
+end)
+local ok = pcall(function()
+TeleportService:TeleportToPlaceInstance(game.PlaceId, tostring(job), LocalPlayer)
+end)
+local t0 = os.clock()
+while ok and not failed and os.clock() - t0 < 20 do task.wait(0.2) end
+if conn then pcall(function() conn:Disconnect() end) end
+UzexFilter.HopActive = false
+return failed or (ok and "Timeout" or "Failure")
+end
+UzexFilter.HopTo = HopTo
+local function HopErrorText(reason)
+if reason == "GameFull" then return L("Server đã đầy.", "Server is full.") end
+if reason == "GameEnded" or reason == "GameNotFound" then
+return L("Server đã đóng.", "Server has closed.")
+end
+if reason == "IsTeleporting" then return L("Đang chuyển server rồi, chờ chút.", "Already changing server, please wait.") end
+return L("Không vào được server này.", "Could not join this server.")
+end
 local function JoinJob(job)
 job = tostring(job)
 if job == tostring(game.JobId) then
@@ -8355,12 +8469,65 @@ Notify("Server Hop", L("Bạn đang ở server này rồi.", "You are already in
 return
 end
 Notify("Server Hop", L("Đang vào server ", "Joining server ") .. string.sub(job, 1, 8) .. "...", 3)
-local ok = pcall(function()
-TeleportService:TeleportToPlaceInstance(game.PlaceId, job, LocalPlayer)
-end)
-if not ok then
-Notify("Server Hop", L("Không vào được server này.", "Could not join this server."), 4)
+Notify("Server Hop", HopErrorText(HopTo(job)), 4)
 end
+-- Hỏi feed 1 server còn chỗ (feed giữ chỗ để mọi người không dồn vào cùng server).
+-- Feed bản cũ chưa có /hop/next thì tự chọn từ danh sách. Trả về job, feedLoi
+local function NextServer(eventName, target, skipIds)
+local seen, skip = { [tostring(game.JobId)] = true }, {}
+for i, id in ipairs(skipIds) do
+seen[tostring(id)] = true
+if i > #skipIds - 40 then table.insert(skip, tostring(id)) end
+end
+local path = "/hop/next?place=" .. tostring(game.PlaceId)
+.. "&event=" .. HttpService:UrlEncode(eventName) .. "&job=" .. tostring(game.JobId)
+if eventName == "Weather" then path = path .. "&detail=" .. HttpService:UrlEncode(tostring(target)) end
+if #skip > 0 then path = path .. "&skip=" .. table.concat(skip, ",") end
+local data = FeedCall("GET", path)
+if data then
+if type(data.server) ~= "table" then return nil, false end
+local s = FilterServers({ data.server }, eventName, target)[1]
+if s and not seen[tostring(s.job)] then return tostring(s.job), false end
+end
+local servers = FetchList(eventName)
+if not servers then return nil, true end
+for _, s in ipairs(FilterServers(servers, eventName, target)) do
+if not seen[tostring(s.job)] then return tostring(s.job), false end
+end
+return nil, false
+end
+local retryAt = {}
+-- Thử lần lượt tối đa 4 server. Trả về đãThử, feedLỗi
+local function HopToEvent(eventName, target)
+local tried = false
+for _ = 1, 4 do
+if not Config.AutoHopConfirmed or Config.HopListEvent ~= eventName then return true, false end
+local visited = LoadVisited()
+local skipIds = table.clone(visited.ids)
+for job, at in pairs(retryAt) do
+if os.clock() < at then table.insert(skipIds, job) else retryAt[job] = nil end
+end
+local pick, offline = NextServer(eventName, target, skipIds)
+if not pick then return tried, offline end
+tried = true
+table.insert(visited.ids, pick)
+SaveVisited(visited)
+-- để script tự chạy tiếp ở server mới, kể cả khi tắt Auto Execute
+Config.HopWeatherResumeAt = os.time()
+SaveConfig()
+QueueAutoExecute(false, true)
+Notify("Server Hop", L("Đang vào server ", "Joining server ") .. string.sub(pick, 1, 8) .. "...", 3)
+local reason = HopTo(pick)
+if reason ~= "GameEnded" and reason ~= "GameNotFound" and reason ~= "Unauthorized" then
+-- lỗi tạm thời (đầy, mạng chậm): 1 phút sau được thử lại server này
+table.remove(visited.ids)
+SaveVisited(visited)
+retryAt[pick] = os.clock() + 60
+end
+Notify("Server Hop", HopErrorText(reason) .. L(" Đang thử server khác...", " Trying another server..."), 3)
+task.wait((reason == "Flooded" or reason == "IsTeleporting") and 10 or 1)
+end
+return tried, false
 end
 local listStatus, serverList
 local refreshing = false
@@ -8385,8 +8552,9 @@ for _, s in ipairs(found) do
 local job = tostring(s.job)
 local label = (eventName == "Weather") and ("Weather: " .. tostring(s.detail or target)) or eventName
 table.insert(items, {
-Text = string.format("%s | %d/%d | %s", label, tonumber(s.players) or 0,
-tonumber(s.max) or 0, string.sub(job, 1, 8)),
+Text = string.format("%s | %d/%d | %s%ds | %s", label, tonumber(s.players) or 0,
+tonumber(s.max) or 0, s.confirms and ("✓" .. tostring(s.confirms) .. " | ") or "",
+tonumber(s.age) or 0, string.sub(job, 1, 8)),
 Callback = function() JoinJob(job) end,
 })
 end
@@ -8433,6 +8601,7 @@ Name = "Tự động hop server sự kiện đã xác nhận",
 CurrentValue = Config.AutoHopConfirmed,
 Callback = function(Value)
 Config.AutoHopConfirmed = Value
+if not Value then Config.HopWeatherResumeAt = 0 end
 SaveConfig()
 end
 })
@@ -8448,11 +8617,12 @@ task.spawn(function()
 while true do
 pcall(function()
 task.wait(3)
-if Config.AutoHopConfirmed and not hopping and os.clock() - bootAt > 20
+if Config.AutoHopConfirmed and not UzexFilter.HopActive and os.clock() - bootAt > 20
 and LocalPlayer.Character and game:IsLoaded() then
 local eventName, target = Config.HopListEvent, Config.HopListWeather
 if EventPresent(eventName, target) then
 Config.AutoHopConfirmed = false
+Config.HopWeatherResumeAt = 0
 SaveConfig()
 local flag = Library.Flags["AutoHopConfirmedToggle"]
 if flag and flag.Set then
@@ -8461,33 +8631,16 @@ end
 Notify(eventName .. " Found!", L("Đã dừng tự động hop - ", "Auto hop stopped - ")
 .. eventName .. L(" đang ở đây!", " is here!"), 6)
 elseif os.clock() - lastListFetch > 8 then
+local tried, offline = HopToEvent(eventName, target)
 lastListFetch = os.clock()
-local servers = FetchList(eventName)
-local visited = LoadVisited()
-local seen = {}
-for _, id in ipairs(visited.ids) do seen[tostring(id)] = true end
-local pick
-for _, s in ipairs(servers and FilterServers(servers, eventName, target) or {}) do
-local job = tostring(s.job)
-if job ~= tostring(game.JobId) and not seen[job] then
-pick = job
-break
-end
-end
-if pick then
-table.insert(visited.ids, pick)
-SaveVisited(visited)
-hopping = true
-Notify("Server Hop", L("Đang vào server ", "Joining server ") .. string.sub(pick, 1, 8) .. "...", 3)
-pcall(function()
-TeleportService:TeleportToPlaceInstance(game.PlaceId, pick, LocalPlayer)
-end)
-task.wait(8)
-hopping = false
-elseif os.clock() - lastWaitNote > 30 then
+if not tried and os.clock() - lastWaitNote > 30 then
 lastWaitNote = os.clock()
+if offline then
+Notify("Server Hop", L("Không kết nối được feed, đang thử lại...", "Feed is offline, retrying..."), 4)
+else
 Notify("Server Hop", L("Chưa có server xác nhận cho ", "No confirmed server yet for ")
 .. eventName .. L(", đang chờ...", ", waiting..."), 4)
+end
 end
 end
 end
@@ -8496,23 +8649,29 @@ end
 end)
 task.spawn(function()
 task.wait(25)
+local reported = false
 while true do
 pcall(function()
 if Config.HopFeedReport and LocalPlayer.Character and game:IsLoaded()
-and tostring(game.JobId) ~= "" then
+and tostring(game.JobId) ~= "" and serverType ~= "Private" then -- server riêng thì người khác không vào được
 local okE, events = pcall(CurrentEvents)
-if okE and #events > 0 then
-FeedCall("POST", "/hop/report", {
+-- event vừa hết thì vẫn gửi danh sách rỗng để feed xoá server này sớm
+if okE and (#events > 0 or reported) then
+AddDetails(events)
+local sent = FeedCall("POST", "/hop/report", {
 place = tostring(game.PlaceId),
 job = tostring(game.JobId),
 events = events,
 players = #Players:GetPlayers(),
 max = Players.MaxPlayers,
+ping = PingMs(),
+server = serverType,
 })
+if sent then reported = #events > 0 end
 end
 end
-task.wait(45)
 end)
+task.wait(45)
 end
 end)
 Tabs.Hop:CreateSection("Job ID")
@@ -8533,14 +8692,7 @@ if targetJobId == "" then
 Notify("Job ID", "Hãy nhập Job ID hợp lệ.", 3)
 return
 end
-Notify("Job ID", "Đang vào server " .. targetJobId .. "...", 3)
-task.wait(0.3)
-local ok = pcall(function()
-TeleportService:TeleportToPlaceInstance(game.PlaceId, targetJobId, LocalPlayer)
-end)
-if not ok then
-Notify("Job ID", "Không vào được server này.", 4)
-end
+JoinJob(targetJobId)
 end
 })
 Tabs.Hop:CreateButton({
@@ -11614,7 +11766,14 @@ Duration = 4
 })
 end)
 task.wait(0.5)
-TeleportService:TeleportToPlaceInstance(placeId, targetServer.id, LocalPlayer)
+UzexFilter.HopTo(targetServer.id)
+pcall(function()
+Library:Notify({
+Title = "Đổi máy chủ",
+Content = "Không vào được server này.",
+Duration = 4
+})
+end)
 else
 pcall(function()
 Library:Notify({
@@ -11934,6 +12093,16 @@ end
 overlay.ChildAdded:Connect(function(child)
 if child.Name ~= "ErrorPrompt" then
 return
+end
+-- Hop lỗi (server đầy...) cũng hiện hộp này nhưng vẫn còn trong server: đừng rejoin
+local t0 = os.clock()
+while true do
+if UzexFilter.HopFailAt and os.clock() - UzexFilter.HopFailAt < 4 then
+pcall(function() game:GetService("GuiService"):ClearError() end)
+return
+end
+if not UzexFilter.HopActive or os.clock() - t0 > 1.5 then break end
+task.wait(0.1)
 end
 local reason = ""
 pcall(function()
