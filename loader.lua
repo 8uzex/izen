@@ -90,7 +90,7 @@ local EN_TRANSLATIONS = {
 ["Tăng sáng tối đa"] = "Full Bright", ["Tắt sương mù"] = "Disable Fog", ["Chế độ hiệu năng"] = "Performance Mode",
 ["Bật thông báo"] = "Enable Notifications", ["Thông báo"] = "Notification", ["Đã bật thông báo"] = "Notifications enabled",
 ["Câu cá"] = "Fishing", ["Khóa thanh bắt cá"] = "Lock Catch Bar", ["Tự động thả câu"] = "Auto Cast",
-["Tự động câu cá Boss"] = "Auto Farm Boss", ["Tự động câu cá Secret Boss"] = "Auto Farm Secret Boss", ["Kích hoạt Secret Boss"] = "Secret Boss Activation", ["Chuyển server"] = "Server Hop", ["Tự động kiểm tra trạng thái"] = "Auto Check Status", ["Tự động chuyển server tìm God Spirit"] = "Auto Hop to God Spirit Server", ["Tự động chuyển server tìm Maoshan"] = "Auto Hop to Maoshan Server", ["Tự động chuyển server tìm Taoist"] = "Auto Hop to Taoist Server", ["Chuyển server ngay (God Spirit)"] = "Hop Now (God Spirit)", ["Chuyển server ngay (Maoshan)"] = "Hop Now (Maoshan)", ["Chuyển server ngay (Taoist)"] = "Hop Now (Taoist)", ["Tìm cá"] = "Search Fish", ["Nhiệm vụ"] = "Quests", ["Giả lập"] = "Cosmetics", ["Kiểm tra thời tiết hiện tại"] = "Check Current Weather", ["Cá yêu thích"] = "Favourite Fish", ["Chọn cá"] = "Select Fish", ["Tự động yêu thích cá đã chọn"] = "Auto Favourite Selected Fish", ["Tự động bỏ qua cá"] = "Auto Skip Fish", ["Cá cần bỏ qua"] = "Fishes to Skip", ["Tự động bỏ qua cá đã chọn"] = "Auto Skip Selected Fish", ["Black Tortoise Bloodline - vùng an toàn"] = "Black Tortoise Bloodline - Safe Band",
+["Tự động câu cá Boss"] = "Auto Farm Boss", ["Tự động câu cá Secret Boss"] = "Auto Farm Secret Boss", ["Chuyển server"] = "Server Hop", ["Tự động kiểm tra trạng thái"] = "Auto Check Status", ["Tự động chuyển server tìm God Spirit"] = "Auto Hop to God Spirit Server", ["Tự động chuyển server tìm Maoshan"] = "Auto Hop to Maoshan Server", ["Tự động chuyển server tìm Taoist"] = "Auto Hop to Taoist Server", ["Chuyển server ngay (God Spirit)"] = "Hop Now (God Spirit)", ["Chuyển server ngay (Maoshan)"] = "Hop Now (Maoshan)", ["Chuyển server ngay (Taoist)"] = "Hop Now (Taoist)", ["Tìm cá"] = "Search Fish", ["Nhiệm vụ"] = "Quests", ["Giả lập"] = "Cosmetics", ["Kiểm tra thời tiết hiện tại"] = "Check Current Weather", ["Cá yêu thích"] = "Favourite Fish", ["Chọn cá"] = "Select Fish", ["Tự động yêu thích cá đã chọn"] = "Auto Favourite Selected Fish", ["Tự động bỏ qua cá"] = "Auto Skip Fish", ["Cá cần bỏ qua"] = "Fishes to Skip", ["Tự động bỏ qua cá đã chọn"] = "Auto Skip Selected Fish", ["Black Tortoise Bloodline - vùng an toàn"] = "Black Tortoise Bloodline - Safe Band",
 ["Cách thả câu"] = "Cast Method", ["Độ trễ thả câu"] = "Cast Delay", ["Tự trang bị mồi tốt nhất"] = "Auto Equip Best Bait",
 ["Tự trang bị cần câu"] = "Auto Equip Rod", ["Kỹ năng"] = "Skills", ["Tự động dùng kỹ năng"] = "Auto Use Skills",
 ["Chọn kỹ năng"] = "Select Skills", ["Boss"] = "Boss", ["Chọn chế độ Boss"] = "Select Boss Mode",
@@ -2083,7 +2083,6 @@ UpgradeMethod = "Instant",
 AutoRebirth = false,
 FilterBossFish = false,
 AutoFarmSecretBoss = false,
-AutoSecretBossMode = "Always Active",
 FavoriteFish = "",
 AutoFavoriteFish = false,
 SkipFishList = {},
@@ -2100,7 +2099,7 @@ HopListEvent = "Taoist",
 HopListWeather = "Thunderstorm",
 AutoHopConfirmed = false,
 HopFeedReport = true,
-HopFeedUrl = "",
+HopFeedUrl = "http://78.154.103.15:17017",
 CastDelay = 0.3,
 AutoReel = false,
 AutoMiniGame = false,
@@ -3211,38 +3210,39 @@ end
 return nil
 end
 
+-- Quét getgc chạy NỀN, chia nhỏ (nghỉ mỗi 4000 phần tử) để không làm đơ màn hình
+local gcScanBusy, lastFuncScan = false, -1e9
 local function ScanTrialBossFunctions()
-if not getgcFn or not debugInfo then
-return
-end
+if gcScanBusy or not getgcFn or not debugInfo then return end
+if os.clock() - lastFuncScan < 8 then return end
+lastFuncScan = os.clock()
+gcScanBusy = true
+task.spawn(function()
+pcall(function()
 local ok, list = pcall(getgcFn, false)
-if not ok or type(list) ~= "table" then
-return
-end
+if not ok or type(list) ~= "table" then return end
 for i = 1, #list do
 local v = list[i]
 if type(v) == "function" then
 local okInfo, src, name = pcall(debugInfo, v, "sn")
 if okInfo and type(src) == "string" and string.find(src, "TrialBoss", 1, true) then
-if name == "CameraStep" then
-fnTrialCameraStep = v
-elseif name == "Alive" then
-fnTrialAlive = v
-elseif name == "TimingClick" then
-fnTrialTimingClick = v
-elseif name == "DoClick" then
-fnTrialDoClick = v
-elseif name == "CloseCircle" then
-fnTrialCloseCircle = v
-elseif name == "OnInput" then
-fnTrialOnInput = v
+if name == "CameraStep" then fnTrialCameraStep = v
+elseif name == "Alive" then fnTrialAlive = v
+elseif name == "TimingClick" then fnTrialTimingClick = v
+elseif name == "DoClick" then fnTrialDoClick = v
+elseif name == "CloseCircle" then fnTrialCloseCircle = v
+elseif name == "OnInput" then fnTrialOnInput = v
 end
 end
 end
+if i % 4000 == 0 then task.wait() end
 end
+end)
 if fnTrialTimingClick or fnTrialCameraStep or fnTrialOnInput then
 didScanTrialFuncs = true
 end
+gcScanBusy = false
+end)
 end
 
 local function GetTrialBossSession(now)
@@ -3306,37 +3306,24 @@ end
 end
 end
 
-if not cachedTrialState and getgcFn and (now - lastGcTableScan) >= 1.5 then
+if not cachedTrialState and getgcFn and not gcScanBusy and (now - lastGcTableScan) >= 5 then
 lastGcTableScan = now
+gcScanBusy = true
+task.spawn(function()
+pcall(function()
 local okGc, gcList = pcall(getgcFn, true)
-if okGc and type(gcList) == "table" then
+if not okGc or type(gcList) ~= "table" then return end
 for i = 1, #gcList do
 local v = gcList[i]
-if IsTrialStateTable(v) then
+if type(v) == "table" and IsTrialStateTable(v) then
 cachedTrialState = v
 break
 end
-if type(v) == "function" and not didScanTrialFuncs and debugInfo then
-local okInfo, src, name = pcall(debugInfo, v, "sn")
-if okInfo and type(src) == "string" and string.find(src, "TrialBoss", 1, true) then
-if name == "TimingClick" then
-fnTrialTimingClick = v
-elseif name == "DoClick" then
-fnTrialDoClick = v
-elseif name == "CloseCircle" then
-fnTrialCloseCircle = v
-elseif name == "OnInput" then
-fnTrialOnInput = v
-elseif name == "CameraStep" then
-fnTrialCameraStep = v
+if i % 4000 == 0 then task.wait() end
 end
-end
-end
-end
-if fnTrialTimingClick or fnTrialOnInput then
-didScanTrialFuncs = true
-end
-end
+end)
+gcScanBusy = false
+end)
 end
 
 return cachedTrialState, cachedTrialInputFn
@@ -4198,7 +4185,7 @@ local function StartSprintAnim(char, hum)
 if Sprint.track then return end
 local animator = hum:FindFirstChildOfClass("Animator")
 if not animator then return end
-Sprint.id = Sprint.id or FindSprintAnimId(char)
+if Sprint.id == nil then Sprint.id = FindSprintAnimId(char) or false end
 if not Sprint.id then return end
 local anim = Instance.new("Animation")
 anim.AnimationId = Sprint.id
@@ -4713,7 +4700,17 @@ local raw = string.lower(tostring(obj:GetAttribute("Name") or obj:GetAttribute("
 raw = string.gsub(raw, "%s+", "")
 return string.find(raw, "diaohai", 1, true) ~= nil or string.find(raw, "longdiao", 1, true) ~= nil
 end
+local bossMissUntil = { [true] = 0, [false] = 0 }
+local FindBossTargetRaw
 function FindBossTarget(wantSecret)
+local k = wantSecret and true or false
+-- không thấy boss thì 1 giây sau mới quét lại (đỡ giật khi bật Auto Boss)
+if os.clock() < bossMissUntil[k] then return nil, nil end
+local o, p = FindBossTargetRaw(wantSecret)
+if not o then bossMissUntil[k] = os.clock() + 1 end
+return o, p
+end
+function FindBossTargetRaw(wantSecret)
 local npcFolder = workspace:FindFirstChild("NPC")
 local bossFolder = npcFolder and npcFolder:FindFirstChild("Boss")
 if not wantSecret then
@@ -5181,14 +5178,6 @@ LastProgress = 0,
 LastNotify = "",
 }
 local SecretFarmKeywords = { "secret", "hidden", "mythic", "event", "rare" }
-local SecretFarmWeather = {
-foggy = true,
-["blazing sun"] = true,
-snowy = true,
-windy = true,
-rainy = true,
-thunderstorm = true,
-}
 local SecretFarmNames = {}
 local function SecretFarmHasKeyword(text)
 text = string.lower(tostring(text or ""))
@@ -5199,8 +5188,18 @@ end
 end
 return false
 end
+local BossFarmKeywords = { "boss", "raid", "giant", "king", "lord" }
+local BossFarmNames = {}
+local function BossFarmHasKeyword(text)
+text = string.lower(tostring(text or ""))
+for _, kw in ipairs(BossFarmKeywords) do
+if string.find(text, kw, 1, true) then return true end
+end
+return false
+end
 local function SecretFarmLoadNames()
 local set = {}
+local bset = {}
 pcall(function()
 local rarity = Info:FindFirstChild("FishingAreaRarity")
 if rarity then
@@ -5218,14 +5217,18 @@ if inventory then
 for _, entry in ipairs(inventory:GetChildren()) do
 if entry:IsA("ModuleScript") then
 local ok, data = pcall(require, entry)
-if ok and type(data) == "table" and data.SecretBoss == true then
-set[string.lower(tostring(data.FishName or entry.Name))] = true
+if ok and type(data) == "table" then
+local nm = string.lower(tostring(data.FishName or entry.Name))
+if data.SecretBoss == true then set[nm] = true end
+if data.Boss == true or data.SpecialBoss == true or data.SecretBoss == true then bset[nm] = true end
 end
 end
 end
 end
 end)
+for k in pairs(set) do bset[k] = true end
 SecretFarmNames = set
+BossFarmNames = bset
 end
 task.spawn(function()
 while true do
@@ -5235,46 +5238,27 @@ task.wait(30)
 end)
 end
 end)
-local function SecretFarmGetWeather()
-local weather = "Clear"
-pcall(function()
-local gui = MainGui and MainGui.Parent and MainGui
-or LocalPlayer.PlayerGui:FindFirstChild("MainGui")
-local i1 = gui and gui:FindFirstChild("Info")
-local i2 = i1 and i1:FindFirstChild("Info")
-local w = i2 and i2:FindFirstChild("Weather")
-local v = w and w:FindFirstChild("Value")
-if v then
-local raw = v:IsA("TextLabel") and v.Text or v.Value
-weather = tostring(raw):gsub("Weather:%s*", "")
+-- Secret Boss bật và (không cần thời tiết hoặc đang đúng thời tiết)
+local function SecretOn()
+return Config.AutoFarmSecretBoss == true
 end
-end)
-return weather
-end
+-- Farm boss kiểu nexus: bật khi "Tự động câu cá Boss" hoặc "Tự động câu cá Secret Boss"
 SecretFarmAllowed = function()
-if not Config.AutoFarmSecretBoss then
-return false
-end
-if Config.AutoBoss or Config.AutoSecretBoss then
-return false
-end
-if Config.AutoSecretBossMode ~= "Only When Weather" then
-return true
-end
-local name = string.lower(SecretFarmGetWeather())
-name = name:gsub("^weather:%s*", ""):gsub("^%s+", ""):gsub("%s+$", "")
-return SecretFarmWeather[name] == true
+if Config.AutoBoss or Config.AutoSecretBoss then return false end
+return Config.FilterBossFish == true or SecretOn()
 end
 UzexFilter.SecretFarmAllowed = SecretFarmAllowed
 local function SecretFarmCurrentTarget()
 local current = SecretFarm.CurrentTarget
-local info = { Name = nil, SecretBoss = false }
+local info = { Name = nil, SecretBoss = false, Boss = false }
 if type(current) == "table" then
 info.Name = current.FishName or current.Name or current.fishName
 info.SecretBoss = current.SecretBoss == true
+info.Boss = current.Boss == true or current.SpecialBoss == true or current.SecretBoss == true
 elseif typeof(current) == "Instance" then
 info.Name = current:GetAttribute("FishName") or current.Name
 info.SecretBoss = current:GetAttribute("SecretBoss") == true
+info.Boss = current:GetAttribute("Boss") == true or current:GetAttribute("SpecialBoss") == true or info.SecretBoss
 elseif type(current) == "string" then
 info.Name = current
 end
@@ -5284,6 +5268,7 @@ local entry = fishId and fishes and fishes:FindFirstChild(tostring(fishId))
 if entry then
 info.Name = info.Name or entry:GetAttribute("FishName") or entry.Name
 info.SecretBoss = info.SecretBoss or entry:GetAttribute("SecretBoss") == true
+info.Boss = info.Boss or entry:GetAttribute("Boss") == true or entry:GetAttribute("SpecialBoss") == true or info.SecretBoss
 end
 local fishing = MainGui and MainGui:FindFirstChild("Fishing")
 local bar = fishing and fishing:FindFirstChild("ProgressionBar")
@@ -5293,10 +5278,21 @@ info.Name = label.Text
 end
 return info
 end
-local function SecretFarmIsSecret(info)
-info = info or SecretFarmCurrentTarget()
+local function IsSecretTarget(info)
 local lower = string.lower(tostring(info.Name or ""))
 return info.SecretBoss == true or SecretFarmNames[lower] == true or SecretFarmHasKeyword(lower)
+end
+local function IsBossTarget(info)
+if IsSecretTarget(info) then return true end
+local lower = string.lower(tostring(info.Name or ""))
+return info.Boss == true or BossFarmNames[lower] == true or BossFarmHasKeyword(lower)
+end
+-- giống shouldFarmBossTarget của nexus
+local function SecretFarmIsSecret(info)
+info = info or SecretFarmCurrentTarget()
+if IsSecretTarget(info) then return true, "Secret Boss" end
+if Config.FilterBossFish and IsBossTarget(info) then return true, "Boss" end
+return false, "Normal"
 end
 UzexFilter.SecretFarmShouldLock = function()
 if not SecretFarmAllowed() then return false end
@@ -5375,14 +5371,16 @@ end)
 return false
 end
 local function SecretFarmReel(info)
-if not SecretFarmAllowed() or not SecretFarmIsSecret(info) then return end
-local key = "Secret Boss" .. tostring(info.Name)
+if not SecretFarmAllowed() then return end
+local ok, kind = SecretFarmIsSecret(info)
+if not ok then return end
+local key = kind .. tostring(info.Name)
 if SecretFarm.LastNotify ~= key then
 SecretFarm.LastNotify = key
 pcall(function()
 Library:Notify({
-Title = "Secret Boss",
-Content = "Đang farm Secret Boss: " .. tostring(info.Name or "Unknown"),
+Title = "Boss Farm",
+Content = "Đang farm " .. kind .. ": " .. tostring(info.Name or "Unknown"),
 Duration = 3,
 })
 end)
@@ -5395,22 +5393,8 @@ end)
 end
 end
 task.spawn(function()
-print("[Uzex] Secret Boss farm loop started")
 while true do
 pcall(function()
-if Config.AutoFarmSecretBoss and os.clock() - (SecretFarm.LastDbg or 0) > 10 then
-SecretFarm.LastDbg = os.clock()
-pcall(function()
-local c = LocalPlayer.Character
-local fg = MainGui and MainGui:FindFirstChild("Fishing")
-print(string.format(
-"[Uzex] SecretFarm allowed=%s mode=%s weather=%s rod=%s fishing=%s retractable=%s hooked=%s minigame=%s lastCast=%.1fs ago",
-tostring(SecretFarmAllowed()), tostring(Config.AutoSecretBossMode), tostring(SecretFarmGetWeather()),
-tostring(UzexFilter.HoldingRod()), tostring(c and c:GetAttribute("Fishing")),
-tostring(c and c:GetAttribute("Retractable")), tostring(SecretFarm.HasHooked),
-tostring(fg and fg.Visible), os.clock() - SecretFarm.LastCast))
-end)
-end
 if not SecretFarmAllowed() then
 task.wait(1.5)
 else
@@ -5451,17 +5435,7 @@ end
 end
 else
 SecretFarmReset()
-if UzexFilter.HoldingRod() then
-SecretFarm.NoRodSince = nil
-task.wait(0.1)
 SecretFarmCast()
-else
-SecretFarm.NoRodSince = SecretFarm.NoRodSince or os.clock()
-if os.clock() - SecretFarm.NoRodSince > 3 and os.clock() - (SecretFarm.NoRodNotify or 0) > 20 then
-SecretFarm.NoRodNotify = os.clock()
-Library:Notify({ Title = "Secret Boss", Content = "Hold the fishing rod to start casting", Duration = 3 })
-end
-end
 end
 end)
 end
@@ -5490,7 +5464,6 @@ info = SecretFarmCurrentTarget()
 if SecretFarmIsSecret(info) or (info.Name and info.Name ~= "" and info.Name ~= "???") then break end
 task.wait(0.05)
 end
-print("[Uzex] SecretFarm hooked fish: " .. tostring(info.Name or "unknown"))
 if not SecretFarmIsSecret(info) then
 SecretFarm.PendingCancel = true
 SecretFarmDropFish()
@@ -5950,8 +5923,7 @@ else
 lineOutSince = nil
 end
 end
-local filterOn = Config.FilterBossFish
-and not (Config.AutoBoss or Config.AutoSecretBoss or UzexFilter.SecretFarmAllowed())
+local filterOn = false -- đã thay bằng Boss Farm kiểu nexus
 local curFishId = LocalPlayer:GetAttribute("FishID")
 if filterOn and (isMinigame or curFishId ~= nil) then
 local key = tostring(curFishId or "gui")
@@ -5999,7 +5971,7 @@ cancelStage = 0
 UzexFilter.Skip = false
 end
 if UzexFilter.NeedRod and not UzexFilter.Busy then
-if not Config.FilterBossFish or UzexFilter.HoldingRod() then
+if true then
 UzexFilter.NeedRod = false
 elseif now - (UzexFilter.LastEquip or 0) > 0.3 then
 UzexFilter.LastEquip = now
@@ -6008,7 +5980,7 @@ end
 end
 local secretFarmOn = UzexFilter.SecretFarmAllowed()
 local activeReel = (Config.AutoReel or Config.AutoMiniGame or Config.AutoBoss or Config.AutoSecretBoss) and not UzexFilter.Skip and not UzexFilter.SkippingFish and not secretFarmOn
-local activeCast = (Config.AutoCast or Config.FilterBossFish) and not secretFarmOn
+local activeCast = Config.AutoCast and not secretFarmOn
 and not (UzexFilter.HasPendingEventFish and UzexFilter.HasPendingEventFish())
 local activeSkill = (Config.AutoSkill or Config.AutoBoss or Config.AutoSecretBoss) and not UzexFilter.Skip
 if not isMinigame then
@@ -6067,19 +6039,15 @@ end
 if activeCast and not isMinigame and not UzexFilter.SkippingFish
 and now >= (UzexFilter.NextCastAt or 0) then
 local minCastInterval = (Config.AutoCastMethod == "Instant") and 0.05 or math.clamp(tonumber(Config.CastDelay) or 1, 0, 10)
-if (now - lastMinigameEndTick >= minCastInterval) and (now - lastCastTry >= minCastInterval) then
+if (now - lastMinigameEndTick >= minCastInterval) and (now - lastCastTry >= math.max(minCastInterval, 0.5)) then
 local char = cachedChar
-if char then
-if char:GetAttribute("Type") ~= "Fishing Rod" then
-elseif not char:GetAttribute("Fishing") then
-local hrp = cachedHrp or char:FindFirstChild("HumanoidRootPart")
-if hrp then
+if char and not char:GetAttribute("Fishing") then
+-- Auto cast kiểu nexus: gọi Fishing không kèm vị trí, game tự cầm cần và thả.
+-- Thời điểm thả vẫn theo "Cách thả câu" (Instant / Delay + Độ trễ thả câu).
 lastCastTry = now
 pcall(function()
-FishingEvent:FireServer(hrp.CFrame)
+FishingEvent:FireServer()
 end)
-end
-end
 end
 end
 end
@@ -6783,7 +6751,7 @@ local function AcceptTicketQuest(giver)
 local g = giver or GetTicketQuestGiverPart()
 if not g then return end
 local acceptOption = (Config.TicketQuestMode == "Easy") and "EasyAcceptQuest" or "HardAcceptQuest"
-local acceptIndex = (Config.TicketQuestMode == "Easy") and 1 or 2
+local acceptIndex = 1 -- như nexus: luôn chọn dòng 1, phân biệt bằng Easy/HardAcceptQuest
 local acceptArgs = {
 [1] = "Ticket Quest Giver",
 [2] = acceptIndex,
@@ -6811,29 +6779,37 @@ pcall(StepAutoEquipBestBait, true)
 end
 end)
 end
+local lastQuestStep = 0
 function StepSmartTicketQuest()
 local now = os.clock()
-if now < questCooldownUntil then
-return
-end
+-- như nexus: 5 giây kiểm tra một lần
+if now - lastQuestStep < 5 then return end
+lastQuestStep = now
+if now < questCooldownUntil then return end
 local giver = GetTicketQuestGiverPart()
 if not giver then return end
 local state = GetTicketQuestState()
+local mode = (Config.TicketQuestMode == "Easy") and "Easy Quest" or "Hard Quest"
 if state == "completed" then
-if now - lastTurnInAttempt >= 1.5 then
+-- trả nhiệm vụ xong game bắt chờ 10:00 mới nhận được cái mới
 TurnInTicketQuest(giver)
 AfterTicketClaim()
-task.wait(0.5)
-AcceptTicketQuest(giver)
-end
+questCooldownUntil = os.clock() + 600
+pcall(function() Library:Notify({ Title = "Quest", Content = "Đã trả nhiệm vụ. Chờ 10:00 rồi tự nhận " .. mode, Duration = 4 }) end)
 elseif state == "in_progress" then
 return
 else
-if now >= questCooldownUntil and (now - lastAcceptAttempt >= 2) then
-TurnInTicketQuest(giver)
-task.wait(0.4)
 AcceptTicketQuest(giver)
+task.delay(3, function()
+if GetTicketQuestState() == "none" then
+-- game chưa cho nhận (đang hồi) => chờ 10:00 nếu chưa đọc được thời gian từ game
+if os.clock() >= questCooldownUntil then questCooldownUntil = os.clock() + 600 end
+local left = math.max(0, math.floor(questCooldownUntil - os.clock()))
+pcall(function() Library:Notify({ Title = "Quest", Content = string.format("Chưa nhận được, thử lại sau %d:%02d", left // 60, left % 60), Duration = 4 }) end)
+else
+pcall(function() Library:Notify({ Title = "Quest", Content = "Đã nhận " .. mode, Duration = 2 }) end)
 end
+end)
 end
 end
 pcall(function()
@@ -8051,6 +8027,7 @@ Settings = Window:CreateTab({ Name = "Cài đặt", Icon = "settings" })
 }
 do
 local bootAt = os.clock()
+local hopping = false
 local HOP_FILE = "UZEXHub/server-hop-visited.json"
 local function Notify(title, content, duration)
 pcall(function()
@@ -8262,10 +8239,8 @@ local LIST_EVENTS = { "Taoist", "Maoshan", "Spirit", "Weather", "Vermilion Birdb
 local function IsListEvent(name)
 return table.find(LIST_EVENTS, name) ~= nil
 end
--- Địa chỉ máy chủ chạy hop_feed.py. Đổi máy chủ hoặc cổng thì chỉ sửa dòng này.
-local HOP_FEED_URL = "http://78.154.103.15:15445"
-if Config.HopFeedUrl ~= HOP_FEED_URL then
-Config.HopFeedUrl = HOP_FEED_URL -- thay địa chỉ cũ còn lưu trong máy người chơi
+if string.find(tostring(Config.HopFeedUrl or ""), "ngrok", 1, true) then
+Config.HopFeedUrl = "http://78.154.103.15:17017"
 SaveConfig()
 end
 if not IsListEvent(Config.HopListEvent) then
@@ -8353,7 +8328,7 @@ return false
 end
 local function FetchList(eventName)
 local data = FeedCall("GET", "/hop/list?place=" .. tostring(game.PlaceId)
-.. "&event=" .. HttpService:UrlEncode(eventName) .. "&job=" .. tostring(game.JobId))
+.. "&event=" .. HttpService:UrlEncode(eventName))
 if not data or type(data.servers) ~= "table" then return nil end
 return data.servers
 end
@@ -8373,39 +8348,6 @@ return (tonumber(a.age) or 0) < (tonumber(b.age) or 0)
 end)
 return out
 end
--- Vào một server rồi chờ kết quả. Vào được thì script dừng ở đây luôn,
--- nên hàm này chỉ trả về (tên lỗi) khi KHÔNG vào được.
-local function HopTo(job)
-if UzexFilter.HopActive then return "IsTeleporting" end
-UzexFilter.HopActive = true
-local failed
-local conn
-pcall(function()
-conn = TeleportService.TeleportInitFailed:Connect(function(plr, result)
-if plr == LocalPlayer then
-UzexFilter.HopFailAt = os.clock()
-failed = (typeof(result) == "EnumItem") and result.Name or tostring(result)
-end
-end)
-end)
-local ok = pcall(function()
-TeleportService:TeleportToPlaceInstance(game.PlaceId, tostring(job), LocalPlayer)
-end)
-local t0 = os.clock()
-while ok and not failed and os.clock() - t0 < 20 do task.wait(0.2) end
-if conn then pcall(function() conn:Disconnect() end) end
-UzexFilter.HopActive = false
-return failed or (ok and "Timeout" or "Failure")
-end
-UzexFilter.HopTo = HopTo
-local function HopErrorText(reason)
-if reason == "GameFull" then return L("Server đã đầy.", "Server is full.") end
-if reason == "GameEnded" or reason == "GameNotFound" then
-return L("Server đã đóng.", "Server has closed.")
-end
-if reason == "IsTeleporting" then return L("Đang chuyển server rồi, chờ chút.", "Already changing server, please wait.") end
-return L("Không vào được server này.", "Could not join this server.")
-end
 local function JoinJob(job)
 job = tostring(job)
 if job == tostring(game.JobId) then
@@ -8413,65 +8355,12 @@ Notify("Server Hop", L("Bạn đang ở server này rồi.", "You are already in
 return
 end
 Notify("Server Hop", L("Đang vào server ", "Joining server ") .. string.sub(job, 1, 8) .. "...", 3)
-Notify("Server Hop", HopErrorText(HopTo(job)), 4)
+local ok = pcall(function()
+TeleportService:TeleportToPlaceInstance(game.PlaceId, job, LocalPlayer)
+end)
+if not ok then
+Notify("Server Hop", L("Không vào được server này.", "Could not join this server."), 4)
 end
--- Hỏi feed 1 server còn chỗ (feed giữ chỗ để mọi người không dồn vào cùng server).
--- Feed bản cũ chưa có /hop/next thì tự chọn từ danh sách. Trả về job, feedLoi
-local function NextServer(eventName, target, skipIds)
-local seen, skip = { [tostring(game.JobId)] = true }, {}
-for i, id in ipairs(skipIds) do
-seen[tostring(id)] = true
-if i > #skipIds - 40 then table.insert(skip, tostring(id)) end
-end
-local path = "/hop/next?place=" .. tostring(game.PlaceId)
-.. "&event=" .. HttpService:UrlEncode(eventName) .. "&job=" .. tostring(game.JobId)
-if eventName == "Weather" then path = path .. "&detail=" .. HttpService:UrlEncode(tostring(target)) end
-if #skip > 0 then path = path .. "&skip=" .. table.concat(skip, ",") end
-local data = FeedCall("GET", path)
-if data then
-if type(data.server) ~= "table" then return nil, false end
-local s = FilterServers({ data.server }, eventName, target)[1]
-if s and not seen[tostring(s.job)] then return tostring(s.job), false end
-end
-local servers = FetchList(eventName)
-if not servers then return nil, true end
-for _, s in ipairs(FilterServers(servers, eventName, target)) do
-if not seen[tostring(s.job)] then return tostring(s.job), false end
-end
-return nil, false
-end
-local retryAt = {}
--- Thử lần lượt tối đa 4 server. Trả về đãThử, feedLỗi
-local function HopToEvent(eventName, target)
-local tried = false
-for _ = 1, 4 do
-if not Config.AutoHopConfirmed or Config.HopListEvent ~= eventName then return true, false end
-local visited = LoadVisited()
-local skipIds = table.clone(visited.ids)
-for job, at in pairs(retryAt) do
-if os.clock() < at then table.insert(skipIds, job) else retryAt[job] = nil end
-end
-local pick, offline = NextServer(eventName, target, skipIds)
-if not pick then return tried, offline end
-tried = true
-table.insert(visited.ids, pick)
-SaveVisited(visited)
--- để script tự chạy tiếp ở server mới, kể cả khi tắt Auto Execute
-Config.HopWeatherResumeAt = os.time()
-SaveConfig()
-QueueAutoExecute(false, true)
-Notify("Server Hop", L("Đang vào server ", "Joining server ") .. string.sub(pick, 1, 8) .. "...", 3)
-local reason = HopTo(pick)
-if reason ~= "GameEnded" and reason ~= "GameNotFound" and reason ~= "Unauthorized" then
--- lỗi tạm thời (đầy, mạng chậm): 1 phút sau được thử lại server này
-table.remove(visited.ids)
-SaveVisited(visited)
-retryAt[pick] = os.clock() + 60
-end
-Notify("Server Hop", HopErrorText(reason) .. L(" Đang thử server khác...", " Trying another server..."), 3)
-task.wait((reason == "Flooded" or reason == "IsTeleporting") and 10 or 1)
-end
-return tried, false
 end
 local listStatus, serverList
 local refreshing = false
@@ -8496,9 +8385,8 @@ for _, s in ipairs(found) do
 local job = tostring(s.job)
 local label = (eventName == "Weather") and ("Weather: " .. tostring(s.detail or target)) or eventName
 table.insert(items, {
-Text = string.format("%s | %d/%d | %s%ds | %s", label, tonumber(s.players) or 0,
-tonumber(s.max) or 0, s.confirms and ("✓" .. tostring(s.confirms) .. " | ") or "",
-tonumber(s.age) or 0, string.sub(job, 1, 8)),
+Text = string.format("%s | %d/%d | %s", label, tonumber(s.players) or 0,
+tonumber(s.max) or 0, string.sub(job, 1, 8)),
 Callback = function() JoinJob(job) end,
 })
 end
@@ -8545,7 +8433,6 @@ Name = "Tự động hop server sự kiện đã xác nhận",
 CurrentValue = Config.AutoHopConfirmed,
 Callback = function(Value)
 Config.AutoHopConfirmed = Value
-if not Value then Config.HopWeatherResumeAt = 0 end
 SaveConfig()
 end
 })
@@ -8561,12 +8448,11 @@ task.spawn(function()
 while true do
 pcall(function()
 task.wait(3)
-if Config.AutoHopConfirmed and not UzexFilter.HopActive and os.clock() - bootAt > 20
+if Config.AutoHopConfirmed and not hopping and os.clock() - bootAt > 20
 and LocalPlayer.Character and game:IsLoaded() then
 local eventName, target = Config.HopListEvent, Config.HopListWeather
 if EventPresent(eventName, target) then
 Config.AutoHopConfirmed = false
-Config.HopWeatherResumeAt = 0
 SaveConfig()
 local flag = Library.Flags["AutoHopConfirmedToggle"]
 if flag and flag.Set then
@@ -8575,16 +8461,33 @@ end
 Notify(eventName .. " Found!", L("Đã dừng tự động hop - ", "Auto hop stopped - ")
 .. eventName .. L(" đang ở đây!", " is here!"), 6)
 elseif os.clock() - lastListFetch > 8 then
-local tried, offline = HopToEvent(eventName, target)
 lastListFetch = os.clock()
-if not tried and os.clock() - lastWaitNote > 30 then
+local servers = FetchList(eventName)
+local visited = LoadVisited()
+local seen = {}
+for _, id in ipairs(visited.ids) do seen[tostring(id)] = true end
+local pick
+for _, s in ipairs(servers and FilterServers(servers, eventName, target) or {}) do
+local job = tostring(s.job)
+if job ~= tostring(game.JobId) and not seen[job] then
+pick = job
+break
+end
+end
+if pick then
+table.insert(visited.ids, pick)
+SaveVisited(visited)
+hopping = true
+Notify("Server Hop", L("Đang vào server ", "Joining server ") .. string.sub(pick, 1, 8) .. "...", 3)
+pcall(function()
+TeleportService:TeleportToPlaceInstance(game.PlaceId, pick, LocalPlayer)
+end)
+task.wait(8)
+hopping = false
+elseif os.clock() - lastWaitNote > 30 then
 lastWaitNote = os.clock()
-if offline then
-Notify("Server Hop", L("Không kết nối được feed, đang thử lại...", "Feed is offline, retrying..."), 4)
-else
 Notify("Server Hop", L("Chưa có server xác nhận cho ", "No confirmed server yet for ")
 .. eventName .. L(", đang chờ...", ", waiting..."), 4)
-end
 end
 end
 end
@@ -8593,26 +8496,23 @@ end
 end)
 task.spawn(function()
 task.wait(25)
-local reported = false
 while true do
 pcall(function()
 if Config.HopFeedReport and LocalPlayer.Character and game:IsLoaded()
 and tostring(game.JobId) ~= "" then
 local okE, events = pcall(CurrentEvents)
--- event vừa hết thì vẫn gửi danh sách rỗng để feed xoá server này sớm
-if okE and (#events > 0 or reported) then
-local sent = FeedCall("POST", "/hop/report", {
+if okE and #events > 0 then
+FeedCall("POST", "/hop/report", {
 place = tostring(game.PlaceId),
 job = tostring(game.JobId),
 events = events,
 players = #Players:GetPlayers(),
 max = Players.MaxPlayers,
 })
-if sent then reported = #events > 0 end
 end
 end
-end)
 task.wait(45)
+end)
 end
 end)
 Tabs.Hop:CreateSection("Job ID")
@@ -8633,7 +8533,14 @@ if targetJobId == "" then
 Notify("Job ID", "Hãy nhập Job ID hợp lệ.", 3)
 return
 end
-JoinJob(targetJobId)
+Notify("Job ID", "Đang vào server " .. targetJobId .. "...", 3)
+task.wait(0.3)
+local ok = pcall(function()
+TeleportService:TeleportToPlaceInstance(game.PlaceId, targetJobId, LocalPlayer)
+end)
+if not ok then
+Notify("Job ID", "Không vào được server này.", 4)
+end
 end
 })
 Tabs.Hop:CreateButton({
@@ -10715,6 +10622,7 @@ Name = "Tự động câu cá Boss",
 CurrentValue = Config.FilterBossFish,
 Callback = function(Value)
 Config.FilterBossFish = Value
+if Value then Config.AutoCast = false end
 SaveConfig()
 end
 })
@@ -10727,18 +10635,6 @@ Config.AutoFarmSecretBoss = Value
 if Value then
 Config.AutoCast = false
 end
-SaveConfig()
-end
-})
-Tabs.Fishing:CreateDropdown({
-Flag = "AutoSecretBossModeDropdown",
-Name = "Kích hoạt Secret Boss",
-Options = {"Always Active", "Only When Weather"},
-CurrentOption = Config.AutoSecretBossMode == "Only When Weather" and "Only When Weather" or "Always Active",
-MultipleOptions = false,
-AllowNone = false,
-Callback = function(Value)
-Config.AutoSecretBossMode = Value == "Only When Weather" and Value or "Always Active"
 SaveConfig()
 end
 })
@@ -11718,14 +11614,7 @@ Duration = 4
 })
 end)
 task.wait(0.5)
-UzexFilter.HopTo(targetServer.id)
-pcall(function()
-Library:Notify({
-Title = "Đổi máy chủ",
-Content = "Không vào được server này.",
-Duration = 4
-})
-end)
+TeleportService:TeleportToPlaceInstance(placeId, targetServer.id, LocalPlayer)
 else
 pcall(function()
 Library:Notify({
@@ -12045,16 +11934,6 @@ end
 overlay.ChildAdded:Connect(function(child)
 if child.Name ~= "ErrorPrompt" then
 return
-end
--- Hop lỗi (server đầy...) cũng hiện hộp này nhưng vẫn còn trong server: đừng rejoin
-local t0 = os.clock()
-while true do
-if UzexFilter.HopFailAt and os.clock() - UzexFilter.HopFailAt < 4 then
-pcall(function() game:GetService("GuiService"):ClearError() end)
-return
-end
-if not UzexFilter.HopActive or os.clock() - t0 > 1.5 then break end
-task.wait(0.1)
 end
 local reason = ""
 pcall(function()
