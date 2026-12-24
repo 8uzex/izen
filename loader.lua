@@ -785,10 +785,10 @@ Parent = edge,
 })
 if logoAsset then
 local img = New("ImageLabel", {
-Size = UDim2.fromOffset(26, 26), AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 9, 0.5, 0),
+Size = UDim2.fromOffset(28, 28), AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 6, 0.5, 0),
 BackgroundTransparency = 1, Image = logoAsset, Parent = fab,
 })
-Corner(img, 6)
+Corner(img, 7)
 else
 Label({
 Text = "U", Font = Enum.Font.GothamBold, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Center,
@@ -796,7 +796,7 @@ Size = UDim2.fromOffset(16, 16), AnchorPoint = Vector2.new(0, 0.5), Position = U
 })
 end
 Label({
-Text = "<b>UZEX</b>  Hub", RichText = true, TextSize = 15, TextColor3 = Color3.new(1, 1, 1),
+Text = "<b>UZEX Hub</b>", RichText = true, TextSize = 15, TextColor3 = Color3.new(1, 1, 1),
 Position = UDim2.fromOffset(42, 0), Size = UDim2.new(0, 110, 1, 0), Parent = fab,
 })
 local stat = Instance.new("TextLabel")
