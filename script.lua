@@ -1,5 +1,5 @@
 local API_URL    = "https://uzex.izen-ws.workers.dev"
-local SCRIPT_URL = "https://uzexhuh.izen-ws.workers.dev"
+local SCRIPT_URL = "https://raw.githubusercontent.com/8uzex/izen/refs/heads/main/loader.lua"
 local SAVE_FILE  = "UzexHub_Key.txt"
 local LANGUAGE   = "auto"
 if not game:IsLoaded() then game.Loaded:Wait() end
