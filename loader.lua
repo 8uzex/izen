@@ -81,7 +81,7 @@ local EN_TRANSLATIONS = {
 ["Mua mồi"] = "Buy Bait",
 ["Chọn mồi"] = "Select Bait", ["Số lượng mua"] = "Purchase Amount", ["Độ trễ mua (phút)"] = "Purchase Delay (minutes)",
 ["Tự động mua mồi"] = "Auto Buy Bait", ["Chế tạo mồi"] = "Craft Bait", ["Số lượng chế tạo"] = "Craft Amount",
-["Tự động chế tạo mồi"] = "Auto Craft Bait", ["Chế tạo cần câu"] = "Craft Rod",
+["Tự động chế tạo mồi"] = "Auto Craft Bait", ["Kaitun mồi"] = "Bait Kaitun", ["Mồi cần farm"] = "Bait to farm", ["Kaitun mồi (tự farm nguyên liệu + chế)"] = "Bait Kaitun (farm materials + craft)", ["Tự động chế tạo tất cả mồi"] = "Auto Craft All Bait", ["Chế tạo cần câu"] = "Craft Rod",
 ["Chọn cần câu"] = "Select Rod", ["Tự động chế tạo cần câu"] = "Auto Craft Rod",
 ["ESP người chơi"] = "Player ESP", ["ESP skill"] = "Skill ESP", ["Hiện kỹ năng"] = "Show Skills", ["Hiện vật phẩm"] = "Show Items", ["Khoảng cách tối đa"] = "Max Distance", ["Quét lại hình skill"] = "Rescan Skill Icons", ["Nâng cấp nhân vật"] = "Character Upgrade",
 ["Chọn 2 mục nâng cấp"] = "Select 2 Upgrade Stats", ["Phương thức nâng cấp"] = "Upgrade Method",
@@ -1977,6 +1977,9 @@ AutoBuyBait = false,
 SelectedBait = "",
 BaitAmount = 1,
 AutoCraftBait = false,
+AutoCraftAllBait = false,
+KaitunBait = false,
+KaitunBaitName = "Tất cả",
 SelectedRod = "",
 AutoCraftRod = false,
 SelectedIsland = "",
@@ -2461,6 +2464,7 @@ end
 local UzexFilter -- khai báo ở đây để hàm dưới dùng được
 local function StepAutoTPPos(char)
 if not Config.AutoTPPos or (UzexFilter and UzexFilter.Asking) then return end
+if UzexFilter and UzexFilter.Kaitun and UzexFilter.Kaitun.On() then return end
 if UzexFilter and UzexFilter.InTrial and UzexFilter.InTrial() then return end
 if Config.AutoBoss or Config.AutoSecretBoss then return end
 local targetCF = GetSavedCFrame()
@@ -3425,7 +3429,16 @@ local endAt = tonumber(ck.EndAt) or 0
 if count < need and now <= endAt then
 local remainTime = endAt - now
 local remainClicks = need - count
-local safeCd = (remainTime > remainClicks * (cd + 0.006) + 0.4) and (cd + 0.004) or cd
+-- bấm chậm lại một chút (+0.04s mỗi lần) khi còn đủ thời gian, gần hết giờ thì tăng tốc lại
+local slowCd = cd + 0.04
+local safeCd
+if remainTime > remainClicks * (slowCd + 0.006) + 0.6 then
+safeCd = slowCd
+elseif remainTime > remainClicks * (cd + 0.006) + 0.4 then
+safeCd = cd + 0.004
+else
+safeCd = cd
+end
 if (now - last) >= safeCd and (now - ultraBlockLastClick) >= math.max(safeCd * 0.8, 0.02) then
 ultraBlockLastClick = now
 FireBlockPress(trialState, trialInputFn)
@@ -3434,7 +3447,7 @@ end
 else
 local chargeLbl = clickBtn:FindFirstChild("Charge")
 local chargeTxt = chargeLbl and tostring(chargeLbl.Text or "") or ""
-if chargeTxt ~= "100%" and (now - ultraBlockLastClick) >= 0.035 then
+if chargeTxt ~= "100%" and (now - ultraBlockLastClick) >= 0.06 then
 ultraBlockLastClick = now
 FireBlockPress(nil, nil)
 end
@@ -5154,6 +5167,8 @@ return Config.AutoFarmSecretBoss == true
 end
 SecretFarmAllowed = function()
 if Config.AutoBoss or Config.AutoSecretBoss then return false end
+local kt = UzexFilter.Kaitun
+if kt and kt.On() then return kt.CastOK == true end
 return Config.FilterBossFish == true or SecretOn()
 end
 UzexFilter.SecretFarmAllowed = SecretFarmAllowed
@@ -5198,6 +5213,10 @@ return info.Boss == true or BossFarmNames[lower] == true or BossFarmHasKeyword(l
 end
 local function SecretFarmIsSecret(info)
 info = info or SecretFarmCurrentTarget()
+local kt = UzexFilter.Kaitun
+if kt and kt.On() then
+return kt.Targets[string.lower(tostring(info.Name or ""))] == true, "Nguyên liệu"
+end
 if IsSecretTarget(info) then return true, "Secret Boss" end
 if Config.FilterBossFish and IsBossTarget(info) then return true, "Boss" end
 return false, "Normal"
@@ -5287,7 +5306,7 @@ if SecretFarm.LastNotify ~= key then
 SecretFarm.LastNotify = key
 pcall(function()
 Library:Notify({
-Title = "Boss Farm",
+Title = kind == "Nguyên liệu" and "Kaitun mồi" or "Boss Farm",
 Content = "Đang farm " .. kind .. ": " .. tostring(info.Name or "Unknown"),
 Duration = 3,
 })
@@ -5886,8 +5905,9 @@ task.spawn(UzexFilter.EquipRod, false, "NeedRod (Tự động câu cá Boss)")
 end
 end
 local secretFarmOn = UzexFilter.SecretFarmAllowed()
-local activeReel = (Config.AutoReel or Config.AutoMiniGame or Config.AutoBoss or Config.AutoSecretBoss) and not UzexFilter.Skip and not UzexFilter.SkippingFish and not secretFarmOn
-local activeCast = Config.AutoCast and not secretFarmOn
+local kaitunOn = UzexFilter.Kaitun and UzexFilter.Kaitun.On() and not (Config.AutoBoss or Config.AutoSecretBoss)
+local activeReel = (Config.AutoReel or Config.AutoMiniGame or Config.AutoBoss or Config.AutoSecretBoss) and not UzexFilter.Skip and not UzexFilter.SkippingFish and not secretFarmOn and not kaitunOn
+local activeCast = Config.AutoCast and not secretFarmOn and not kaitunOn
 and not (UzexFilter.HasPendingEventFish and UzexFilter.HasPendingEventFish())
 local activeSkill = (Config.AutoSkill or Config.AutoBoss or Config.AutoSecretBoss) and not UzexFilter.Skip
 if not isMinigame then
@@ -6461,7 +6481,7 @@ end
 task.spawn(function()
 while task.wait(0.5) do
 pcall(function()
-if Config.AutoSell then
+if Config.AutoSell and not (UzexFilter.Kaitun and UzexFilter.Kaitun.On()) then
 local now = os.clock()
 if Config.AutoSellMethod == "When full" or Config.AutoSellMethod == "x2 When full" then
 if now - lastSellTime >= FULL_COOLDOWN then
@@ -7242,6 +7262,466 @@ end
 end
 table.sort(list)
 return list
+end
+-- ===== Tự động chế tạo TẤT CẢ mồi =====
+do
+local itemCache = {}
+local function FindOwned(name)
+local items = PlayerData and PlayerData:FindFirstChild("Items")
+local it = items and items:FindFirstChild(name)
+if not it then
+local c = itemCache[name]
+if c and c.Parent then it = c else
+it = PlayerData and PlayerData:FindFirstChild(name, true)
+itemCache[name] = it
+end
+end
+if not it then return nil end
+if it:IsA("ValueBase") then return tonumber(it.Value) end
+local q = it:FindFirstChild("Quantity") or it:FindFirstChild("Amount") or it:FindFirstChild("Count")
+if q and q:IsA("ValueBase") then return tonumber(q.Value) end
+local a = it:GetAttribute("Quantity") or it:GetAttribute("Amount")
+return tonumber(a)
+end
+-- đọc công thức: { Tên = số } / { {Name=..., Amount=...} } / { "Tên" }
+local function ParseIngredients(ing)
+local out = {}
+if type(ing) == "string" then
+table.insert(out, { ing, 1 })
+elseif type(ing) == "table" then
+for k, v in pairs(ing) do
+if type(k) == "string" and type(v) == "number" then
+table.insert(out, { k, v })
+elseif type(v) == "table" then
+local n = v.Name or v.Item or v.ItemName or v[1]
+local a = v.Amount or v.Quantity or v.Count or v[2] or 1
+if type(n) == "string" then table.insert(out, { n, tonumber(a) or 1 }) end
+elseif type(k) == "number" and type(v) == "string" then
+table.insert(out, { v, 1 })
+end
+end
+end
+return out
+end
+-- số lượng tối đa chế được; nil = không đọc được nguyên liệu
+local function MaxCraft(baitName)
+local folder = Info:FindFirstChild("Bait")
+local mod = folder and folder:FindFirstChild(baitName)
+local data = GetModuleData(mod)
+if not (data and data.Ingredient) then return 0 end
+local list = ParseIngredients(data.Ingredient)
+if #list == 0 then return nil end
+local best = math.huge
+for _, p in ipairs(list) do
+local have = FindOwned(p[1])
+if have == nil then return nil end
+best = math.min(best, math.floor(have / math.max(p[2], 1)))
+end
+return best == math.huge and nil or best
+end
+task.spawn(function()
+while task.wait(3) do
+pcall(function()
+if not Config.AutoCraftAllBait then return end
+for _, name in ipairs(GetCraftableBaits()) do
+if not Config.AutoCraftAllBait then break end
+local n = MaxCraft(name)
+local amt
+if n == nil then
+amt = math.max(1, math.floor(tonumber(Config.BaitAmount) or 1))
+else
+amt = math.min(n, 500)
+end
+if amt >= 1 then
+pcall(function() CraftBaitEvent:FireServer(name, amt) end)
+task.wait(0.3)
+end
+end
+end)
+end
+end)
+end
+-- ===== Kaitun mồi: tự đi farm nguyên liệu (cá) rồi tự chế mồi =====
+do
+local K = { Targets = {}, CastOK = false, Status = "Tắt", NeedMul = {}, Crafting = false, LastTP = 0, LastWaitNotify = 0 }
+UzexFilter.Kaitun = K
+local KT_ISLANDS = {
+["Beginning Isle"] = CFrame.new(-311.57, 8.08, 60.39, -0.11, 0, 0.99, 0, 1, 0, -0.99, 0, -0.11),
+["Bamboo Isle"] = CFrame.new(-1404.80, 8.08, -94.20, -1, 0, 0.07, 0, 1, 0, -0.07, 0, -1),
+["Fallout Isle"] = CFrame.new(76.47, 9.28, 1265.92, -1, 0, 0.01, 0, 1, 0, -0.01, 0, -1),
+["Sovereign Isle"] = CFrame.new(-1254.18, 9.28, 1301.79, -1, 0, -0.07, 0, 1, 0, 0.07, 0, -1),
+["Perch Isle"] = CFrame.new(-38.55, 9.28, -1343.82, 0.99, 0, -0.12, 0, 1, 0, 0.12, 0, 0.99),
+["Frost Isle"] = CFrame.new(-1348.71, 9.28, -1446.51, -1, 0, -0.03, 0, 1, 0, 0.03, 0, -1),
+["Coconut Isle"] = CFrame.new(1431.00, 9.28, -1430.22, -0.17, 0, 0.98, 0, 1, 0, -0.98, 0, -0.17),
+["Amber Isle"] = CFrame.new(1122.07, 9.28, 1414.54, 0.03, 0, 1, 0, 1, 0, -1, 0, 0.03),
+["Battlefield Isle"] = CFrame.new(1706.70, 6.56, 68.73, 0.86, 0, -0.52, 0, 1, 0, 0.52, 0, 0.86),
+["Mistpeak Isle"] = CFrame.new(2549.02, 9.28, -80.77, -0.03, 0, 1, 0, 1, 0, -1, 0, -0.03),
+["World Angler Isle"] = CFrame.new(-2345.67, 9.28, -203.65, -0.09, 0, -1, 0, 1, 0, 1, 0, -0.09),
+["Weather Isle"] = CFrame.new(-2886.12, 6.76, 1199.79, -0.04, 0, -1, 0, 1, 0, 1, 0, -0.04),
+["Mystic Reef Isle"] = CFrame.new(-2561.58, 9.28, -1288.64, -0.07, 0, -1, 0, 1, 0, 1, 0, -0.07),
+}
+-- chỗ câu riêng của vài con (trong đảo)
+local KT_SPOTS = {
+["Crimson Electric Eel"] = Vector3.new(-1311.62, 12.3, -17.86),
+["Heavenpiercer Turtle"] = Vector3.new(1372.05, 12.3, -1458.41),
+}
+-- công thức dự phòng (khi không đọc được dữ liệu game); min/max là cân nặng yêu cầu
+local KT_RECIPES = {
+["Rainbow Bait"] = {
+{ name = "Colossal Tigerfish", amt = 1, min = 3000000, max = 6000000 },
+{ name = "Heavenpiercer Turtle", amt = 1, min = 3000000, max = 6000000 },
+{ name = "Golden Guardian Fish", amt = 1, min = 1000000, max = 3000000 },
+{ name = "Crimson Electric Eel", amt = 1, min = 3000000, max = 4000000 },
+},
+["Frost Bait"] = {
+{ name = "Frost Kingfish", amt = 1, min = 4000000, max = 7000000 },
+{ name = "Ascended Perch", amt = 1, min = 900000, max = 1000000 },
+{ name = "Primordial Kunfish Overlord", amt = 1, min = 1000000, max = 1600000 },
+{ name = "Warbringer Shark", amt = 1, min = 500000, max = 800000 },
+},
+["Intuitive Bait"] = {
+{ name = "Aquatic Fish", amt = 1 }, { name = "Flame Fish", amt = 1 },
+{ name = "Thunder Fish", amt = 1 }, { name = "Wind Fish", amt = 1 },
+},
+["Nameless Bait"] = {
+{ name = "Mountain Fish", amt = 1 }, { name = "Tiger Mirefish", amt = 1 },
+{ name = "Mirage lanternfish", amt = 1 }, { name = "Octoparasitic Fish", amt = 1 },
+},
+["Thunder Bait"] = {
+{ name = "Apollo Swordfish", amt = 1 }, { name = "Killer Sawshark", amt = 1 },
+{ name = "Demon Bladefish", amt = 1 }, { name = "Colossal Bull Shark", amt = 1 },
+},
+}
+local KT_FISH_ISLAND = {
+["Colossal Tigerfish"] = "Battlefield Isle", ["Golden Guardian Fish"] = "Battlefield Isle",
+["Heavenpiercer Turtle"] = "Coconut Isle", ["Crimson Electric Eel"] = "Bamboo Isle",
+["Frost Kingfish"] = "Frost Isle", ["Ascended Perch"] = "Perch Isle",
+["Primordial Kunfish Overlord"] = "Frost Isle", ["Primordial Kunfish"] = "Frost Isle",
+["Warbringer Shark"] = "Coconut Isle", ["Aquatic Fish"] = "Weather Isle",
+["Flame Fish"] = "Weather Isle", ["Thunder Fish"] = "Weather Isle", ["Wind Fish"] = "Weather Isle",
+["Mountain Fish"] = "Mistpeak Isle", ["Tiger Mirefish"] = "Mistpeak Isle",
+["Mirage lanternfish"] = "Mistpeak Isle", ["Octoparasitic Fish"] = "Mistpeak Isle",
+["Apollo Swordfish"] = "Mystic Reef Isle", ["Killer Sawshark"] = "Mystic Reef Isle",
+["Demon Bladefish"] = "Mystic Reef Isle", ["Colossal Bull Shark"] = "Mystic Reef Isle",
+}
+-- con nào chỉ cắn câu khi đúng thời tiết
+local KT_WEATHER = {
+["Frost Kingfish"] = { words = { "snow", "frost" }, island = "Frost Isle", label = "Snowy" },
+["Heavenpiercer Turtle"] = { words = { "fog" }, island = "Coconut Isle", label = "Foggy" },
+["Crimson Electric Eel"] = { words = { "thunder", "storm" }, island = "Bamboo Isle", label = "Thunderstorm" },
+["Aquatic Fish"] = { words = { "rain" }, island = "Weather Isle", label = "Rainy" },
+["Flame Fish"] = { words = { "blazing", "sun" }, island = "Weather Isle", label = "Blazing Sun" },
+["Thunder Fish"] = { words = { "thunder", "storm" }, island = "Weather Isle", label = "Thunderstorm" },
+["Wind Fish"] = { words = { "wind" }, island = "Weather Isle", label = "Windy" },
+["Mirage lanternfish"] = { words = { "fog" }, island = "Mistpeak Isle", label = "Foggy" },
+["Colossal Bull Shark"] = { words = { "thunder", "storm" }, island = "Mystic Reef Isle", label = "Thunderstorm" },
+}
+local function trim(x) return (tostring(x or ""):gsub("^%s*(.-)%s*$", "%1")) end
+local function num(x)
+if type(x) == "number" then return x end
+if type(x) == "string" then return tonumber((x:gsub("[,%s]", ""))) end
+return nil
+end
+-- đọc công thức trong dữ liệu game (Info.Bait[tên].Ingredient)
+local function GameRecipe(bait)
+local folder = Info:FindFirstChild("Bait")
+local data = GetModuleData(folder and folder:FindFirstChild(bait))
+local ing = data and data.Ingredient
+if type(ing) ~= "table" then return nil end
+local out = {}
+for k, v in pairs(ing) do
+local name, amt, mn, mx
+if type(k) == "string" and type(v) == "number" then
+name, amt = k, v
+elseif type(v) == "table" then
+name = (type(k) == "string" and k) or v.Name or v.FishName or v.Fish or v.Item or v[1]
+amt = v.Amount or v.Quantity or v.Count or v.Required or (type(v[2]) == "number" and v[2]) or 1
+mn = v.MinKg or v.MinWeight or v.Min or v.minKg or v.MinimumWeight
+mx = v.MaxKg or v.MaxWeight or v.Max or v.maxKg or v.MaximumWeight
+elseif type(v) == "string" then
+name, amt = v, 1
+end
+if type(name) == "string" and name ~= "" then
+table.insert(out, { name = name, amt = math.max(1, math.floor(num(amt) or 1)), min = num(mn), max = num(mx) })
+end
+end
+return #out > 0 and out or nil
+end
+local recipeCache = {}
+local function Recipe(bait)
+local c = recipeCache[bait]
+if c ~= nil then return c or nil end
+local r = GameRecipe(bait)
+local fb = KT_RECIPES[bait]
+if r and fb then
+for _, it in ipairs(r) do
+for _, f in ipairs(fb) do
+if string.lower(f.name) == string.lower(it.name) and not (it.min or it.max) then
+it.min, it.max = f.min, f.max
+end
+end
+end
+end
+r = r or fb
+recipeCache[bait] = r or false
+return r
+end
+function K.BaitOptions()
+local list, seen = { "Tất cả" }, {}
+for _, b in ipairs(GetCraftableBaits()) do
+if Recipe(b) and not seen[b] then seen[b] = true table.insert(list, b) end
+end
+for b in pairs(KT_RECIPES) do
+if not seen[b] then seen[b] = true table.insert(list, b) end
+end
+return list
+end
+-- đọc cá trong túi: tên + cân nặng (hỗ trợ cả 2 kiểu lưu của game)
+local gsMod = nil
+local function Destring(x)
+if gsMod == nil then
+gsMod = false
+pcall(function()
+local cm = ReplicatedStorage:FindFirstChild("ClientModule")
+local gs = cm and cm:FindFirstChild("GameService")
+if gs then gsMod = require(gs) end
+end)
+end
+if gsMod and type(gsMod.DestringFish) == "function" then
+local ok, r = pcall(gsMod.DestringFish, x)
+if ok and type(r) == "table" then return r end
+end
+return nil
+end
+local entryCache = setmetatable({}, { __mode = "k" })
+local function EntryInfo(e)
+local key = e.Name .. "\0" .. (e:IsA("StringValue") and e.Value or "")
+local c = entryCache[e]
+if c and c.key == key then return c.name, c.kg end
+local noFav = trim(string.split(e.Name, "| Favorite")[1])
+local name = trim(string.split(trim(string.split(noFav, "|")[1]), ",")[1])
+local kg = nil
+local d = Destring(noFav)
+if d and d.FishName then
+name = tostring(d.FishName)
+kg = num(d.Weight or d.Kg or d.KG or d.Mass or d.Size)
+end
+if not kg and e:IsA("StringValue") then
+local parts = string.split(e.Value, "|")
+if #parts >= 2 then kg = num(trim(parts[2])) end
+end
+if not kg then kg = num(e:GetAttribute("Weight") or e:GetAttribute("Kg")) end
+c = { key = key, name = string.lower(name), kg = kg }
+entryCache[e] = c
+return c.name, c.kg
+end
+local function Snapshot()
+local list = {}
+local inv = PlayerData and PlayerData:FindFirstChild("Inventory")
+if inv then
+for _, e in ipairs(inv:GetChildren()) do
+local nm, kg = EntryInfo(e)
+table.insert(list, { nm, kg })
+end
+end
+return list
+end
+local function Have(snap, it)
+local want, n = string.lower(it.name), 0
+for _, f in ipairs(snap) do
+if f[1] == want and (not (it.min and it.max) or f[2] == nil or (f[2] >= it.min and f[2] <= it.max)) then
+n = n + 1
+end
+end
+return n
+end
+local function WeatherNow()
+local w = workspace:GetAttribute("Weather")
+local txt = w ~= nil and tostring(w) or ""
+if txt == "" then
+pcall(function()
+local i1 = MainGui:FindFirstChild("Info")
+local i2 = i1 and i1:FindFirstChild("Info")
+local wf = i2 and i2:FindFirstChild("Weather")
+local v = wf and wf:FindFirstChild("Value")
+if v then txt = (v:IsA("TextLabel") or v:IsA("TextButton")) and v.Text or tostring(v.Value) end
+end)
+end
+return string.lower((txt:gsub("[Ww]eather:%s*", "")))
+end
+local function WeatherOK(w, words)
+for _, word in ipairs(words) do
+if string.find(w, word, 1, true) then return true end
+end
+return false
+end
+local areaMod = nil
+local function IslandFor(name)
+local req = KT_WEATHER[name]
+if req then return req.island end
+if KT_FISH_ISLAND[name] then return KT_FISH_ISLAND[name] end
+if areaMod == nil then
+areaMod = false
+pcall(function()
+local m = Info:FindFirstChild("FishingAreaRarity")
+local d = m and require(m)
+if type(d) == "table" then areaMod = d end
+end)
+end
+if areaMod then
+for island, fish in pairs(areaMod) do
+if KT_ISLANDS[island] and type(fish) == "table" and fish[name] ~= nil then return island end
+end
+end
+local low = string.lower(name)
+for k, v in pairs(KT_FISH_ISLAND) do
+local lk = string.lower(k)
+if string.find(low, lk, 1, true) or string.find(lk, low, 1, true) then return v end
+end
+return nil
+end
+local function SpotFor(name, island)
+local v = KT_SPOTS[name]
+if v then return CFrame.new(v) end
+return island and KT_ISLANDS[island] or nil
+end
+local function Retract()
+local c = LocalPlayer.Character
+local hrp = c and c:FindFirstChild("HumanoidRootPart")
+if c and hrp and c:GetAttribute("Fishing") == true then
+pcall(function() FishingEvent:FireServer(hrp.CFrame) end)
+task.wait(0.25)
+end
+end
+local function Notify(t, d)
+pcall(function() Library:Notify({ Title = "Kaitun mồi", Content = t, Duration = d or 3 }) end)
+end
+function K.On() return Config.KaitunBait == true end
+local function Busy()
+if Config.AutoBoss or Config.AutoSecretBoss then return "đang bật Auto Boss Enzo/Long Điếu Hải" end
+if UzexFilter.InTrial and UzexFilter.InTrial() then return "đang trong Trial" end
+local c = LocalPlayer.Character
+if c and c:GetAttribute("Phase2") == true then return "đang đánh boss" end
+return nil
+end
+local function Craft(bait, rec, mul, make)
+K.Crafting, K.CastOK = true, false
+K.Status = "Đang chế " .. make .. " " .. bait
+pcall(function()
+Retract()
+local before = Snapshot()
+pcall(function() CraftBaitEvent:FireServer(bait, make) end)
+task.wait(2.5)
+local after = Snapshot()
+local used = false
+for _, it in ipairs(rec) do
+if Have(after, it) < Have(before, it) then used = true break end
+end
+if used then
+Notify("Đã chế " .. make .. " " .. bait)
+else
+-- server không nhận => công thức cần nhiều cá hơn, farm thêm rồi thử lại
+K.NeedMul[bait] = math.min(mul * 2, 128)
+Notify(bait .. ": chưa đủ nguyên liệu, farm thêm (cần mỗi loại " .. K.NeedMul[bait] .. " con)", 4)
+end
+end)
+K.Crafting = false
+end
+local function Step()
+if not K.On() then
+K.CastOK = false
+table.clear(K.Targets)
+K.Status = "Tắt"
+return
+end
+if K.Crafting then return end
+local why = Busy()
+if why then
+K.CastOK = false
+K.Status = "Tạm dừng: " .. why
+return
+end
+local c = LocalPlayer.Character
+local hrp = c and c:FindFirstChild("HumanoidRootPart")
+local hum = c and c:FindFirstChildOfClass("Humanoid")
+if not hrp or (hum and hum.Health <= 0) then K.CastOK = false return end
+-- đang kéo cá thì để yên
+if FishingGui and FishingGui.Visible then return end
+local sel = Config.KaitunBaitName or "Tất cả"
+local baits = {}
+if sel == "Tất cả" or sel == "All" then
+for i, b in ipairs(K.BaitOptions()) do if i > 1 then table.insert(baits, b) end end
+else
+baits = { sel }
+end
+local snap = Snapshot()
+local weather = WeatherNow()
+local waits, chosen = {}, nil
+for _, bait in ipairs(baits) do
+local rec = Recipe(bait)
+if rec then
+local mul = K.NeedMul[bait] or 1
+local missing, make = {}, math.huge
+for _, it in ipairs(rec) do
+local have, need = Have(snap, it), it.amt * mul
+make = math.min(make, math.floor(have / need))
+if have < need then table.insert(missing, { it = it, have = have, need = need }) end
+end
+if #missing == 0 then
+task.spawn(Craft, bait, rec, mul, math.clamp(make, 1, 50))
+return
+end
+table.sort(missing, function(a, b) return a.have / a.need < b.have / b.need end)
+for _, m in ipairs(missing) do
+local req = KT_WEATHER[m.it.name]
+if req and not WeatherOK(weather, req.words) then
+waits[req.label] = true
+elseif chosen == nil then
+chosen = { bait = bait, m = m, missing = missing }
+end
+end
+if chosen then break end
+end
+end
+if not chosen then
+K.CastOK = false
+table.clear(K.Targets)
+Retract()
+local labels = {}
+for l in pairs(waits) do table.insert(labels, l) end
+K.Status = #labels > 0 and ("Chờ thời tiết: " .. table.concat(labels, ", ")) or "Không đọc được công thức mồi"
+if os.clock() - K.LastWaitNotify > 30 then
+K.LastWaitNotify = os.clock()
+Notify(K.Status, 4)
+end
+return
+end
+local name = chosen.m.it.name
+local island = IslandFor(name)
+table.clear(K.Targets)
+for _, m in ipairs(chosen.missing) do
+local req = KT_WEATHER[m.it.name]
+if (not req or WeatherOK(weather, req.words)) and IslandFor(m.it.name) == island then
+K.Targets[string.lower(m.it.name)] = true
+end
+end
+K.Targets[string.lower(name)] = true
+K.Status = string.format("%s: farm %s ở %s (%d/%d)", chosen.bait, name, island or "chỗ đang đứng", chosen.m.have, chosen.m.need)
+local spot = SpotFor(name, island)
+if spot and (hrp.Position - spot.Position).Magnitude > 12 then
+K.CastOK = false
+Retract()
+hrp.CFrame = spot
+K.LastTP = os.clock()
+return
+end
+K.CastOK = os.clock() - K.LastTP > 0.6
+end
+task.spawn(function()
+while task.wait(1) do
+pcall(Step)
+end
+end)
 end
 local IslandTargets = {}
 local CanonicalIslandOrder = {
@@ -10241,6 +10721,15 @@ Config.AutoCraftBait = Value
 SaveConfig()
 end
 })
+Tabs.Shop:CreateToggle({
+Flag = "AutoCraftAllBaitToggle",
+Name = "Tự động chế tạo tất cả mồi",
+CurrentValue = Config.AutoCraftAllBait,
+Callback = function(Value)
+Config.AutoCraftAllBait = Value
+SaveConfig()
+end
+})
 Tabs.Shop:CreateButton({
 Name = "Chế tạo mồi",
 Callback = function()
@@ -10249,6 +10738,42 @@ CraftBaitEvent:FireServer(Config.SelectedBait, math.max(1, math.floor(tonumber(C
 end
 end
 })
+Tabs.Shop:CreateSection("Kaitun mồi")
+do
+local kt = UzexFilter.Kaitun
+local opts = kt and kt.BaitOptions() or { "Tất cả" }
+Tabs.Shop:CreateDropdown({
+Flag = "KaitunBaitDropdown",
+Name = "Mồi cần farm",
+Options = opts,
+CurrentOption = Config.KaitunBaitName or "Tất cả",
+MultipleOptions = false,
+AllowNone = false,
+Callback = function(Value)
+Config.KaitunBaitName = Value or "Tất cả"
+SaveConfig()
+end
+})
+Tabs.Shop:CreateToggle({
+Flag = "KaitunBaitToggle",
+Name = "Kaitun mồi (tự farm nguyên liệu + chế)",
+CurrentValue = Config.KaitunBait,
+Callback = function(Value)
+Config.KaitunBait = Value
+SaveConfig()
+if not Value and kt then
+kt.CastOK = false
+table.clear(kt.Targets)
+end
+end
+})
+local status = Tabs.Shop:AddLabel("Trạng thái: Tắt")
+task.spawn(function()
+while task.wait(1) do
+pcall(function() status:Set("Trạng thái: " .. tostring(kt and kt.Status or "")) end)
+end
+end)
+end
 Tabs.Shop:CreateSection("Chế tạo cần câu")
 do
 local rodList = GetCraftableRods()
