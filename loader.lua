@@ -62,12 +62,11 @@ local Library = UzexUI
 Library.Language = "English"
 Library._TextObjects = setmetatable({}, { __mode = "k" })
 local EN_TRANSLATIONS = {
-["Hop thời tiết"] = "Weather Hop", ["Tự động chuyển server tìm thời tiết"] = "Auto Hop Weather",
-["Chọn thời tiết"] = "Select Weather", ["Độ trễ chuyển server"] = "Hop Delay", ["Job ID"] = "Job ID",
+["Job ID"] = "Job ID",
 ["Nhập Job ID..."] = "Enter Job ID...", ["Vào server theo Job ID"] = "Join Job ID",
 ["Sao chép Job ID hiện tại"] = "Copy Current Job ID",
 ["Sự kiện giới hạn"] = "Limited Event", ["Tự động đưa cá"] = "Auto Give Fish", ["Chọn cá boss"] = "Select Boss Fish", ["Tự dịch chuyển tới NPC"] = "Auto Teleport to NPC",
-["UZEX Hub"] = "UZEX Hub", ["Trang chủ"] = "Home", ["Chính"] = "Main",
+["UZEX Hub"] = "UZEX Hub", ["Trang chủ"] = "Home", 
 ["Dịch chuyển"] = "Teleport", ["Cửa hàng"] = "Shop", ["Nâng cấp"] = "Upgrade",
 ["Khác"] = "Misc", ["Cài đặt"] = "Settings", ["Bán cá"] = "Sell Fish",
 ["Tự động bán cá"] = "Auto Sell Fish", ["Cách bán cá #1"] = "Sell Method #1",
@@ -83,14 +82,14 @@ local EN_TRANSLATIONS = {
 ["Tự động mua mồi"] = "Auto Buy Bait", ["Chế tạo mồi"] = "Craft Bait", ["Số lượng chế tạo"] = "Craft Amount",
 ["Tự động chế tạo mồi"] = "Auto Craft Bait", ["Kaitun mồi"] = "Bait Kaitun", ["Mồi cần farm"] = "Bait to farm", ["Kaitun mồi (tự farm nguyên liệu + chế)"] = "Bait Kaitun (farm materials + craft)", ["Tự động chế tạo tất cả mồi"] = "Auto Craft All Bait", ["Chế tạo cần câu"] = "Craft Rod",
 ["Chọn cần câu"] = "Select Rod", ["Tự động chế tạo cần câu"] = "Auto Craft Rod",
-["ESP người chơi"] = "Player ESP", ["ESP skill"] = "Skill ESP", ["Hiện kỹ năng"] = "Show Skills", ["Hiện vật phẩm"] = "Show Items", ["Khoảng cách tối đa"] = "Max Distance", ["Quét lại hình skill"] = "Rescan Skill Icons", ["Nâng cấp nhân vật"] = "Character Upgrade",
+["ESP người chơi"] = "Player ESP", ["ESP skill"] = "Skill ESP", ["Nâng cấp nhân vật"] = "Character Upgrade",
 ["Chọn 2 mục nâng cấp"] = "Select 2 Upgrade Stats", ["Phương thức nâng cấp"] = "Upgrade Method",
 ["Tự động tái sinh"] = "Auto Rebirth", ["Kiểm tra tài nguyên"] = "Check Resources",
 ["Hiển thị"] = "Visuals", ["Giả lập skin"] = "Fake Skin", ["Tên hoặc ID người chơi"] = "Username or User ID", ["Áp dụng skin"] = "Apply Skin", ["Khôi phục skin gốc"] = "Restore Original Skin", ["Giữ skin khi hồi sinh"] = "Keep Skin After Respawn", ["Chống AFK"] = "Anti-AFK", ["Chống quản trị viên"] = "Anti-Admin",
 ["Tăng sáng tối đa"] = "Full Bright", ["Tắt sương mù"] = "Disable Fog", ["Chế độ hiệu năng"] = "Performance Mode",
 ["Bật thông báo"] = "Enable Notifications", ["Thông báo"] = "Notification", ["Đã bật thông báo"] = "Notifications enabled",
 ["Câu cá"] = "Fishing", ["Khóa thanh bắt cá"] = "Lock Catch Bar", ["Tự động thả câu"] = "Auto Cast",
-["Tự động câu cá Boss"] = "Auto Farm Boss", ["Tự động câu cá Secret Boss"] = "Auto Farm Secret Boss", ["Chuyển server"] = "Server Hop", ["Tự động kiểm tra trạng thái"] = "Auto Check Status", ["Tự động chuyển server tìm God Spirit"] = "Auto Hop to God Spirit Server", ["Tự động chuyển server tìm Maoshan"] = "Auto Hop to Maoshan Server", ["Tự động chuyển server tìm Taoist"] = "Auto Hop to Taoist Server", ["Chuyển server ngay (God Spirit)"] = "Hop Now (God Spirit)", ["Chuyển server ngay (Maoshan)"] = "Hop Now (Maoshan)", ["Chuyển server ngay (Taoist)"] = "Hop Now (Taoist)", ["Tìm cá"] = "Search Fish", ["Nhiệm vụ"] = "Quests", ["Giả lập"] = "Cosmetics", ["Kiểm tra thời tiết hiện tại"] = "Check Current Weather", ["Cá yêu thích"] = "Favourite Fish", ["Chọn cá"] = "Select Fish", ["Tự động yêu thích cá đã chọn"] = "Auto Favourite Selected Fish", ["Tự động bỏ qua cá"] = "Auto Skip Fish", ["Cá cần bỏ qua"] = "Fishes to Skip", ["Tự động bỏ qua cá đã chọn"] = "Auto Skip Selected Fish", ["Black Tortoise Bloodline - vùng an toàn"] = "Black Tortoise Bloodline - Safe Band",
+["Tự động câu cá Boss"] = "Auto Farm Boss", ["Tự động câu cá Secret Boss"] = "Auto Farm Secret Boss", ["Chuyển server"] = "Server Hop", ["Tìm cá"] = "Search Fish", ["Nhiệm vụ"] = "Quests", ["Giả lập"] = "Cosmetics", ["Cá yêu thích"] = "Favourite Fish", ["Chọn cá"] = "Select Fish", ["Tự động yêu thích cá đã chọn"] = "Auto Favourite Selected Fish", ["Tự động bỏ qua cá"] = "Auto Skip Fish", ["Cá cần bỏ qua"] = "Fishes to Skip", ["Tự động bỏ qua cá đã chọn"] = "Auto Skip Selected Fish", ["Black Tortoise Bloodline - vùng an toàn"] = "Black Tortoise Bloodline - Safe Band",
 ["Cách thả câu"] = "Cast Method", ["Độ trễ thả câu"] = "Cast Delay", ["Tự trang bị mồi tốt nhất"] = "Auto Equip Best Bait",
 ["Tự trang bị cần câu"] = "Auto Equip Rod", ["Kỹ năng"] = "Skills", ["Tự động dùng kỹ năng"] = "Auto Use Skills",
 ["Chọn kỹ năng"] = "Select Skills", ["Boss"] = "Boss", ["Chọn chế độ Boss"] = "Select Boss Mode",
@@ -100,8 +99,7 @@ local EN_TRANSLATIONS = {
 ["Xóa vị trí"] = "Delete Position", ["Đã xóa vị trí!"] = "Position deleted!",
 ["Mã quà tặng"] = "Gift Codes", ["Nhập tất cả mã"] = "Redeem All Codes", ["Menu tiện ích"] = "Utility Menu",
 ["Mở nâng cấp kỹ năng"] = "Open Skill Upgrade", ["Mở học kỹ năng"] = "Open Skill Learning",
-["Mở giao diện trao đổi"] = "Open Trade UI", ["Mở đặc tính"] = "Open Traits", ["Phím tắt"] = "Hotkeys",
-["Tắt phím tắt"] = "Disable Hotkeys", ["Phím bật bay"] = "Fly Toggle Key", ["Phím bật xuyên vật thể"] = "Noclip Toggle Key",
+["Mở giao diện trao đổi"] = "Open Trade UI", ["Mở đặc tính"] = "Open Traits", 
 ["Máy chủ"] = "Server", ["Vào lại máy chủ"] = "Rejoin Server", ["Đổi máy chủ ít người"] = "Join Low-Population Server",
 ["Tự vào lại"] = "Auto Rejoin", ["Tự vào lại khi mất kết nối"] = "Auto Rejoin on Disconnect",
 ["Thông báo Discord Webhook"] = "Discord Webhook Notifications", ["Thông báo qua Webhook"] = "Webhook Notifications",
@@ -109,8 +107,8 @@ local EN_TRANSLATIONS = {
 ["Ẩn ID"] = "Hide ID", ["ID giả"] = "Fake ID",
 ["Số ID giả"] = "Fake ID Number", ["Ẩn tên"] = "Hide Name", ["Tên giả"] = "Fake Name",
 ["Nội dung tên giả"] = "Fake Name Text", ["Language / Ngôn ngữ"] = "Language / Ngôn ngữ",
-["Tiếng Việt"] = "Tiếng Việt", ["English"] = "English", ["None"] = "None", ["Không có"] = "None",
-["Bật"] = "Enabled", ["Tắt"] = "Disabled", ["Đang tải..."] = "Loading...",
+["Tiếng Việt"] = "Tiếng Việt", ["English"] = "English", ["None"] = "None", 
+["Bật"] = "Enabled", ["Tắt"] = "Disabled", 
 ["Đang tìm máy chủ ít người..."] = "Searching for a low-population server...",
 ["Đang tự động kết nối lại..."] = "Reconnecting automatically...",
 ["Đã lưu URL Webhook."] = "Webhook URL saved.", ["Đây không phải liên kết Discord Webhook."] = "This is not a Discord Webhook URL.",
@@ -118,20 +116,15 @@ local EN_TRANSLATIONS = {
 local EXTRA_EN_TRANSLATIONS = {
 ["Giả lập cần / danh hiệu"] = "Fake Rod / Title", ["Cần giả"] = "Fake Rod", ["Aura cần giả luôn hiện"] = "Always Show Fake Rod Aura", ["Đỏ (R)"] = "Red (R)", ["Xanh lá (G)"] = "Green (G)", ["Xanh dương (B)"] = "Blue (B)", ["Chọn cần giả"] = "Select Fake Rod",
 ["Danh hiệu giả"] = "Fake Title", ["Chọn danh hiệu giả"] = "Select Fake Title", ["Ẩn guild"] = "Hide Guild", ["Làm mới danh sách cần"] = "Refresh Rod List", ["Làm mới danh sách danh hiệu"] = "Refresh Title List",
-["Đã ẩn"] = "Hidden",
 ["Hãy đặt liên kết script trong autoExecPayload trước."] = "Set the script link in autoExecPayload first.",
-["Nhập tên cá..."] = "Enter fish name...",
 ["Bỏ qua cá"] = "Skip Fish",
-["Bộ lọc cá"] = "Fish Filter",
 ["Không đọc được sức chứa túi cá, phương thức này sẽ bán cá mỗi 60 giây."] = "Could not read fish bag capacity; this method will sell fish every 60 seconds.",
 ["Tự trang bị mồi"] = "Auto Equip Bait",
 ["Không tìm thấy mồi trong túi đồ"] = "No bait found in inventory",
 ["Dịch chuyển người chơi"] = "Teleport Player",
-["Không tìm được server phù hợp, thử lại sau."] = "No suitable server found, try again later.",
-["Thời tiết"] = "Weather",
+
 ["không có"] = "none",
-["KHÔNG KHỚP"] = "NO MATCH",
-["KHỚP"] = "MATCH",
+
 ["Hãy nhập Job ID hợp lệ."] = "Enter a valid Job ID.",
 ["Không vào được server này."] = "Could not join this server.",
 ["Nhiệm vụ hàng ngày"] = "Daily Quest",
@@ -164,15 +157,12 @@ local EXTRA_EN_TRANSLATIONS = {
 ["Làm mới danh sách server"] = "Refresh Server List",
 ["Hỏi NPC tìm thánh thú"] = "Ask NPC for Sacred Beasts",
 ["Nhảy tới Chu Tianjiao chừng 1 giây để hỏi rồi về chỗ cũ"] = "Jumps to Chu Tianjiao for about a second, then comes back",
-["Chia sẻ sự kiện server của bạn"] = "Share Your Server Events",
-["Đường dẫn Feed"] = "Feed URL",
-["Dán đường dẫn Feed..."] = "Paste Feed URL...",
+
+
 ["Độ trong suốt giao diện"] = "UI Transparency",
-["Tốc độ bấm nhanh Phật (lần/giây)"] = "Buddha Mash Speed (per sec)", ["Bấm sớm thanh ô xanh (ms)"] = "Green Bar Lead (ms)",
-["Tinh chỉnh mini game Buddha"] = "Buddha Minigame Tuning", ["Cách bấm (Buddha)"] = "Click Method (Buddha)",
-["Tự động"] = "Auto", ["Bấm chuột"] = "Mouse Click", ["Phím E"] = "E Key",
-["Bấm khi vòng còn lớn hơn (%)"] = "Click When Ring Is Within (%)",
-["Ghi log Buddha (F9)"] = "Log Buddha (F9)", ["Quét nút Buddha đang hiện"] = "Scan Buddha Circles",
+
+["Tự động"] = "Auto", 
+
 }
 for vi, en in pairs(EXTRA_EN_TRANSLATIONS) do
 if EN_TRANSLATIONS[vi] == nil then EN_TRANSLATIONS[vi] = en end
@@ -180,18 +170,15 @@ end
 local FRAGMENT_TRANSLATIONS = {
 { "Nâng cấp thất bại: ", "Upgrade failed: " },
 { "Gửi cá cho Noro Derasu chưa thành công (", "Giving the fish to Noro Derasu was not successful (" },
-{ "Đã dừng tự động chuyển server - ", "Auto hop stopped - " },
-{ "! Đã dừng tự động chuyển server.", "! Auto hop stopped." },
-{ " hoặc chạm vào logo để mở lại.", " or tap the logo to show it again." },
+
+
 { " người chơi! Đang dịch chuyển...", " players! Teleporting..." },
-{ "Tự động chuyển server tìm ", "Auto Hop Server to find " },
-{ "Tiếp tục tìm thời tiết: ", "Continuing weather search: " },
+
 { "Không cầm được cá ở ô ", "Could not hold the fish in slot " },
 { "Phát hiện quản trị viên: ", "Admin detected: " },
 { "Đã tìm thấy máy chủ có ", "Found a server with " },
-{ "Đã tìm thấy thời tiết ", "Found weather " },
-{ " đã có trong server này!", " is already in this server!" },
-{ ". Đang chuyển server...", ". Hopping server..." },
+
+
 { " - đang rời máy chủ", " - leaving the server" },
 { "Đang farm Secret Boss: ", "Farming Secret Boss: " },
 { "Nhập tên hoặc ID người chơi trước", "Enter a username or User ID first" },
@@ -203,27 +190,21 @@ local FRAGMENT_TRANSLATIONS = {
 { "Đã khôi phục skin gốc", "Original skin restored" },
 { "Chưa đổi skin nào", "No fake skin is active" },
 { "Đã đổi skin (một số bộ phận chưa khớp, xem console)", "Skin changed (some body parts did not match, see console)" },
-{ "Chuyển server ngay (", "Hop Now (" },
-{ ". Chuyển server sau ", ". Hopping server in " },
+
 { " không tìm thấy!", " not found!" },
-{ "Đã tìm thấy: ", "Found: " },
 { "Đang vào server ", "Joining server " },
 { " đang ở đây!", " is here!" },
-{ "Đọc được: ", "Read: " },
 { "Đang bỏ qua: ", "Skipping: " },
 { "Đã trang bị ", "Equipped " },
 { "Đã sao chép: ", "Copied: " },
-{ "Đã bỏ qua: ", "Skipped: " },
 { "Người chơi ", "Player " },
-{ ". Mục tiêu: ", ". Target: " },
-{ "Không thấy ", "Not seeing " },
-{ "Hiện tại: ", "Current: " },
-{ "KHÔNG KHỚP", "NO MATCH" },
-{ " (bí mật)", " (secret)" },
-{ "Không có ", "No " },
+
+
+
+
+
 { "không có", "none" },
-{ "Nhấn ", "Press " },
-{ "KHỚP", "MATCH" },
+
 }
 for _, pair in ipairs(FRAGMENT_TRANSLATIONS) do
 pair[3] = (pair[1]:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0"))
@@ -317,7 +298,6 @@ Color = color or Theme.Stroke, Thickness = t or 1,
 ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = o,
 })
 end
-local HasBg = false
 local GlassList = setmetatable({}, { __mode = "k" })
 local GlassOpacity = 0.7
 local function Glass(o, k)
@@ -529,10 +509,8 @@ end)
 end
 end
 Tween(introScale, { Scale = FitScale() }, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out))
-HasBg = false
 local bgAsset = LoadBackground(opts.Background)
 if bgAsset then
-HasBg = true
 local bg = New("ImageLabel", {
 Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Image = bgAsset,
 ScaleType = Enum.ScaleType.Crop, Parent = Main,
@@ -1888,7 +1866,6 @@ return UzexUI
 end)()
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
-local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local HttpService = game:GetService("HttpService")
@@ -2676,7 +2653,7 @@ local CENTER_BAR_POS = UDim2.new(0.5, 0, 0.5, 0)
 local isLockingBar = false
 local barPosConn = nil
 local boundBar = nil
-UzexFilter = { Skip = false, Cache = {}, LastNotify = 0, AntiChecked = {} }
+UzexFilter = { Cache = {}, LastNotify = 0, AntiChecked = {} }
 if Config.AutoHopConfirmed and Config.HopAskNpc ~= false then UzexFilter.HoldCast = os.clock() + 12 end -- vừa hop tới: hỏi NPC xong mới thả câu
 UzexFilter.SecretFarmAllowed = function() return false end
 UzexFilter.SecretFarmShouldLock = function() return false end
@@ -2699,7 +2676,7 @@ local function LockFishingBar()
 if isLockingBar then return end
 pcall(UzexFilter.ResolveBar)
 if UzexFilter.SkippingFish and not Config.AutoSkipFish then UzexFilter.SkippingFish = false end
-if UzexFilter.Skip or UzexFilter.SkippingFish then return end
+if UzexFilter.SkippingFish then return end
 if UzexFilter.SecretFarmAllowed() and not UzexFilter.SecretFarmShouldLock() then return end
 if not FishingGui or not FishingGui.Visible or not FishingBar then return end
 if not (Config.AutoReel or Config.AutoMiniGame or Config.AutoBoss or Config.AutoSecretBoss) then return end
@@ -4075,25 +4052,25 @@ local airRatchetY = nil
 local lastRatchetIdx = 1
 local Sprint = { track = nil, conn = nil, animScript = nil, id = nil }
 local function FindSprintAnimId(char)
-local found, from = nil, nil
+local found = nil
 local runFallback = nil
 local function check(inst)
 if found then return end
 local n = string.lower(inst.Name)
 if inst:IsA("Animation") and inst.AnimationId ~= "" and string.find(n, "sprint", 1, true) then
-found, from = inst.AnimationId, inst:GetFullName()
+found = inst.AnimationId
 return
 end
 if not runFallback and inst:IsA("Animation") and inst.AnimationId ~= "" and (n == "run" or n == "running" or n == "runanim" or string.find(n, "run", 1, true) == 1) then
 runFallback = inst.AnimationId
 end
 if inst:IsA("StringValue") and string.find(n, "sprint", 1, true) and string.find(inst.Value, "%d") then
-found, from = inst.Value, inst:GetFullName()
+found = inst.Value
 return
 end
 for k, v in pairs(inst:GetAttributes()) do
 if type(v) == "string" and string.find(string.lower(k), "sprint", 1, true) and string.find(v, "%d") then
-found, from = v, inst:GetFullName() .. "@" .. k
+found = v
 return
 end
 end
@@ -4558,7 +4535,6 @@ UzexFilter.LastToggle = 0
 function UzexFilter.EquipRod(force, reason)
 if UzexFilter.HoldingRod() then return true end
 if UzexFilter.EquipLock then return false end
-if UzexFilter.Busy and not force then return false end
 print("[Uzex] EquipRod requested by: " .. tostring(reason or "unknown"))
 UzexFilter.EquipLock = true
 local ok = false
@@ -4584,50 +4560,6 @@ print("[Uzex] could not equip the rod, Type=" .. tostring(c and c:GetAttribute("
 end
 UzexFilter.EquipLock = false
 return ok
-end
-function UzexFilter.Recycle()
-if UzexFilter.Busy then return end
-UzexFilter.Busy = true
-UzexFilter.NeedRod = true
-task.spawn(function()
-local function toggle()
-UzexFilter.LastToggle = os.clock()
-pcall(function()
-SafeInvoke(ToggleHotbar, 5, "1")
-end)
-end
-local function waitFor(state, maxTime)
-local t = 0
-while UzexFilter.HoldingRod() ~= state and t < maxTime do
-task.wait(0.01)
-t = t + 0.01
-end
-return UzexFilter.HoldingRod() == state
-end
-if UzexFilter.HoldingRod() then
-toggle()
-waitFor(false, 0.6)
-end
-UzexFilter.EquipRod(true, "Recycle (Tự động câu cá Boss)")
-local char = LocalPlayer.Character
-local hrp = char and char:FindFirstChild("HumanoidRootPart")
-if char and hrp and UzexFilter.HoldingRod() then
-local t = 0
-while char:GetAttribute("Fishing") and t < 0.4 do
-task.wait(0.01)
-t = t + 0.01
-end
-if UzexFilter.HoldingRod() and not char:GetAttribute("Fishing") then
-pcall(function()
-FishingEvent:FireServer(hrp.CFrame)
-end)
-end
-end
-if UzexFilter.HoldingRod() then
-UzexFilter.NeedRod = false
-end
-UzexFilter.Busy = false
-end)
 end
 local function IsLongDiaoHaiName(obj)
 local raw = string.lower(tostring(obj:GetAttribute("Name") or obj:GetAttribute("FishName") or obj.Name))
@@ -4706,6 +4638,7 @@ LongDiaoHai = CFrame.new(-2873.62, 32.17, 1337.38, -0.09, 0.00, -1.00, 0.00, 1.0
 local function GetBossFarmCFrame(wantSecret)
 return wantSecret and BossFarmPositions.LongDiaoHai or BossFarmPositions.Enzo
 end
+UzexFilter.GetBossFarmCFrame = GetBossFarmCFrame
 local lastBossActionTick = 0
 function GetButtonLabelText(obj)
 if not obj then return "" end
@@ -5815,10 +5748,6 @@ task.spawn(function()
 local lastCastTry = 0
 local lastSkillTry = 0
 local skillSeqIndex = 1
-local fightAllowed = false
-local fightStart = nil
-local cancelStage = 0
-local fightKey = nil
 local lineOutSince = nil
 local lastReelFire = 0
 while task.wait(0.05) do
@@ -5838,7 +5767,7 @@ do
 local wchar = cachedChar
 local watching = (Config.AutoCast or Config.FilterBossFish or Config.AutoSkipFish)
 and not (Config.AutoBoss or Config.AutoSecretBoss)
-and not UzexFilter.Busy and not UzexFilter.SecretFarmAllowed()
+and not UzexFilter.SecretFarmAllowed()
 if watching and wchar and not isMinigame and wchar:GetAttribute("Fishing") then
 lineOutSince = lineOutSince or now
 if now - lineOutSince > 45 then
@@ -5858,67 +5787,12 @@ else
 lineOutSince = nil
 end
 end
-local filterOn = false -- đã thay bằng Boss Farm kiểu nexus
-local curFishId = LocalPlayer:GetAttribute("FishID")
-if filterOn and (isMinigame or curFishId ~= nil) then
-local key = tostring(curFishId or "gui")
-if key ~= fightKey then
-fightKey = key
-fightStart = now
-fightAllowed = false
-cancelStage = 0
-end
-if not fightAllowed and cancelStage == 0 then
-local isBoss, isSecret, shown, known = UzexFilter.Classify()
-local waited = now - fightStart
-if Config.FilterBossFish and (isBoss or isSecret) then
-fightAllowed = true
-pcall(function()
-Library:Notify({
-Title = "Bộ lọc cá",
-Content = "Đã tìm thấy: " .. (shown ~= "" and shown or "boss fish") .. (isSecret and " (bí mật)" or " (boss)"),
-Duration = 4,
-})
-end)
-elseif (known and waited > 0.15) or waited > 3.0 then
-cancelStage = 1
-if now - UzexFilter.LastNotify > 3 then
-UzexFilter.LastNotify = now
-pcall(function()
-Library:Notify({
-Title = "Bộ lọc cá",
-Content = "Đã bỏ qua: " .. (shown ~= "" and shown or "unknown fish") .. (isSecret and " [secret]" or (isBoss and " [boss]" or " [normal]")),
-Duration = 2,
-})
-end)
-end
-UzexFilter.Recycle()
-end
-elseif cancelStage == 1 and isMinigame and (now - fightStart) > 4 then
-cancelStage = 2
-end
-UzexFilter.Skip = not fightAllowed
-else
-fightAllowed = false
-fightStart = nil
-fightKey = nil
-cancelStage = 0
-UzexFilter.Skip = false
-end
-if UzexFilter.NeedRod and not UzexFilter.Busy then
-if true then
-UzexFilter.NeedRod = false
-elseif now - (UzexFilter.LastEquip or 0) > 0.3 then
-UzexFilter.LastEquip = now
-task.spawn(UzexFilter.EquipRod, false, "NeedRod (Tự động câu cá Boss)")
-end
-end
 local secretFarmOn = UzexFilter.SecretFarmAllowed()
 local kaitunOn = UzexFilter.Kaitun and UzexFilter.Kaitun.On() and not (Config.AutoBoss or Config.AutoSecretBoss)
-local activeReel = (Config.AutoReel or Config.AutoMiniGame or Config.AutoBoss or Config.AutoSecretBoss) and not UzexFilter.Skip and not UzexFilter.SkippingFish and not secretFarmOn and not kaitunOn
+local activeReel = (Config.AutoReel or Config.AutoMiniGame or Config.AutoBoss or Config.AutoSecretBoss) and not UzexFilter.SkippingFish and not secretFarmOn and not kaitunOn
 local activeCast = Config.AutoCast and not secretFarmOn and not kaitunOn
 and not (UzexFilter.HasPendingEventFish and UzexFilter.HasPendingEventFish())
-local activeSkill = (Config.AutoSkill or Config.AutoBoss or Config.AutoSecretBoss) and not UzexFilter.Skip
+local activeSkill = Config.AutoSkill or Config.AutoBoss or Config.AutoSecretBoss
 if not isMinigame then
 skillSeqIndex = 1
 end
@@ -5992,7 +5866,6 @@ end)
 task.spawn(function()
 local GuiService = game:GetService("GuiService")
 local stuckSince, lastFix, gap = nil, 0, 1.5
-local busySince = nil
 local function getParts()
 local pg = LocalPlayer:FindFirstChild("PlayerGui")
 local tg = pg and pg:FindFirstChild("TouchGui")
@@ -6086,8 +5959,6 @@ if hum and hum.PlatformStand then hum.PlatformStand = false end
 end
 end)
 end
-UzexFilter.ControlsStuck = isStuck
-UzexFilter.RestoreControls = restoreControls
 local hookedGui = nil
 local function hookGui()
 local g = FishingGui
@@ -6118,14 +5989,8 @@ end
 while task.wait(0.5) do
 pcall(function()
 hookGui()
-if UzexFilter.Busy then
-busySince = busySince or os.clock()
-else
-busySince = nil
-end
-local busy = UzexFilter.Busy and busySince and os.clock() - busySince < 8
 local inTrial = UzexFilter.InTrial and UzexFilter.InTrial()
-if inMinigame() or busy or inTrial then
+if inMinigame() or inTrial then
 stuckSince = nil
 return
 end
@@ -6179,7 +6044,6 @@ local function shouldKeepShown()
 if not (isTouch or seenShown) then return false end
 if not UzexFilter.HoldingRod() then return false end
 if FishingGui and FishingGui.Visible then return false end
-if UzexFilter.Busy then return false end
 local char = LocalPlayer.Character
 if char and (char:GetAttribute("Fishing") or char:GetAttribute("Retractable")) then
 return false
@@ -6241,7 +6105,7 @@ end)
 end
 end)
 Events:WaitForChild("Slam").OnClientEvent:Connect(function(remote)
-if (Config.AutoMiniGame or Config.AutoReel or Config.AutoBoss or Config.AutoSecretBoss) and not UzexFilter.Skip and remote then
+if (Config.AutoMiniGame or Config.AutoReel or Config.AutoBoss or Config.AutoSecretBoss) and remote then
 task.wait(0.05)
 local handled = false
 pcall(function()
@@ -6268,7 +6132,7 @@ end)
 end
 end)
 Events:WaitForChild("Charge").OnClientEvent:Connect(function(remote)
-if (Config.AutoMiniGame or Config.AutoReel or Config.AutoBoss or Config.AutoSecretBoss) and not UzexFilter.Skip and remote then
+if (Config.AutoMiniGame or Config.AutoReel or Config.AutoBoss or Config.AutoSecretBoss) and remote then
 task.wait(1.05)
 pcall(function()
 local tc = FishingGui and FishingGui:FindFirstChild("TrashCan")
@@ -6634,8 +6498,6 @@ end
 local StepSmartTicketQuest
 do
 local questCooldownUntil = 0
-local lastAcceptAttempt = 0
-local lastTurnInAttempt = 0
 local lastRecordedCooldownText = ""
 local function ParseCooldownSeconds(text)
 if not text or text == "" then return nil end
@@ -6677,7 +6539,6 @@ pcall(function()
 ChooseDialogueOption:FireServer(unpack(turnInArgs))
 end)
 HideTicketDialogueUI()
-lastTurnInAttempt = os.clock()
 end
 local function AcceptTicketQuest(giver)
 local g = giver or GetTicketQuestGiverPart()
@@ -6697,7 +6558,6 @@ pcall(function()
 ChooseDialogueOption:FireServer(unpack(acceptArgs))
 end)
 HideTicketDialogueUI()
-lastAcceptAttempt = os.clock()
 end
 local function AfterTicketClaim()
 task.spawn(function()
@@ -7039,7 +6899,7 @@ function StepAutoEquipBestBait(force)
 if not Config.AutoEquipBestBait and not force then return end
 local now = os.clock()
 if not force and now - lastEquipTime < 2 then return end
-local bestBait, bestRaw, bestLuck, bestCount = GetBestOwnedBait()
+local bestBait, _, bestLuck, bestCount = GetBestOwnedBait()
 if not bestBait or bestCount <= 0 then
 if force then
 pcall(function()
@@ -7326,7 +7186,8 @@ local have = FindOwned(p[1])
 if have == nil then return nil end
 best = math.min(best, math.floor(have / math.max(p[2], 1)))
 end
-return best == math.huge and nil or best
+if best == math.huge then return nil end
+return best
 end
 task.spawn(function()
 while task.wait(3) do
@@ -7609,6 +7470,7 @@ function K.On() return Config.KaitunBait == true end
 local function Busy()
 if Config.AutoBoss or Config.AutoSecretBoss then return "đang bật Auto Boss Enzo/Long Điếu Hải" end
 if UzexFilter.InTrial and UzexFilter.InTrial() then return "đang trong Trial" end
+if UzexFilter.Asking or UzexFilter.HopActive then return "đang hỏi NPC / chuyển server" end
 local c = LocalPlayer.Character
 if c and c:GetAttribute("Phase2") == true then return "đang đánh boss" end
 return nil
@@ -8053,7 +7915,7 @@ end
 end
 end
 elseif string.find(lowerNpc, "longdiaohai") or lowerNpc == "enzo" then
-local safeCF = GetBossFarmCFrame(string.find(lowerNpc, "longdiaohai") ~= nil)
+local safeCF = UzexFilter.GetBossFarmCFrame and UzexFilter.GetBossFarmCFrame(string.find(lowerNpc, "longdiaohai") ~= nil)
 local safeChar = LocalPlayer.Character or cachedChar
 local safeHrp = (safeChar and safeChar:FindFirstChild("HumanoidRootPart")) or cachedHrp
 if safeHrp and safeCF then
@@ -9153,10 +9015,11 @@ local function Blocked() -- nil: đang rảnh, "fishing": chỉ vướng con cá
 local char = LocalPlayer.Character
 local hrp = char and char:FindFirstChild("HumanoidRootPart")
 local hum = char and char:FindFirstChildOfClass("Humanoid")
-if not hrp or not hum or hum.Health <= 0 or UzexFilter.Busy or UzexFilter.HopActive or UzexFilter.InTrial()
+if not hrp or not hum or hum.Health <= 0 or UzexFilter.HopActive or UzexFilter.InTrial()
 or (UzexFilter.WhiteTiger and UzexFilter.WhiteTiger.invoking) or char:GetAttribute("Phase2") == true
 or Config.AutoBoss or Config.AutoSecretBoss or Config.FlyEnabled
-or (UzexFilter.HasPendingEventFish and UzexFilter.HasPendingEventFish()) then return "busy" end
+or (UzexFilter.HasPendingEventFish and UzexFilter.HasPendingEventFish())
+or (UzexFilter.Kaitun and UzexFilter.Kaitun.Crafting) then return "busy" end
 if char:GetAttribute("Fishing") == true or FishingGui.Visible or UzexFilter.SkippingFish then return "fishing" end
 local talk, v = Talk(), hrp.AssemblyLinearVelocity
 if hum.SeatPart or hrp.Anchored or hum.MoveDirection.Magnitude > 0.05 or math.abs(v.X) + math.abs(v.Z) > 3
@@ -10477,7 +10340,7 @@ local function fishGone()
 local _, _, k2 = FindEventFish(targets)
 return k2 ~= key
 end
-local choose = ChooseDialogueOption or Events:FindFirstChild("ChooseDialogueOption")
+local choose = Events:FindFirstChild("ChooseDialogueOption")
 local given = false
 if choose then
 pcall(function()
@@ -11970,7 +11833,7 @@ end
 task.spawn(function()
 while task.wait(0.5) do
 pcall(function()
-if Config.AutoEquipRod and not UzexFilter.Busy and not UzexFilter.NeedRod then
+if Config.AutoEquipRod then
 local char = LocalPlayer.Character
 if char and char:FindFirstChild("HumanoidRootPart")
 and char:GetAttribute("Type") ~= "Fishing Rod"
@@ -14003,7 +13866,6 @@ auraModel, auraAnchor = aura, realAnchor
 end
 local hookedAnimator, animConn
 local lastThrow = 0
-local biteAt = 0
 local function animationsOf(name)
 local folder = ReplicatedStorage:FindFirstChild("Animations")
 return folder and folder:FindFirstChild(name)
@@ -14016,8 +13878,6 @@ for _, a in ipairs(id and all and all:GetDescendants() or {}) do
 if a:IsA("Animation") and a.AnimationId == id then
 if has(a.Name, "throw") then
 lastThrow = os.clock()
-elseif has(a.Name, "pull") or has(a.Name, "reel") or has(a.Name, "catch") then
-biteAt = os.clock()
 end
 break
 end
@@ -14777,7 +14637,6 @@ end
 LocalPlayer.CharacterAdded:Connect(hookCast)
 if LocalPlayer.Character then hookCast(LocalPlayer.Character) end
 local auraHook = { on = false, at = -100, tail = 0.3 }
-local biteBuoy
 do
 local minigame = Events:FindFirstChild("FishingMinigame")
 if minigame then
@@ -14928,7 +14787,6 @@ if d.Name == "Model" and d:IsA("Model") and d.Parent and d.Parent.Parent == fish
 task.defer(function()
 local mine = d.Parent:FindFirstChild("Buoy")
 if mine and mine:IsA("BasePart") and isMyBuoy(mine) then
-biteBuoy, biteAt = d, os.clock()
 pcall(playBiteAnim)
 end
 end)
