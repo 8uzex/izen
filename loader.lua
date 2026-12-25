@@ -162,7 +162,8 @@ local EXTRA_EN_TRANSLATIONS = {
 ["Mục tiêu thời tiết"] = "Weather Target",
 ["Tự động hop server sự kiện đã xác nhận"] = "Auto Hop Confirmed Events",
 ["Làm mới danh sách server"] = "Refresh Server List",
-["Hỏi NPC tìm Vermilion Birdblood"] = "Ask NPC for Vermilion Birdblood",
+["Hỏi NPC tìm thánh thú"] = "Ask NPC for Sacred Beasts",
+["Nhảy tới Chu Tianjiao chừng 1 giây để hỏi rồi về chỗ cũ"] = "Jumps to Chu Tianjiao for about a second, then comes back",
 ["Chia sẻ sự kiện server của bạn"] = "Share Your Server Events",
 ["Đường dẫn Feed"] = "Feed URL",
 ["Dán đường dẫn Feed..."] = "Paste Feed URL...",
@@ -3697,7 +3698,8 @@ return v
 end
 end
 -- Vermilion Birdblood và Black Tortoise Bloodline là boss nằm trong workspace.WorldBoss (hoặc các thư mục boss khác),
--- tên ghi ở Name, ở thuộc tính FishName hoặc ở StringValue FishName bên trong
+-- lúc đang có người câu thì là con cá trong workspace.Fishes.
+-- Tên ghi ở Name, ở thuộc tính FishName hoặc ở StringValue FishName bên trong
 local bossOfName = UzexFilter.ByName(function(name)
 local n = string.gsub(string.lower(tostring(name)), "%A", "")
 return string.find(n, "blacktortoisebloodline", 1, true) and "Black Tortoise Bloodline"
@@ -3722,13 +3724,20 @@ for _, place in ipairs({ { workspace, "WorldBoss" }, { workspace, "Boss" }, { wo
 local folder = place[1] and place[1]:FindFirstChild(place[2])
 for _, d in ipairs(folder and (place[2] == "Fishes" and folder:GetChildren() or folder:GetDescendants()) or {}) do table.insert(list, d) end
 end
+local found = {} -- Fishes xếp cuối, nên có cả hai thì lấy con trong WorldBoss
 for i, d in ipairs(list) do
 local name, inst = SBE.BossOf(d)
-if name and not bosses[name] and not Players:FindFirstChild(d.Name) then bosses[name] = inst end
+if name and not found[name] and not Players:FindFirstChild(d.Name) then found[name] = inst end
 if i % 1500 == 0 then task.wait() end
 end
+bosses = found
 return bosses
 end
+function SBE.IsFish(inst)
+local fishes = workspace:FindFirstChild("Fishes")
+return fishes ~= nil and inst:IsDescendantOf(fishes)
+end
+SBE.Islands = ISLANDS
 UzexFilter.SacredESP = SBE
 task.spawn(function()
 while true do
@@ -7634,7 +7643,7 @@ table.clear(K.Targets)
 K.Status = "Tắt"
 return
 end
-if K.Crafting then return end
+if K.Crafting or UzexFilter.Asking then return end
 local why = Busy()
 if why then
 K.CastOK = false
@@ -8655,14 +8664,15 @@ why = tostring(why or ""):gsub("^.-:%d+: ", "")
 feedWhy = why ~= "" and string.sub(why, 1, 160) or "request"
 return nil
 end
-local NPC_EVENTS = { Taoist = true, Maoshan = true, Spirit = true, ["Vermilion Birdblood"] = true, ["Black Tortoise Bloodline"] = true } -- đứng ở một chỗ
+local BIRD, TURTLE = "Vermilion Birdblood", "Black Tortoise Bloodline"
+local ANY = "Sacred Beast" -- NPC chỉ nói "One of the Four Sacred Beasts", chưa biết là chim hay rùa
+local NPC_EVENTS = { Taoist = true, Maoshan = true, Spirit = true, [BIRD] = true, [TURTLE] = true, [ANY] = true } -- đứng ở một chỗ
 local BEAST_EVENTS = { ["Vermilion Birdblood"] = "vermilion", ["Black Tortoise Bloodline"] = "tortoise" }
 local dirtyAt, dirtyFirst
 local function Touch()
 dirtyAt = os.clock()
 dirtyFirst = dirtyFirst or dirtyAt
 end
-local BIRD, TURTLE = "Vermilion Birdblood", "Black Tortoise Bloodline"
 local known = {} -- NPC đã báo lên feed: tên -> { pos, dist, at }
 local streaming = true
 pcall(function() streaming = workspace.StreamingEnabled end)
@@ -8672,6 +8682,7 @@ local hrp = char and char:FindFirstChild("HumanoidRootPart")
 return hrp and pos and (hrp.Position - pos).Magnitude or nil
 end
 local function SureGone(k)
+if k.fish then return os.clock() - k.at > 90 end -- con cá sổng rồi có thể được câu lại ngay
 if streaming == false or k.bare or os.clock() - k.at > 600 then return true end
 local dist = DistanceTo(k.pos)
 return dist ~= nil and dist < math.max(200, (k.dist or 0) + 50)
@@ -8681,14 +8692,14 @@ do
 local STAY = 600 -- Taoist, Maoshan và Spirit ở lại khoảng 10 phút rồi đi
 local NAMES = { -- chữ trong câu -> event
 { " taoist", "Taoist" }, { " mao ?shan", "Maoshan" }, { " spirits? ", "Spirit" },
-{ " tortoise", "Black Tortoise Bloodline" }, { " vermilion", "Vermilion Birdblood" }, { " birdblood", "Vermilion Birdblood" },
+{ " tortoise", TURTLE }, { " vermilion", BIRD }, { " birdblood", BIRD }, { " sacred beast", ANY },
 }
 local LEFT = { " has left ", " has gone ", " is gone ", " has vanished ", " has disappeared ", " has despawned ", " has departed " }
 local CAME = { " appeared ", " spawned ", " arrived ", " emerged ", " descended ", " awakened ", " awoken ", " has come ", " is here ", " are here ", " s here ", " showed up " }
 local GONE = { " left ", " leav", " gone ", " vanish", " disappear", " despawn", " depart", " expire", " ended ", " defeated ", " slain ", " killed " }
 local GENERAL = { " will ", " soon ", " about to ", " going to ", " next ", " every ", " each ", " any ", " can ", " may ", " if ", " when ", " except ", " chance ", " tip ", " tips " }
 local SOMEONE = { " caught ", " catch", " obtain", " bought ", " purchas", " summon", " unlock", " rolled ", " hooked ", " kg ", " bless", " pray", " reward", " receiv", " quest" }
-local COMMON = " god spirit spirits yellow blue green taoist maoshan merchant black tortoise bloodline vermilion birdblood the has have appeared arrived spawned left isle island beginning bamboo fallout sovereign perch frost coconut amber battlefield mistpeak world angler weather mystic reef "
+local COMMON = " god spirit spirits yellow blue green taoist maoshan merchant black tortoise bloodline vermilion birdblood the has have appeared arrived spawned left isle island beginning bamboo fallout sovereign perch frost coconut amber battlefield mistpeak world angler weather mystic reef one of four sacred beast beasts hurry there before it gets away "
 local function HasAny(text, words)
 for _, w in ipairs(words) do
 if string.find(text, w, 1, true) then return true end
@@ -8720,7 +8731,7 @@ if AboutPlayer(text, t) or (not came and HasAny(t, SOMEONE)) then return nil end
 local got, first = { colors = {}, island = UzexFilter.SacredESP.IslandIn(t) }, nil
 for _, n in ipairs(NAMES) do
 local at = string.find(t, n[1])
-if at and (not first or at < first) then got.event, first = n[2], at end
+if at and (not first or (at < first and n[2] ~= ANY)) then got.event, first = n[2], at end -- ANY xếp cuối: có tên thì lấy tên
 end
 if not got.event then
 return (got.island or foreign or string.find(t, " merchant", 1, true)) and got or nil
@@ -8765,11 +8776,62 @@ table.insert(Chat.lines, { text = Cut(line), key = Cut(key), read = got.kind and
 .. (#got.colors > 0 and table.concat(got.colors, "+") .. " " or "") .. got.event .. (got.island and " @ " .. got.island or "") or nil })
 end
 end
+local function Told(name, island, by) -- có câu báo thánh thú đã ra
+local still = false
+if name == ANY then -- con ở đảo đó đã biết là con nào thì ghi tên con đó
+for _, event in ipairs({ BIRD, TURTLE }) do
+local h, k = Chat.heard[event], known[event]
+local pos = k and k.pos
+if h and (not island or not h.island or h.island == island) then
+name, by, still = event, h.by, true
+elseif pos and (not island or UzexFilter.SacredESP.NearestIsland(pos) == island) then
+name, by, still = event, "WorldBoss", true
+end
+end
+end
+local h = Chat.heard[name]
+local same = h and (not island or not h.island or h.island == island)
+Chat.heard[name] = { event = name, island = island or same and h.island or nil, at = os.clock(), by = by,
+looked = same and h.looked or nil, told = same and h.told or nil }
+if not still then
+known[name] = nil -- lần xuất hiện mới, quên chỗ cũ
+elseif known[name] then
+known[name].at = os.clock()
+end
+return name
+end
+function Chat.Look() -- đảo đang có thánh thú mà chưa biết là con nào, cần ghé xem
+local h = Chat.heard[ANY]
+return h and not h.looked and os.clock() - h.at < STAY and h.island or nil
+end
+function Chat.Waiting() -- sắp ghé xem, chờ một chút sẽ biết con nào
+return Chat.Look() ~= nil and Config.HopAskNpc ~= false and os.clock() - Chat.heard[ANY].at < 40
+end
+function Chat.Tell() -- báo cho người chơi, mỗi con một lần
+if Config.AutoHopConfirmed then return end
+for _, event in ipairs({ BIRD, TURTLE, ANY }) do
+local h = Chat.heard[event]
+if h and h.by and not h.told then
+h.told = true
+Notify(event, (event == ANY and BIRD .. L(" hoặc ", " or ") .. TURTLE .. " " or "")
+.. (h.island and L("đang ở ", "is at ") .. h.island .. "!" or L("đã xuất hiện trong server này!", "has appeared in this server!")), 8)
+end
+end
+end
+Chat.Note = Note
 local function Hear(line, onScreen)
 local got = Chat.Read(line)
 if not got or (onScreen and not got.clear) then return end -- chữ trên màn hình có cả nhiệm vụ, mẹo: chỉ nhận câu nói rõ
 Note(line, got)
 if not got.kind then return end
+if got.event == ANY then
+if got.kind == "start" then
+Told(ANY, got.island, nil)
+else -- nó đi rồi, dù là con nào
+for _, event in ipairs({ BIRD, TURTLE, ANY }) do Forget(event) end
+end
+return Touch()
+end
 for _, color in ipairs(#got.colors > 0 and got.colors or { false }) do
 local name = got.event .. (color and ":" .. color or "")
 local h = Chat.heard[name]
@@ -8797,40 +8859,47 @@ Events:FindFirstChild("Notification").OnClientEvent:Connect(function(text)
 if type(text) == "string" then pcall(HearAll, text, true) end
 end)
 end)
--- NPC Chu Tianjiao biết chim đã ra chưa và ở đảo nào, dù nó ở quá xa nên máy chưa tải hình
+-- NPC Chu Tianjiao biết thánh thú đã ra chưa và ở đảo nào, dù nó ở quá xa nên máy chưa tải hình:
+-- "One of the Four Sacred Beasts has appeared at Battlefield Isle! Hurry there before it gets away!"
 local NOTYET = { " i can feel it ", " approaching ", " don t have any quests ", " maybe you ll find " }
-function Chat.Npc(text)
-text = tostring(text):gsub("<[^>]->", ""):gsub("%s+", " ")
-local t = Words(text)
-local got = { colors = {}, island = UzexFilter.SacredESP.IslandIn(t) }
-local hurry = string.find(t, " hurry ", 1, true) ~= nil
-if hurry and string.find(t, " appeared ", 1, true) then
-got.kind = "start"
-elseif HasAny(t, NOTYET) then
-got.kind = "none"
-elseif hurry and got.island then
-got.kind = "start"
+function Chat.Npc(lines, chu) -- chu = false: NPC khác, chỉ nhận đúng câu báo thánh thú
+local text, t, kind
+for _, line in ipairs(lines) do -- hộp thoại có cả nút bấm, nhiệm vụ: tìm đúng câu cần nghe
+line = tostring(line):gsub("<[^>]->", ""):gsub("%s+", " ")
+local w = Words(line)
+local beast = HasAny(w, { " sacred beast", " tortoise", " vermilion", " birdblood" })
+local hurry, isle = string.find(w, " hurry ", 1, true) ~= nil, UzexFilter.SacredESP.IslandIn(w) ~= nil
+local now
+if string.find(w, " appeared ", 1, true) and ((chu and hurry) or (beast and (hurry or isle))) then
+now = "start"
+elseif chu and HasAny(w, NOTYET) then
+now = "none"
+elseif chu and hurry and isle then
+now = "start"
 end
-local turtle = got.kind == "start" and string.find(t, " tortoise", 1, true) ~= nil
-got.event = turtle and TURTLE or BIRD
-if not AboutPlayer(text, t) then Note("Chu Tianjiao: " .. text, got) end
-if got.kind == "start" then
-local h = Chat.heard[got.event]
-if not h and not UzexFilter.SacredESP.Bosses()[got.event] and not Config.AutoHopConfirmed then
-Notify(got.event, "Chu Tianjiao: " .. (got.island and L("đang ở ", "it is at ") .. got.island .. "!"
-or L("đã xuất hiện trong server này!", "it has appeared in this server!")), 8)
+if not text or (now and not kind) or (now == "start" and kind == "none") then text, t, kind = line, w, now end
 end
-Chat.heard[got.event] = { event = got.event, island = got.island or h and h.island or nil, at = os.clock(), by = "NPC",
-guess = not turtle and not HasAny(t, { " vermilion", " birdblood" }) and not (h and not h.guess) } -- guess: câu không nói tên con nào
-known[got.event] = nil
-elseif got.kind == "none" then
-for _, h in pairs(table.clone(Chat.heard)) do
-if h.by == "NPC" or h.event == BIRD then Forget(h.event, h.color) end
+if not text or (not chu and kind ~= "start") then return nil end
+local got = { colors = {}, kind = kind, island = UzexFilter.SacredESP.IslandIn(t), event = ANY }
+if kind == "start" then
+got.event = string.find(t, " tortoise", 1, true) and TURTLE or HasAny(t, { " vermilion", " birdblood" }) and BIRD or ANY
 end
-if not UzexFilter.SacredESP.Bosses()[BIRD] then known[BIRD], Chat.none = nil, true end
+if not AboutPlayer(text, t) then Note((chu and "Chu Tianjiao: " or "NPC: ") .. text, got) end
+local seen = UzexFilter.SacredESP.Bosses()
+if kind == "start" then
+local name = Told(got.event, got.island, chu and got.event == BIRD and "Dialogue" or "NPC")
+for _, event in ipairs({ BIRD, TURTLE, ANY }) do -- NPC nói về con đang có, nên tin cũ về con khác, đảo khác là hết đúng
+if event ~= name and not seen[event] then Forget(event) end
 end
-if got.kind then Touch() end
-return got.kind
+if not UzexFilter.Asking then Chat.Tell() end
+elseif kind == "none" then
+for _, event in ipairs({ BIRD, TURTLE, ANY }) do
+if not seen[event] then Forget(event) end
+end
+if next(seen) == nil then Chat.none = true end
+end
+if kind then Touch() end
+return kind
 end
 function Chat.IsChu(who)
 local name = typeof(who) == "Instance" and tostring(who:GetAttribute("Name") or "") .. " " .. who.Name or tostring(who or "")
@@ -8846,9 +8915,9 @@ return out
 end
 pcall(function()
 Events:FindFirstChild("StartDialogue").OnClientEvent:Connect(function(name, npc, data)
-if not (Chat.IsChu(name) or Chat.IsChu(npc)) then return end
-Chat.npcAt = os.clock()
-pcall(Chat.Npc, table.concat(Strings(data, {}, 0), " "))
+local chu = Chat.IsChu(name) or Chat.IsChu(npc)
+if chu then Chat.npcAt = os.clock() end
+pcall(Chat.Npc, Strings(data, {}, 0), chu)
 end)
 end)
 function Chat.IslandOf(name)
@@ -8856,10 +8925,18 @@ local h = Chat.heard[name]
 return h and os.clock() - h.at < STAY and h.island or nil
 end
 function Chat.Add(events)
-local here, spirits, turtle = {}, nil, nil
+local here, spirits = {}, nil
+local any = Chat.heard[ANY]
 for _, e in ipairs(events) do
+if any and BEAST_EVENTS[e.event] and not e.sky and (not e.island or not any.island or e.island == any.island) then
+Forget(ANY) -- thấy tận mắt rồi: con NPC báo là con này
+Chat.heard[e.event] = { event = e.event, island = any.island or e.island, at = any.at,
+by = e.by or (e.event == BIRD and any.by and "Dialogue") or "WorldBoss", told = any.told }
+any = nil
+end
+if BEAST_EVENTS[e.event] and not e.sky and Chat.heard[e.event] then Chat.heard[e.event].at = os.clock() end -- đang thấy nó thì tin còn đúng
+if e.event == BIRD and known[BIRD] and known[BIRD].trip and Chat.heard[BIRD] then e.by = Chat.heard[BIRD].by end -- nhờ hỏi Chu Tianjiao mà thấy
 here[e.event] = true
-if e.event == TURTLE then turtle = e end
 e.island = e.island or Chat.IslandOf(e.event)
 for _, g in ipairs(e.spirits or {}) do
 here["Spirit:" .. tostring(g.color)] = true
@@ -8870,9 +8947,8 @@ end
 for name, h in pairs(Chat.heard) do
 if NPC_EVENTS[h.event] then
 local k = known[name]
-if os.clock() - h.at >= STAY or (not here[name] and k and (k.pos or k.bare) and SureGone(k))
-or (h.guess and turtle and not here[name] and (not h.island or not turtle.island or h.island == turtle.island)) then
-Forget(h.event, h.color) -- hết giờ, đã thấy tận mắt mà giờ đứng gần đó không còn, hoặc hóa ra NPC nói con rùa
+if os.clock() - h.at >= STAY or (not here[name] and k and (k.pos or k.bare) and not k.fish and SureGone(k)) then
+Forget(h.event, h.color) -- hết giờ, hoặc đã thấy tận mắt mà giờ đứng gần đó không còn
 elseif not here[name] then
 if h.event ~= "Spirit" then
 table.insert(events, { event = h.event, island = h.island, heard = math.floor(os.clock() - h.at), by = h.by })
@@ -8958,7 +9034,10 @@ local pos, island
 if part then pos, island = Where(inst:IsA("PVInstance") and inst or part) end
 isleOf[inst] = island or isleOf[inst]
 boss[name] = true
-table.insert(events, { event = name, pos = pos, island = isleOf[inst], bare = not part }) -- bare: ở xa nên chưa tải hình
+Chat.seenAt = os.clock()
+local fish = UzexFilter.SacredESP.IsFish(inst)
+table.insert(events, { event = name, pos = pos, island = isleOf[inst], bare = not part, fish = fish, -- bare: ở xa nên chưa tải hình
+by = fish and name == TURTLE and "Fishes" or nil })
 end
 local key = WeatherNow()
 if key then
@@ -9042,7 +9121,8 @@ local ok, ms = pcall(function() return math.floor(LocalPlayer:GetNetworkPing() *
 return ok and ms or nil
 end
 local AskNpc
-do -- nhảy tới chỗ Chu Tianjiao, hỏi, rồi về đúng chỗ cũ. Mất khoảng 1 giây, camera đứng yên
+do -- nhảy tới chỗ Chu Tianjiao, hỏi, rồi về đúng chỗ cũ. Mất khoảng 1 giây, camera đứng yên.
+-- Ông ấy báo có thì ghé đảo đó thêm tối đa 4 giây để xem là chim hay rùa
 local SPOT = CFrame.new(-2569.92, 15.74, -1405.49) -- chỗ ông ấy đứng, ở Mystic Reef Isle
 local EVERY = 480
 local due, fails, missed, freeAt, heldAt = bootAt + 20, 0, 0, nil, nil
@@ -9106,16 +9186,41 @@ local talk, out = Talk(), {}
 for _, d in ipairs(talk and talk.Visible and talk:GetDescendants() or {}) do
 if d:IsA("TextLabel") and d.Visible then table.insert(out, d.Text) end
 end
-return table.concat(out, " ")
+return out
 end
-local function Go() -- true: đã nghe trả lời, false: không hỏi được, nil: đang bận, để lát nữa
+local function LookAround(there) -- đứng ở đảo NPC báo, chờ máy tải hình con thánh thú
+local t0, again = os.clock(), 1
+repeat
+task.wait(0.1)
+if os.clock() - t0 > again then
+again = again + 1
+UzexFilter.SacredESP.Rescan()
+end
+local ok, events = pcall(CurrentEvents) -- thấy là tự ghép với câu của NPC
+for _, e in ipairs(ok and events or {}) do
+if BEAST_EVENTS[e.event] and e.pos and DistanceTo(e.pos) then
+known[e.event] = { pos = e.pos, dist = DistanceTo(e.pos), at = os.clock(), fish = e.fish or nil, trip = true }
+end
+end
+until not Chat.Look() or not there() or os.clock() - t0 > 4
+local h = Chat.heard[ANY]
+if h then
+h.looked = true
+local folder, names = workspace:FindFirstChild("WorldBoss"), {}
+for i, d in ipairs(folder and folder:GetChildren() or {}) do
+if i <= 4 then table.insert(names, d.Name .. (d:GetAttribute("FishName") and "/" .. tostring(d:GetAttribute("FishName")) or "")) end
+end
+Chat.Note("WorldBoss @ " .. h.island .. ": " .. (#names > 0 and table.concat(names, ", ") or "-"), { colors = {}, island = h.island, event = ANY })
+end
+end
+local function Go(look) -- true: đã nghe trả lời, false: không hỏi được, nil: đang bận, để lát nữa. look: khỏi hỏi, chỉ ghé đảo xem
 local prompt = Prompt()
-if not prompt then
+if not prompt and not look then
 if streaming == false then return false end
 pcall(function() LocalPlayer:RequestStreamAroundAsync(SPOT.Position, 3) end)
 prompt = Prompt()
 end
-if Blocked() or (prompt and not prompt.Enabled) then return nil end
+if Blocked() or (not look and prompt and not prompt.Enabled) then return nil end
 local char, cam = LocalPlayer.Character, workspace.CurrentCamera
 local hrp, hum = char:FindFirstChild("HumanoidRootPart"), char:FindFirstChildOfClass("Humanoid")
 local home, view, kind, speed = hrp.CFrame, cam.CFrame, cam.CameraType, hum.WalkSpeed
@@ -9136,8 +9241,9 @@ if g.Parent and not g.Visible then g.Visible = true end
 end
 end
 local windows, hud = Shown(menu), Shown(MainGui)
-local place = prompt and Beside(prompt) or SPOT
-UzexFilter.Asking, UzexFilter.HoldCast = true, t0 + 8
+local function Isle() return CFrame.new(UzexFilter.SacredESP.Islands[Chat.Look()] + Vector3.new(0, 4, 0)) end
+local place = look and Isle() or prompt and Beside(prompt) or SPOT
+UzexFilter.Asking, UzexFilter.HoldCast = true, t0 + 14
 local hold = RunService.Heartbeat:Connect(function()
 if not hrp.Parent or hum.Health <= 0 or UzexFilter.InTrial() then place = nil end
 if not place then return end
@@ -9148,6 +9254,7 @@ end)
 local function Answered() return Chat.npcAt ~= nil and Chat.npcAt >= t0 end
 pcall(function()
 if freeze then cam.CameraType = Enum.CameraType.Scriptable end
+if look then return end
 repeat
 task.wait(0.2) -- cho máy chủ kịp thấy mình đã tới
 prompt = prompt or Prompt()
@@ -9165,8 +9272,9 @@ local t1, last = os.clock(), ""
 repeat
 task.wait(0.05)
 if not Answered() and os.clock() - t1 > 0.5 then -- không nhận được qua remote thì đọc chữ trên hộp thoại
-local text = ReadTalk()
-if #text > 10 and text == last and Chat.Npc(text) then Chat.npcAt = os.clock() end
+local lines = ReadTalk()
+local text = table.concat(lines, " ")
+if #text > 10 and text == last and Chat.Npc(lines, true) then Chat.npcAt = os.clock() end
 last = text
 end
 until Answered() or not place or os.clock() - t1 > 0.9
@@ -9174,6 +9282,13 @@ end
 until Answered() or not place or os.clock() - t0 > 3.5
 end)
 pcall(CloseTalk, done)
+pcall(CurrentEvents) -- có khi đã thấy tên nó từ xa rồi
+if place and Chat.Look() then
+pcall(function()
+place = Isle()
+LookAround(function() pcall(CloseTalk, done) return place end)
+end)
+end
 if place then
 place = home
 local t2 = os.clock()
@@ -9192,6 +9307,8 @@ end
 ShowAgain(windows)
 end)
 UzexFilter.Asking, UzexFilter.HoldCast = false, os.clock() + 0.3
+Chat.Tell()
+Touch()
 task.spawn(function()
 for _ = 1, 20 do -- hộp thoại mở trễ thì vẫn đóng nốt
 task.wait(0.05)
@@ -9203,19 +9320,39 @@ if hum.WalkSpeed == 0 and speed > 0 then hum.WalkSpeed = speed end
 end)
 return Answered()
 end
+local function Settled() -- đang biết con nào ở đảo nào rồi thì khỏi hỏi
+for name, inst in pairs(UzexFilter.SacredESP.Bosses()) do
+if isleOf[inst] or Chat.IslandOf(name) then return true end
+end
+return false
+end
+local function Lost() -- vừa thấy tận mắt mà giờ không thấy nữa, từ lúc đó chưa hỏi lại: hỏi xem nó còn không
+local seen, at = UzexFilter.SacredESP.Bosses(), Chat.seenAt or 0
+for _, event in ipairs({ BIRD, TURTLE }) do
+local k = known[event]
+if k and (k.pos or k.bare) and not k.trip and not seen[event] and os.clock() - at > 20 and Chat.npcAt < at then return true end
+end
+return false
+end
 function AskNpc()
 local now = os.clock()
 local hunting = Config.AutoHopConfirmed
-if Config.HopAskNpc == false or fails >= 3 or serverType == "Private"
-or not (LocalPlayer.Character and game:IsLoaded()) then return end
-if Chat.npcAt then -- hỏi lại chỉ khi đang treo máy câu cá, hoặc để xem con chim đã báo còn không
-if now - Chat.npcAt < EVERY then return end
-if not (hunting or Config.AutoCast or UzexFilter.SecretFarmAllowed() or Chat.heard[BIRD]) then return end
+local idle = hunting or Config.AutoCast or UzexFilter.SecretFarmAllowed() -- đang treo máy
+if Config.HopAskNpc == false or serverType == "Private" or not (LocalPlayer.Character and game:IsLoaded()) then return end
+local look = idle and Chat.Look() -- game báo trong chat mà không nói con nào
+if not look then
+if fails >= 3 then return end
+if Chat.npcAt then -- hỏi lại chỉ khi đang treo máy, hoặc để xem con đã báo còn không
+local on = Chat.heard[BIRD] or Chat.heard[TURTLE] or Chat.heard[ANY]
+if now - Chat.npcAt < (on and idle and EVERY / 2 or EVERY) and not Lost() then return end
+if not (idle or on) then return end
 elseif hunting then -- đang tự hop, không ở lại lâu: hỏi sớm, khoan thả câu
 due = math.min(due, bootAt + 5)
 if now - bootAt < 25 then UzexFilter.HoldCast = now + 0.6 end
 end
-if now < due or UzexFilter.SacredESP.Bosses()[BIRD] then return end
+if Settled() then return end
+end
+if now < due and not (look and missed == 0) then return end
 local why = Blocked()
 freeAt = not why and (freeAt or now) or nil
 if heldAt and (why == "fishing" or now - heldAt > 4) then -- cứ rảnh rồi lại bận: để người ta câu tiếp, lát nữa thử lại
@@ -9227,7 +9364,11 @@ heldAt = heldAt or freeAt
 if why ~= "busy" then UzexFilter.HoldCast = now + 0.6 end -- câu xong con này thì khoan thả tiếp
 if why or now - freeAt < 1 then return end -- vừa câu xong thì chờ 1 giây cho game dọn màn hình
 freeAt, heldAt = nil, nil
-local answer = Go()
+local answer = Go(look)
+if look then
+missed = 0
+return
+end
 if answer then
 fails, missed = 0, 0
 elseif answer == false then
@@ -9240,6 +9381,7 @@ end
 end
 local function EventPresent(eventName, weatherTarget)
 for _, e in ipairs(CurrentEvents()) do
+if e.event == ANY and BEAST_EVENTS[eventName] then return true, e.island, true end -- không biết con nào thì cứ ở lại xem
 if e.event == eventName then
 if eventName ~= "Weather" then return true, e.island or (e.spirits and e.spirits[1].island) end
 return CanonicalWeather(e.detail) == CanonicalWeather(weatherTarget)
@@ -9390,7 +9532,7 @@ local found = FilterServers(servers, eventName, target)
 local items = {}
 for _, s in ipairs(found) do
 local job = tostring(s.job)
-local label = (eventName == "Weather") and ("Weather: " .. tostring(s.detail or target)) or eventName
+local label = (eventName == "Weather") and ("Weather: " .. tostring(s.detail or target)) or eventName .. (s.maybe and "?" or "")
 table.insert(items, {
 Text = string.format("%s | %d/%d | %s%ds | %s", label, tonumber(s.players) or 0,
 tonumber(s.max) or 0, s.confirms and ("✓" .. tostring(s.confirms) .. " | ") or "",
@@ -9448,7 +9590,8 @@ end
 })
 Tabs.Hop:CreateToggle({
 Flag = "HopAskNpcToggle",
-Name = "Hỏi NPC tìm Vermilion Birdblood",
+Name = "Hỏi NPC tìm thánh thú",
+Description = "Nhảy tới Chu Tianjiao chừng 1 giây để hỏi rồi về chỗ cũ",
 CurrentValue = Config.HopAskNpc ~= false,
 Callback = function(Value)
 Config.HopAskNpc = Value
@@ -9471,10 +9614,11 @@ if os.clock() - lastRefresh > 15 and serverList:Shown() then RefreshList() end
 local eventName, target = Config.HopListEvent, Config.HopListWeather
 local age = os.clock() - bootAt
 local first = workspace:GetAttribute("Weather") ~= nil and 4 or 8
-local settle = NPC_EVENTS[eventName] and not (eventName == BIRD and Chat.npcAt) and 20 or 8
-if Config.AutoHopConfirmed and not UzexFilter.HopActive and not UzexFilter.Asking and age > first
+local settle = NPC_EVENTS[eventName] and not (BEAST_EVENTS[eventName] and Chat.npcAt) and 20 or 8
+local looking = UzexFilter.Asking or Chat.Waiting()
+if Config.AutoHopConfirmed and not UzexFilter.HopActive and not looking and age > first
 and LocalPlayer.Character and game:IsLoaded() then
-local function Found(island)
+local function Found(island, maybe)
 Config.AutoHopConfirmed = false
 Config.HopWeatherResumeAt = 0
 SaveConfig()
@@ -9483,17 +9627,18 @@ if flag and flag.Set then
 pcall(flag.Set, flag, false, true)
 end
 island = tostring(island or "")
-Notify(eventName .. " Found!", L("Đã dừng tự động hop - ", "Auto hop stopped - ") .. eventName
+Notify(eventName .. (maybe and "?" or " Found!"), L("Đã dừng tự động hop - ", "Auto hop stopped - ")
+.. (maybe and BIRD .. L(" hoặc ", " or ") .. TURTLE or eventName)
 .. (island ~= "" and L(" đang ở ", " is at ") .. island .. "!" or L(" đang ở đây!", " is here!")), 6)
 end
-local present, island = EventPresent(eventName, target)
+local present, island, maybe = EventPresent(eventName, target)
 if present then
-Found(island)
+Found(island, maybe)
 elseif age > settle and os.clock() - lastListFetch > 4 then
 local tried, offline, here = HopToEvent(eventName, target)
 lastListFetch = os.clock()
 if here then
-Found(here.island)
+Found(here.island, here.maybe)
 elseif not tried and os.clock() - lastWaitNote > 30 then
 lastWaitNote = os.clock()
 if offline then
@@ -9511,10 +9656,17 @@ end)
 local run = string.format("%04x%04x", math.random(0, 65535), math.random(0, 65535))
 local function BuildReport(events)
 local list, here, unsure = {}, {}, {}
-local function Seen(key, pos, bare)
+local function Seen(key, pos, bare, fish)
 here[key] = true
-if pos or not known[key] then known[key] = { pos = pos, dist = DistanceTo(pos), at = os.clock() } end
+local k, dist = known[key], DistanceTo(pos)
+if not k or (pos and not (k.trip and dist and dist > k.dist + 50)) then -- trip: về chỗ cũ rồi, máy sắp gỡ hình nó
+known[key] = { pos = pos, dist = dist, at = os.clock() }
+elseif pos then
+k.at = os.clock()
+end
 if bare then known[key].bare = true end -- thấy được từ xa, nên mất là hết thật
+if pos or bare then known[key].fish = fish or nil end
+if fish then known[key].at = os.clock() end
 end
 for _, e in ipairs(events) do
 local item = { event = e.event, detail = e.detail, island = e.island, heard = e.heard, by = e.by }
@@ -9527,7 +9679,7 @@ item.island, item.heard = g.island, g.heard
 end
 Seen(g.color and "Spirit:" .. g.color or "Spirit", g.pos)
 end
-if NPC_EVENTS[e.event] and e.event ~= "Spirit" and not e.sky then Seen(e.event, e.pos, e.bare) end
+if NPC_EVENTS[e.event] and e.event ~= "Spirit" and not e.sky then Seen(e.event, e.pos, e.bare, e.fish) end
 table.insert(list, item)
 end
 for key, k in pairs(known) do
@@ -9541,7 +9693,7 @@ place = tostring(game.PlaceId),
 job = tostring(game.JobId),
 events = list,
 unsure = #unsure > 0 and unsure or nil,
-none = Chat.none and { BIRD } or nil, -- NPC vừa nói là chưa có
+none = Chat.none and { BIRD, TURTLE } or nil, -- NPC vừa nói là chưa có
 players = #Players:GetPlayers(),
 max = Players.MaxPlayers,
 ping = PingMs(),
@@ -9566,6 +9718,7 @@ local ready = dirtyFirst and (now - dirtyAt >= 0.5 or now - dirtyFirst >= 1.5)
 if not ready and now - lastLook < 3 then return end
 lastLook, dirtyFirst = now, nil
 if not CanReport() then return end
+if UzexFilter.Asking then return Touch() end -- đang đi xem là con nào, về rồi báo một lần cho đúng
 local events = CurrentEvents()
 local sign, gap = SignOf(events), now - lastSend
 if gap > 15 then minGap = 1.5 end
