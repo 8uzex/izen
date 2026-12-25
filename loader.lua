@@ -1,6 +1,3 @@
-local ProtectionConfig = {
-HubName = "UZEX Hub"
-}
 pcall(function()
 local G = (type(getgenv) == "function" and getgenv()) or getfenv(0)
 local function def(name, value)
@@ -32,341 +29,295 @@ prompt:InputHoldEnd()
 end
 end
 end
-local name = (type(identifyexecutor) == "function" and select(1, identifyexecutor())) or "Unknown"
-print(("[Uzex] Executor: %s | file=%s | getconnections=%s | request=%s"):format(
-tostring(name),
-tostring(type(writefile) == "function"),
-tostring(type(getconnections) == "function"),
-tostring(type(G.request) == "function")
-))
 end)
-print(ProtectionConfig.HubName .. " Loaded Successfully!")
-print("[Uzex] build 2026-12-13-r53 (fake rod / title, line 0 stud)")
+print("[Uzex] UZEX Hub 2026-12-25 | " .. tostring(type(identifyexecutor) == "function" and identifyexecutor() or "?")
+.. " | file=" .. tostring(type(writefile) == "function") .. " | getconnections=" .. tostring(type(getconnections) == "function"))
+-- Chạy lại script hoặc đóng hub thì bản đang chạy phải dừng hẳn,
+-- nếu không hai bản cùng thả câu, cùng bán cá và máy nặng gấp đôi
+local Env = type(getgenv) == "function" and getgenv() or _G
+if type(Env.UzexStop) == "function" then pcall(Env.UzexStop) end
+local Threads, OnStop = setmetatable({ [coroutine.running()] = true }, { __mode = "k" }), {}
+local task = table.clone(task)
+for _, name in ipairs({ "spawn", "defer", "delay" }) do
+local raw = task[name]
+task[name] = function(...)
+local thread = raw(...)
+Threads[thread] = true
+return thread
+end
+end
+function Env.UzexStop()
+Env.UzexStop = nil
+local running = {}
+for thread in pairs(Threads) do table.insert(running, thread) end
+for _, fn in ipairs(OnStop) do pcall(fn) end
+for _, thread in ipairs(running) do
+if thread ~= coroutine.running() then pcall(task.cancel, thread) end
+end
+end
 local Library = (function()
-local UzexUI = {}
+local UI = { Language = "English", Flags = {}, NotificationsEnabled = true }
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
+local TextService = game:GetService("TextService")
 local Players = game:GetService("Players")
+local WHITE, BLACK = Color3.new(1, 1, 1), Color3.new(0, 0, 0)
+local BOLD, MEDIUM = Enum.Font.GothamBold, Enum.Font.GothamMedium
 local Theme = {
-Bg = Color3.fromRGB(12, 12, 12),
-Sidebar = Color3.fromRGB(8, 8, 8),
-Element = Color3.fromRGB(24, 24, 24),
-ElementHover = Color3.fromRGB(36, 36, 36),
-Accent = Color3.fromRGB(255, 255, 255),
-OnAccent = Color3.fromRGB(10, 10, 10),
-Text = Color3.fromRGB(240, 240, 240),
-SubText = Color3.fromRGB(140, 140, 140),
-Stroke = Color3.fromRGB(50, 50, 50),
+Card = Color3.fromRGB(23, 23, 25),
+Field = Color3.fromRGB(38, 38, 42),
+Panel = Color3.fromRGB(16, 16, 18),
+Line = Color3.fromRGB(62, 62, 68),
+Text = Color3.fromRGB(242, 242, 244),
+Sub = Color3.fromRGB(172, 172, 180),
+Dark = Color3.fromRGB(12, 12, 12),
 }
-local Library = UzexUI
-Library.Language = "English"
-Library._TextObjects = setmetatable({}, { __mode = "k" })
-local EN_TRANSLATIONS = {
-["Job ID"] = "Job ID",
-["Nhập Job ID..."] = "Enter Job ID...", ["Vào server theo Job ID"] = "Join Job ID",
-["Sao chép Job ID hiện tại"] = "Copy Current Job ID",
-["Sự kiện giới hạn"] = "Limited Event", ["Tự động đưa cá"] = "Auto Give Fish", ["Chọn cá boss"] = "Select Boss Fish", ["Tự dịch chuyển tới NPC"] = "Auto Teleport to NPC",
-["UZEX Hub"] = "UZEX Hub", ["Trang chủ"] = "Home", 
-["Dịch chuyển"] = "Teleport", ["Cửa hàng"] = "Shop", ["Nâng cấp"] = "Upgrade",
-["Khác"] = "Misc", ["Cài đặt"] = "Settings", ["Bán cá"] = "Sell Fish",
+-- ===== Hai ngôn ngữ: tiếng Việt (chữ gốc) = tiếng Anh =====
+local EN = {
+-- các mục và nhóm
+["Trang chủ"] = "Home", ["Câu cá"] = "Fishing", ["Nhiệm vụ"] = "Quests", ["Sự kiện giới hạn"] = "Limited Event",
+["Dịch chuyển"] = "Teleport", ["Chuyển server"] = "Server Hop", ["Cửa hàng"] = "Shop", ["Nâng cấp"] = "Upgrade",
+["Khác"] = "Misc", ["Cài đặt"] = "Settings", ["Chung"] = "General", ["Giao diện"] = "Interface", ["Di chuyển"] = "Movement",
+["Kỹ năng"] = "Skills", ["Bán cá"] = "Sell Fish", ["Cá yêu thích"] = "Favourite Fish", ["Tự động bỏ qua cá"] = "Auto Skip Fish",
+["Vị trí"] = "Position", ["Đảo"] = "Islands", ["NPC"] = "NPCs", ["Người chơi"] = "Players", ["Kaitun mồi"] = "Bait Kaitun",
+["Chế tạo cần câu"] = "Craft Rod", ["Nâng cấp nhân vật"] = "Character Upgrade", ["Hiển thị"] = "Visuals", ["Mã quà tặng"] = "Gift Codes",
+["Menu tiện ích"] = "Utility Menu", ["Giả lập skin"] = "Fake Skin", ["Máy chủ"] = "Server", ["Quyền riêng tư"] = "Privacy",
+["Giả lập cần / danh hiệu"] = "Fake Rod / Title", ["Tự vào lại"] = "Auto Rejoin", ["Nhiệm vụ hàng ngày"] = "Daily Quest",
+["Nhiệm vụ vé tự động"] = "Auto Ticket Quest", ["Danh sách Server Hop"] = "List Server Hop", ["Thông báo Discord Webhook"] = "Discord Webhook Notifications",
+["Phiên chơi"] = "Session",
+-- trang chủ
+["Cấp độ"] = "Level", ["Tiền"] = "Balance", ["Thời gian chơi"] = "Play Time", ["Cần câu"] = "Rod", ["Mồi"] = "Bait",
+["Cá đã câu"] = "Fish Caught", ["Vé"] = "Ticket", ["Cá nặng nhất"] = "Heaviest Fish", ["Máu"] = "Base HP",
+["Đã chép link mời Discord"] = "Invite link copied to clipboard",
+-- câu cá
+["Khóa thanh bắt cá"] = "Lock Catch Bar", ["Tự động thả câu"] = "Auto Cast", ["Tự động câu cá Boss"] = "Auto Farm Boss",
+["Tự động câu cá Secret Boss"] = "Auto Farm Secret Boss", ["Cách thả câu"] = "Cast Method", ["Độ trễ thả câu"] = "Cast Delay",
+["Tự trang bị mồi tốt nhất"] = "Auto Equip Best Bait", ["Tự trang bị mồi"] = "Auto Equip Bait", ["Tự trang bị cần câu"] = "Auto Equip Rod",
+["Không tìm thấy mồi trong túi đồ"] = "No bait found in inventory", ["Tự động dùng kỹ năng"] = "Auto Use Skills", ["Chọn kỹ năng"] = "Select Skills",
 ["Tự động bán cá"] = "Auto Sell Fish", ["Cách bán cá #1"] = "Sell Method #1",
-["Nhiệm vụ vé tự động"] = "Auto Ticket Quest", ["Tự nhận vé nhiệm vụ"] = "Auto Claim Quest Tickets",
-["Chế độ nhiệm vụ"] = "Quest Mode", ["Chung"] = "General", ["Di chuyển"] = "Movement",
-["Tốc độ đi bộ"] = "Walk Speed", ["Tốc độ"] = "Speed", ["Tốc độ bay"] = "Fly Speed",
-["Đi xuyên vật thể"] = "Noclip", ["Nhảy vô hạn"] = "Infinite Jump", ["Đảo"] = "Islands",
-["Chọn đảo"] = "Select Island", ["Dịch chuyển đến đảo"] = "Teleport to Island",
-["NPC"] = "NPCs", ["Chọn NPC"] = "Select NPC", ["Dịch chuyển đến NPC"] = "Teleport to NPC",
-["Người chơi"] = "Players", ["Chọn người chơi"] = "Select Player", ["Dịch chuyển đến người chơi"] = "Teleport to Player",
-["Mua mồi"] = "Buy Bait",
-["Chọn mồi"] = "Select Bait", ["Số lượng mua"] = "Purchase Amount", ["Độ trễ mua (phút)"] = "Purchase Delay (minutes)",
-["Tự động mua mồi"] = "Auto Buy Bait", ["Chế tạo mồi"] = "Craft Bait", ["Số lượng chế tạo"] = "Craft Amount",
-["Tự động chế tạo mồi"] = "Auto Craft Bait", ["Kaitun mồi"] = "Bait Kaitun", ["Mồi cần farm"] = "Bait to farm", ["Kaitun mồi (tự farm nguyên liệu + chế)"] = "Bait Kaitun (farm materials + craft)", ["Tự động chế tạo tất cả mồi"] = "Auto Craft All Bait", ["Chế tạo cần câu"] = "Craft Rod",
-["Chọn cần câu"] = "Select Rod", ["Tự động chế tạo cần câu"] = "Auto Craft Rod",
-["ESP người chơi"] = "Player ESP", ["ESP skill"] = "Skill ESP", ["Nâng cấp nhân vật"] = "Character Upgrade",
-["Chọn 2 mục nâng cấp"] = "Select 2 Upgrade Stats", ["Phương thức nâng cấp"] = "Upgrade Method",
-["Tự động tái sinh"] = "Auto Rebirth", ["Kiểm tra tài nguyên"] = "Check Resources",
-["Hiển thị"] = "Visuals", ["Giả lập skin"] = "Fake Skin", ["Tên hoặc ID người chơi"] = "Username or User ID", ["Áp dụng skin"] = "Apply Skin", ["Khôi phục skin gốc"] = "Restore Original Skin", ["Giữ skin khi hồi sinh"] = "Keep Skin After Respawn", ["Chống AFK"] = "Anti-AFK", ["Chống quản trị viên"] = "Anti-Admin",
-["Tăng sáng tối đa"] = "Full Bright", ["Tắt sương mù"] = "Disable Fog", ["Chế độ hiệu năng"] = "Performance Mode",
-["Bật thông báo"] = "Enable Notifications", ["Thông báo"] = "Notification", ["Đã bật thông báo"] = "Notifications enabled",
-["Câu cá"] = "Fishing", ["Khóa thanh bắt cá"] = "Lock Catch Bar", ["Tự động thả câu"] = "Auto Cast",
-["Tự động câu cá Boss"] = "Auto Farm Boss", ["Tự động câu cá Secret Boss"] = "Auto Farm Secret Boss", ["Chuyển server"] = "Server Hop", ["Tìm cá"] = "Search Fish", ["Nhiệm vụ"] = "Quests", ["Giả lập"] = "Cosmetics", ["Cá yêu thích"] = "Favourite Fish", ["Chọn cá"] = "Select Fish", ["Tự động yêu thích cá đã chọn"] = "Auto Favourite Selected Fish", ["Tự động bỏ qua cá"] = "Auto Skip Fish", ["Cá cần bỏ qua"] = "Fishes to Skip", ["Tự động bỏ qua cá đã chọn"] = "Auto Skip Selected Fish", ["Black Tortoise Bloodline - vùng an toàn"] = "Black Tortoise Bloodline - Safe Band",
-["Cách thả câu"] = "Cast Method", ["Độ trễ thả câu"] = "Cast Delay", ["Tự trang bị mồi tốt nhất"] = "Auto Equip Best Bait",
-["Tự trang bị cần câu"] = "Auto Equip Rod", ["Kỹ năng"] = "Skills", ["Tự động dùng kỹ năng"] = "Auto Use Skills",
-["Chọn kỹ năng"] = "Select Skills", ["Boss"] = "Boss", ["Chọn chế độ Boss"] = "Select Boss Mode",
-["Tự động Enzo"] = "Auto Enzo", ["ESP đảo có Sacred Beast"] = "Sacred Beast Island ESP", ["Thời gian về đích (hổ)"] = "Tiger Finish Time", ["Tự động Long DiaoHai"] = "Auto Long DiaoHai",
-["Tự động chơi mini game"] = "Auto Play Minigame", ["Vị trí"] = "Position", ["Lưu vị trí"] = "Save Position",
-["Đã lưu vị trí!"] = "Position saved!", ["Tự dịch chuyển đến vị trí"] = "Auto Teleport to Position",
-["Xóa vị trí"] = "Delete Position", ["Đã xóa vị trí!"] = "Position deleted!",
-["Mã quà tặng"] = "Gift Codes", ["Nhập tất cả mã"] = "Redeem All Codes", ["Menu tiện ích"] = "Utility Menu",
-["Mở nâng cấp kỹ năng"] = "Open Skill Upgrade", ["Mở học kỹ năng"] = "Open Skill Learning",
-["Mở giao diện trao đổi"] = "Open Trade UI", ["Mở đặc tính"] = "Open Traits", 
-["Máy chủ"] = "Server", ["Vào lại máy chủ"] = "Rejoin Server", ["Đổi máy chủ ít người"] = "Join Low-Population Server",
-["Tự vào lại"] = "Auto Rejoin", ["Tự vào lại khi mất kết nối"] = "Auto Rejoin on Disconnect",
-["Thông báo Discord Webhook"] = "Discord Webhook Notifications", ["Thông báo qua Webhook"] = "Webhook Notifications",
-["Đường dẫn Webhook"] = "Webhook URL", ["Gửi thử Webhook"] = "Test Webhook", ["Quyền riêng tư"] = "Privacy",
-["Ẩn ID"] = "Hide ID", ["ID giả"] = "Fake ID",
-["Số ID giả"] = "Fake ID Number", ["Ẩn tên"] = "Hide Name", ["Tên giả"] = "Fake Name",
-["Nội dung tên giả"] = "Fake Name Text", ["Language / Ngôn ngữ"] = "Language / Ngôn ngữ",
-["Tiếng Việt"] = "Tiếng Việt", ["English"] = "English", ["None"] = "None", 
-["Bật"] = "Enabled", ["Tắt"] = "Disabled", 
-["Đang tìm máy chủ ít người..."] = "Searching for a low-population server...",
-["Đang tự động kết nối lại..."] = "Reconnecting automatically...",
-["Đã lưu URL Webhook."] = "Webhook URL saved.", ["Đây không phải liên kết Discord Webhook."] = "This is not a Discord Webhook URL.",
-}
-local EXTRA_EN_TRANSLATIONS = {
-["Giả lập cần / danh hiệu"] = "Fake Rod / Title", ["Cần giả"] = "Fake Rod", ["Aura cần giả luôn hiện"] = "Always Show Fake Rod Aura", ["Đỏ (R)"] = "Red (R)", ["Xanh lá (G)"] = "Green (G)", ["Xanh dương (B)"] = "Blue (B)", ["Chọn cần giả"] = "Select Fake Rod",
-["Danh hiệu giả"] = "Fake Title", ["Chọn danh hiệu giả"] = "Select Fake Title", ["Ẩn guild"] = "Hide Guild", ["Làm mới danh sách cần"] = "Refresh Rod List", ["Làm mới danh sách danh hiệu"] = "Refresh Title List",
-["Hãy đặt liên kết script trong autoExecPayload trước."] = "Set the script link in autoExecPayload first.",
-["Bỏ qua cá"] = "Skip Fish",
 ["Không đọc được sức chứa túi cá, phương thức này sẽ bán cá mỗi 60 giây."] = "Could not read fish bag capacity; this method will sell fish every 60 seconds.",
-["Tự trang bị mồi"] = "Auto Equip Bait",
-["Không tìm thấy mồi trong túi đồ"] = "No bait found in inventory",
-["Dịch chuyển người chơi"] = "Teleport Player",
-
-["không có"] = "none",
-
-["Hãy nhập Job ID hợp lệ."] = "Enter a valid Job ID.",
-["Không vào được server này."] = "Could not join this server.",
-["Nhiệm vụ hàng ngày"] = "Daily Quest",
-["Tự nhận nhiệm vụ hàng ngày"] = "Auto Claim Daily Quest",
-["Tự tương tác với NPC nhiệm vụ hàng ngày và nhận thưởng"] = "Automatically interact with the daily quest NPC and claim rewards",
+["Chọn chế độ Boss"] = "Select Boss Mode", ["Tự động Enzo"] = "Auto Enzo", ["Tự động Long DiaoHai"] = "Auto Long DiaoHai",
+["Tự động chơi mini game"] = "Auto Play Minigame", ["Thời gian về đích (hổ)"] = "Tiger Finish Time", ["giây"] = "s",
+["Black Tortoise Bloodline - vùng an toàn"] = "Black Tortoise Bloodline - Safe Band",
+["Chọn cá"] = "Select Fish", ["Tự động yêu thích cá đã chọn"] = "Auto Favourite Selected Fish",
+["Bỏ qua cá"] = "Skip Fish", ["Cá cần bỏ qua"] = "Fishes to Skip", ["Tự động bỏ qua cá đã chọn"] = "Auto Skip Selected Fish",
+["ESP đảo có Sacred Beast"] = "Sacred Beast Island ESP", ["Lưu vị trí"] = "Save Position", ["Đã lưu vị trí!"] = "Position saved!",
+["Tự dịch chuyển đến vị trí"] = "Auto Teleport to Position", ["Xóa vị trí"] = "Delete Position", ["Đã xóa vị trí!"] = "Position deleted!",
+["Bạn không có vé White Tiger Trial!"] = "You have no White Tiger Trial ticket!",
+["Bạn không có vé Wrathful Trial (T1/T2/T3)!"] = "You have no Wrathful Trial ticket (T1/T2/T3)!",
+["Mất nút câu cá, đang bật lại"] = "Fishing button lost - restoring",
+-- nhiệm vụ, đưa cá
+["Tự nhận nhiệm vụ hàng ngày"] = "Auto Claim Daily Quest", ["Tự nhận vé nhiệm vụ"] = "Auto Claim Quest Tickets", ["Chế độ nhiệm vụ"] = "Quest Mode",
+["Đưa cá từ 2,000,000 kg trở lên"] = "Give fish at least 2,000,000 kg",
+["Dùng con cá đủ nặng đang ở ô đã chọn, không có thì lấy một con từ 2M kg trong túi đồ ra. Mặc định: ô 4."] = "Uses an eligible fish already in the selected slot, or moves a fish of at least 2M kg from the inventory. Default: slot 4.",
+["Ô để cá trên hotbar"] = "Hotbar slot for fish", ["Đưa 1 con cá >= 2M kg"] = "Give 1 Fish >= 2M kg", ["Dịch chuyển đến Dump Guy"] = "Teleport to Dump Guy",
+["Tự động đưa cá >= 2M kg"] = "Auto Give Fish >= 2M kg", ["Đã tới chỗ Dump Guy."] = "Teleported to Dump Guy.",
+["Không tìm thấy Dump Guy."] = "Dump Guy NPC was not found.", ["Không có con cá nào từ 2,000,000 kg."] = "No fish at least 2,000,000 kg found.",
+["Tay chưa cầm cá!"] = "Not holding a fish!", ["Không tới được chỗ Dump Guy."] = "Could not reach Dump Guy.",
+["Không nói chuyện được với Dump Guy."] = "Could not interact with Dump Guy.", ["Không đưa được cá."] = "Could not give fish.",
+["Tự động đưa cá"] = "Auto Give Fish", ["Tự dịch chuyển tới NPC"] = "Auto Teleport to NPC", ["Chọn cá boss"] = "Select Boss Fish",
 ["Không tìm thấy NPC Noro Derasu."] = "Noro Derasu NPC not found.",
 ["Không đưa được cá cho Noro Derasu, tạm dừng 60 giây."] = "Could not give the fish to Noro Derasu, pausing for 60 seconds.",
-["Tự chạy script"] = "Auto Execute",
-["Tài nguyên"] = "Resources",
-["Chỉ được chọn tối đa 2 mục!"] = "You can only select 2 options!",
-["Hãy chọn đúng 2 mục nâng cấp!"] = "Please select exactly 2 options!",
-["Không tìm thấy The Shadow, dịch chuyển thất bại. Vẫn tiếp tục."] = "Could not find The Shadow, teleport failed. Continuing anyway.",
-["Nâng cấp thành công!"] = "Upgraded successfully!",
-["Đã dừng"] = "Stopped",
-["Không tìm thấy chức năng tái sinh trong game này"] = "Rebirth feature not found in this game",
-["Giao diện tiện ích"] = "Utility UI",
-["Phím thu nhỏ giao diện"] = "UI Minimize Key",
-["Đổi máy chủ"] = "Change Server",
+-- dịch chuyển, server
+["Chọn đảo"] = "Select Island", ["Dịch chuyển đến đảo"] = "Teleport to Island", ["Chọn NPC"] = "Select NPC", ["Dịch chuyển đến NPC"] = "Teleport to NPC",
+["Chọn người chơi"] = "Select Player", ["Dịch chuyển đến người chơi"] = "Teleport to Player", ["Dịch chuyển người chơi"] = "Teleport Player",
+["Loại sự kiện"] = "Event Type", ["Mục tiêu thời tiết"] = "Weather Target", ["Tự động hop server sự kiện đã xác nhận"] = "Auto Hop Confirmed Events",
+["Làm mới danh sách server"] = "Refresh Server List", ["Nhập Job ID..."] = "Enter Job ID...", ["Vào server theo Job ID"] = "Join Job ID",
+["Sao chép Job ID hiện tại"] = "Copy Current Job ID", ["Hãy nhập Job ID hợp lệ."] = "Enter a valid Job ID.", ["Không vào được server này."] = "Could not join this server.",
+["Vào lại máy chủ"] = "Rejoin Server", ["Đổi máy chủ ít người"] = "Join Low-Population Server", ["Đổi máy chủ"] = "Change Server",
+["Đang tìm máy chủ ít người..."] = "Searching for a low-population server...", ["Đang vào lại máy chủ hiện tại..."] = "Rejoining the current server...",
 ["Không tìm thấy máy chủ ít người. Đang chuyển đến máy chủ ngẫu nhiên..."] = "No low-population server found. Moving to a random server...",
-["Đang vào lại máy chủ hiện tại..."] = "Rejoining the current server...",
-["Tạm dừng tự vào lại"] = "Auto Rejoin Paused",
+["Tự vào lại khi mất kết nối"] = "Auto Rejoin on Disconnect", ["Tạm dừng tự vào lại"] = "Auto Rejoin Paused", ["Mất kết nối"] = "Disconnected",
 ["Đã vào lại quá nhiều lần trong 10 phút. Vui lòng vào lại thủ công."] = "Rejoined too many times in 10 minutes. Please rejoin manually.",
-["Mất kết nối"] = "Disconnected",
-["Báo cáo trạng thái (phút, 0 = tắt)"] = "Status Report (minutes, 0 = off)",
-["Thông báo mỗi lần câu được cá"] = "Notify on Every Catch",
-["Danh sách Server Hop"] = "List Server Hop",
-["Loại sự kiện"] = "Event Type",
-["Mục tiêu thời tiết"] = "Weather Target",
-["Tự động hop server sự kiện đã xác nhận"] = "Auto Hop Confirmed Events",
-["Làm mới danh sách server"] = "Refresh Server List",
-["Hỏi NPC tìm thánh thú"] = "Ask NPC for Sacred Beasts",
-["Nhảy tới Chu Tianjiao chừng 1 giây để hỏi rồi về chỗ cũ"] = "Jumps to Chu Tianjiao for about a second, then comes back",
-
-
-["Độ trong suốt giao diện"] = "UI Transparency",
-
-["Tự động"] = "Auto", 
-
+["Đang tự động kết nối lại..."] = "Reconnecting automatically...",
+-- cửa hàng
+["Mở khóa tất cả cá (rủi ro)"] = "Unlock all fish (Risk)", ["Không tìm thấy dữ liệu Index!"] = "Index folder not found!",
+["Mua mồi"] = "Buy Bait", ["Chọn mồi"] = "Select Bait", ["Số lượng mua"] = "Purchase Amount", ["Độ trễ mua (phút)"] = "Purchase Delay (minutes)",
+["Tự động mua mồi"] = "Auto Buy Bait", ["Chế tạo mồi"] = "Craft Bait", ["Số lượng chế tạo"] = "Craft Amount", ["Tự động chế tạo mồi"] = "Auto Craft Bait",
+["Tự động chế tạo tất cả mồi"] = "Auto Craft All Bait", ["Mồi cần farm"] = "Bait to farm", ["Tất cả"] = "All",
+["Kaitun mồi (tự farm nguyên liệu + chế)"] = "Bait Kaitun (farm materials + craft)", ["Chọn cần câu"] = "Select Rod", ["Tự động chế tạo cần câu"] = "Auto Craft Rod",
+-- nâng cấp
+["Chọn 2 mục nâng cấp"] = "Select 2 Upgrade Stats", ["Phương thức nâng cấp"] = "Upgrade Method", ["Tự động tái sinh"] = "Auto Rebirth",
+["Kiểm tra tài nguyên"] = "Check Resources", ["Tài nguyên"] = "Resources", ["Chỉ được chọn tối đa 2 mục!"] = "You can only select 2 options!",
+["Hãy chọn đúng 2 mục nâng cấp!"] = "Please select exactly 2 options!", ["Nâng cấp thành công!"] = "Upgraded successfully!", ["Đã dừng"] = "Stopped",
+["Không tìm thấy The Shadow, dịch chuyển thất bại. Vẫn tiếp tục."] = "Could not find The Shadow, teleport failed. Continuing anyway.",
+["Không tìm thấy chức năng tái sinh trong game này"] = "Rebirth feature not found in this game",
+-- khác
+["ESP skill"] = "Skill ESP", ["Chống AFK"] = "Anti-AFK", ["Chống quản trị viên"] = "Anti-Admin", ["Tăng sáng tối đa"] = "Full Bright", ["Tắt sương mù"] = "Disable Fog",
+["Chế độ hiệu năng"] = "Performance Mode", ["Bật thông báo"] = "Enable Notifications", ["Thông báo"] = "Notification", ["Đã bật thông báo"] = "Notifications enabled",
+["Nhập tất cả mã"] = "Redeem All Codes", ["Mở nâng cấp kỹ năng"] = "Open Skill Upgrade", ["Mở học kỹ năng"] = "Open Skill Learning",
+["Mở giao diện trao đổi"] = "Open Trade UI", ["Mở đặc tính"] = "Open Traits", ["Giao diện tiện ích"] = "Utility UI",
+["Tên hoặc ID người chơi"] = "Username or User ID", ["Áp dụng skin"] = "Apply Skin", ["Khôi phục skin gốc"] = "Restore Original Skin",
+["Giữ skin khi hồi sinh"] = "Keep Skin After Respawn", ["Nhập tên hoặc ID người chơi trước"] = "Enter a username or User ID first",
+["Đang tải skin..."] = "Loading skin...", ["Không áp dụng được skin"] = "Could not apply the skin", ["Chưa có nhân vật"] = "No character yet",
+["Đã khôi phục skin gốc"] = "Original skin restored", ["Chưa đổi skin nào"] = "No fake skin is active",
+["Đã đổi skin (một số bộ phận chưa khớp)"] = "Skin changed (some body parts did not match)",
+["Ẩn ID"] = "Hide ID", ["ID giả"] = "Fake ID", ["Số ID giả"] = "Fake ID Number", ["Ẩn tên"] = "Hide Name", ["Tên giả"] = "Fake Name", ["Nội dung tên giả"] = "Fake Name Text",
+["Cần giả"] = "Fake Rod", ["Aura cần giả luôn hiện"] = "Always Show Fake Rod Aura", ["Màu Immortal Rod ss1"] = "Immortal Rod ss1 Color",
+["Đỏ (R)"] = "Red (R)", ["Xanh lá (G)"] = "Green (G)", ["Xanh dương (B)"] = "Blue (B)", ["Chọn cần giả"] = "Select Fake Rod",
+["Danh hiệu giả"] = "Fake Title", ["Chọn danh hiệu giả"] = "Select Fake Title", ["Ẩn guild"] = "Hide Guild",
+["Làm mới danh sách cần"] = "Refresh Rod List", ["Làm mới danh sách danh hiệu"] = "Refresh Title List",
+-- cài đặt
+["Tự chạy script"] = "Auto Execute", ["Phím thu nhỏ giao diện"] = "UI Minimize Key", ["Độ trong suốt giao diện"] = "UI Transparency",
+["Tốc độ đi bộ"] = "Walk Speed", ["Tốc độ"] = "Speed", ["Bay"] = "Fly", ["Tốc độ bay"] = "Fly Speed", ["Đi xuyên vật thể"] = "Noclip", ["Nhảy vô hạn"] = "Infinite Jump",
+["ESP người chơi"] = "Player ESP", ["Thông báo qua Webhook"] = "Webhook Notifications", ["Đường dẫn Webhook"] = "Webhook URL",
+["Báo cáo trạng thái (phút, 0 = tắt)"] = "Status Report (minutes, 0 = off)", ["Thông báo mỗi lần câu được cá"] = "Notify on Every Catch",
+["Gửi thử Webhook"] = "Test Webhook", ["Đã lưu URL Webhook."] = "Webhook URL saved.", ["Đây không phải liên kết Discord Webhook."] = "This is not a Discord Webhook URL.",
+["Đã gửi tin nhắn thử."] = "Test message sent.", ["Hãy nhập đường dẫn Webhook trước."] = "Set a valid webhook URL first.", ["Không gửi được tin nhắn."] = "Could not send the message.",
+-- chữ của giao diện
+["Chạy"] = "Run", ["Chọn..."] = "Select...", ["Tìm cá..."] = "Search fish...",
 }
-for vi, en in pairs(EXTRA_EN_TRANSLATIONS) do
-if EN_TRANSLATIONS[vi] == nil then EN_TRANSLATIONS[vi] = en end
-end
-local FRAGMENT_TRANSLATIONS = {
-{ "Nâng cấp thất bại: ", "Upgrade failed: " },
+-- câu ghép (có tên cá, số...) thì dịch từng đoạn, đoạn dài dịch trước
+local PARTS = {
+{ "Trạng thái: Tắt", "Status: Off" }, { "Trạng thái: ", "Status: " }, { "Tạm dừng: ", "Paused: " }, { "Chờ thời tiết: ", "Waiting for weather: " },
+{ "đang bật Auto Boss Enzo/Long Điếu Hải", "Auto Boss Enzo/Long DiaoHai is on" }, { "đang trong Trial", "in a Trial" },
+{ "đang hỏi NPC / chuyển server", "asking the NPC / changing server" }, { "đang đánh boss", "fighting a boss" },
+{ "Không đọc được công thức mồi", "Could not read the bait recipe" }, { "chỗ đang đứng", "current spot" }, { " ở ", " at " },
+{ "Đang chế ", "Crafting " }, { "Đã chế ", "Crafted " }, { ": chưa đủ nguyên liệu, farm thêm (cần mỗi loại ", ": not enough materials, farming more (each needs " }, { " con)", ")" },
+{ "Đang farm Nguyên liệu: ", "Farming material: " }, { "Đang farm ", "Farming " }, { "Đang bỏ qua: ", "Skipping: " },
+{ "Đã trả nhiệm vụ. Chờ 10:00 rồi tự nhận ", "Quest turned in. Waiting 10:00 before taking " }, { "Chưa nhận được, thử lại sau ", "Not accepted, trying again in " },
+{ "Đã nhận ", "Accepted " }, { "Đang hồi, thử lại sau ", "On cooldown, trying again in " }, { "Đang hồi, còn ", "On cooldown, " }, { " giây.", " s." },
+{ "Đã trang bị ", "Equipped " }, { " đang ở ", " is at " }, { "Người chơi ", "Player " }, { " không tìm thấy!", " not found!" },
+{ " chưa xuất hiện trên bản đồ!", " has not spawned on the map yet!" }, { " chưa có nhân vật!", " has no character spawned!" },
+{ "Nâng cấp thất bại: ", "Upgrade failed: " }, { "Không đủ: ", "Not enough: " }, { "Không cầm được cá ở ô ", "Could not hold the fish in slot " }, { "Không cầm được ", "Could not equip " },
 { "Gửi cá cho Noro Derasu chưa thành công (", "Giving the fish to Noro Derasu was not successful (" },
-
-
-{ " người chơi! Đang dịch chuyển...", " players! Teleporting..." },
-
-{ "Không cầm được cá ở ô ", "Could not hold the fish in slot " },
-{ "Phát hiện quản trị viên: ", "Admin detected: " },
-{ "Đã tìm thấy máy chủ có ", "Found a server with " },
-
-
-{ " - đang rời máy chủ", " - leaving the server" },
-{ "Đang farm Secret Boss: ", "Farming Secret Boss: " },
-{ "Nhập tên hoặc ID người chơi trước", "Enter a username or User ID first" },
-{ "Không tìm thấy người chơi: ", "Player not found: " },
-{ "Đang tải skin...", "Loading skin..." },
-{ "Đã đổi skin: ", "Skin changed: " },
-{ "Không áp dụng được skin", "Could not apply the skin" },
-{ "Chưa có nhân vật", "No character yet" },
-{ "Đã khôi phục skin gốc", "Original skin restored" },
-{ "Chưa đổi skin nào", "No fake skin is active" },
-{ "Đã đổi skin (một số bộ phận chưa khớp, xem console)", "Skin changed (some body parts did not match, see console)" },
-
-{ " không tìm thấy!", " not found!" },
-{ "Đang vào server ", "Joining server " },
-{ " đang ở đây!", " is here!" },
-{ "Đang bỏ qua: ", "Skipping: " },
-{ "Đã trang bị ", "Equipped " },
-{ "Đã sao chép: ", "Copied: " },
-{ "Người chơi ", "Player " },
-
-
-
-
-
-{ "không có", "none" },
-
+{ "Đã đưa cá: ", "Fish given: " }, { "Không chuyển được ", "Could not move " }, { " lên hotbar", " to hotbar" },
+{ "Đã tìm thấy máy chủ có ", "Found a server with " }, { " người chơi! Đang dịch chuyển...", " players! Teleporting..." },
+{ "Phát hiện quản trị viên: ", "Admin detected: " }, { " - đang rời máy chủ", " - leaving the server" }, { "Đã sao chép: ", "Copied: " },
+{ "Không tìm thấy người chơi: ", "Player not found: " }, { "Đã đổi skin: ", "Skin changed: " }, { "Đã mở khóa ", "Unlocked " }, { " con cá!", " fish!" },
+{ "Đã tối ưu ", "Optimized " }, { " vật thể. FPS đã chạm trần (", " objects. FPS is at the cap (" }, { "), máy chỉ mát hơn.", "), so only heat and GPU load drop." },
+{ " vật thể. FPS vẫn quanh mức ", " objects. FPS stayed near " }, { ", nghẽn ở CPU hoặc mạng.", ", the limit is the CPU or the network." }, { " vật thể)", " objects)" },
+{ "Đã mở ", "Opened " }, { "Đã đóng ", "Closed " }, { "Không tìm thấy ", "Could not find " }, { "Không có dữ liệu danh hiệu: ", "No title data: " }, { "Game vừa đổi, mấy chức năng này tạm nghỉ: ", "The game changed, these features are off for now: " },
+{ " cần / skin, ", " rods / skins, " }, { " không có mô hình", " without a model" }, { " danh hiệu", " titles" },
 }
-for _, pair in ipairs(FRAGMENT_TRANSLATIONS) do
-pair[3] = (pair[1]:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0"))
-pair[4] = (pair[2]:gsub("%%", "%%%%"))
+local VI = { ["No Selection"] = "Chưa chọn", ["None"] = "Không có", ["All"] = "Tất cả" } -- chữ gốc trong code là tiếng Việt, trừ mấy lựa chọn này
+table.sort(PARTS, function(a, b) return #a[1] > #b[1] end)
+for _, p in ipairs(PARTS) do
+p[1], p[2] = p[1]:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0"), p[2]:gsub("%%", "%%%%")
 end
-local function translateText(value)
-if type(value) ~= "string" then return value end
-local REVERSE_TRANSLATIONS = Library._ReverseTranslations
-if not REVERSE_TRANSLATIONS then
-REVERSE_TRANSLATIONS = {}
-for vi, en in pairs(EN_TRANSLATIONS) do
-if REVERSE_TRANSLATIONS[en] == nil then
-REVERSE_TRANSLATIONS[en] = vi
+local function Translate(text)
+if UI.Language ~= "English" then return VI[text] or text end
+if EN[text] then return EN[text] end
+if string.find(text, "[\128-\255]") then -- có dấu tiếng Việt: câu ghép
+for _, p in ipairs(PARTS) do text = string.gsub(text, p[1], p[2]) end
 end
+return text
 end
-Library._ReverseTranslations = REVERSE_TRANSLATIONS
+local Texts = setmetatable({}, { __mode = "k" }) -- nhãn -> { source = chữ gốc, shown = chữ đang hiện, prop }
+local function Show(o, rec)
+rec.shown = Translate(rec.source)
+if o[rec.prop] ~= rec.shown then o[rec.prop] = rec.shown end
 end
-local map = (Library.Language == "English") and EN_TRANSLATIONS or REVERSE_TRANSLATIONS
-local exact = map[value]
-if exact then return exact end
-local upper = string.upper(value)
-for source, target in pairs(map) do
-if string.upper(source) == upper then
-return string.upper(target)
-end
-end
-if Library.Language == "English" then
-local out = value
-for _, pair in ipairs(FRAGMENT_TRANSLATIONS) do
-if string.find(out, pair[1], 1, true) then
-out = string.gsub(out, pair[3], pair[4])
-end
-end
-return out
-end
-return value
-end
-function Library:SetLanguage(language)
-self.Language = (language == "English") and "English" or "Tiếng Việt"
-for obj, record in pairs(self._TextObjects) do
-if obj and obj.Parent then
-record.updating = true
-obj.Text = translateText(record.source)
-task.defer(function()
-record.updating = false
+local function Track(o, prop) -- tự dịch, kể cả khi chữ được đổi sau này
+local rec = { source = o[prop], prop = prop }
+Texts[o] = rec
+o:GetPropertyChangedSignal(prop):Connect(function()
+if o[prop] == rec.shown then return end
+rec.source = o[prop]
+Show(o, rec)
 end)
-else
-self._TextObjects[obj] = nil
+Show(o, rec)
 end
-end
-end
-EN_TRANSLATIONS["Chạy"] = "Run"
-EN_TRANSLATIONS["Chọn..."] = EN_TRANSLATIONS["Chọn..."] or "Select..."
-local function RegText(o)
-local t = o.Text
-if t == "" then return end
-local rec = { source = t, updating = false }
-UzexUI._TextObjects[o] = rec
-o:GetPropertyChangedSignal("Text"):Connect(function()
-if not rec.updating then rec.source = o.Text end
-end)
-local tr = translateText(t)
-if tr ~= t then
-rec.updating = true
-o.Text = tr
-task.defer(function() rec.updating = false end)
-end
-end
-local TI = TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-local function New(class, props, children)
+-- ===== Đồ nghề vẽ giao diện =====
+local function New(class, parent, props)
 local o = Instance.new(class)
-local parent
-for k, v in pairs(props or {}) do
-if k == "Parent" then parent = v else o[k] = v end
-end
-for _, c in ipairs(children or {}) do c.Parent = o end
-if parent then o.Parent = parent end
-if class == "TextLabel" or class == "TextButton" then
-RegText(o)
-elseif class == "TextBox" and o.PlaceholderText ~= "" then
-o.PlaceholderText = translateText(o.PlaceholderText)
-end
+if o:IsA("GuiObject") then o.BorderSizePixel = 0 end
+for k, v in pairs(props or {}) do o[k] = v end
+o.Parent = parent
 return o
 end
 local function Corner(o, r)
-return New("UICorner", { CornerRadius = UDim.new(0, r or 8), Parent = o })
+New("UICorner", o, { CornerRadius = r and UDim.new(0, r) or UDim.new(1, 0) })
 end
-local function Stroke(o, color, t)
-return New("UIStroke", {
-Color = color or Theme.Stroke, Thickness = t or 1,
-ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = o,
-})
+local function Stroke(o, transparency, thickness)
+return New("UIStroke", o, { Color = WHITE, Transparency = transparency, Thickness = thickness or 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
 end
-local GlassList = setmetatable({}, { __mode = "k" })
-local GlassOpacity = 0.7
-local function Glass(o, k)
-GlassList[o] = k
-o.BackgroundTransparency = math.clamp(1 - GlassOpacity * k, 0, 1)
-end
-local function Card(o, r)
-Corner(o, r or 11)
-Glass(o, 0.85)
-local st = Stroke(o, Color3.fromRGB(255, 255, 255), 1)
-st.Transparency = 0.93
-return st
-end
-local function Tween(o, props, info)
-TweenService:Create(o, info or TI, props):Play()
-end
-local function Label(props)
+local function Label(parent, props) -- raw: chữ không cần dịch (số, tên...)
+local raw = props.raw
+props.raw = nil
 props.BackgroundTransparency = 1
-props.Font = props.Font or Enum.Font.GothamMedium
+props.Font = props.Font or MEDIUM
 props.TextSize = props.TextSize or 13
 props.TextColor3 = props.TextColor3 or Theme.Text
 props.TextXAlignment = props.TextXAlignment or Enum.TextXAlignment.Left
-return New("TextLabel", props)
+local l = New("TextLabel", parent, props)
+if not raw then Track(l, "Text") end
+return l
 end
-local function IsPress(i)
-return i.UserInputType == Enum.UserInputType.MouseButton1
-or i.UserInputType == Enum.UserInputType.Touch
+local function Button(parent, props)
+props.Text, props.AutoButtonColor = "", false
+return New("TextButton", parent, props)
 end
-local function IsMove(i)
-return i.UserInputType == Enum.UserInputType.MouseMovement
-or i.UserInputType == Enum.UserInputType.Touch
+local FAST = TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local BOUNCE = TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+local LEAVE = TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+local function Tween(o, props, info)
+TweenService:Create(o, info or FAST, props):Play()
 end
-local GlobalConns = {}
-local function UIS(signal, fn)
-local c = signal:Connect(fn)
-table.insert(GlobalConns, c)
+local Glasses = {}
+local Opacity = 0.7
+local function Glass(o, k) -- nền kính: chỉ là nền trong suốt nên không nặng máy
+Glasses[o] = k
+o.BackgroundTransparency = math.clamp(1 - Opacity * k, 0, 1)
+end
+local function Hover(o, target, prop, on, off)
+o.MouseEnter:Connect(function() Tween(target, { [prop] = on }) end)
+o.MouseLeave:Connect(function() Tween(target, { [prop] = off }) end)
+end
+local function TextWidth(text, size, font)
+local ok, s = pcall(function() return TextService:GetTextSize(text, size, font, Vector2.new(2000, 100)) end)
+return ok and s.X or (utf8.len(text) or #text) * size * 0.6
+end
+local function Chevron(parent, x, color)
+local c = New("Frame", parent, {
+AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, x, 0.5, 0),
+Size = UDim2.fromOffset(14, 14), BackgroundTransparency = 1,
+})
+for _, s in ipairs({ { 4.2, 45 }, { 9.8, -45 } }) do
+Corner(New("Frame", c, {
+AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(s[1], 6.3),
+Size = UDim2.fromOffset(8, 2), Rotation = s[2], BackgroundColor3 = color,
+}), 1)
+end
 return c
 end
-local function MakeDraggable(handle, target, threshold)
-local dragging, startInput, startPos
-local state = { moved = false }
+local Gui
+local function View() -- vùng vẽ được của giao diện, đã trừ tai thỏ của điện thoại
+if Gui.AbsoluteSize.X > 0 then return Gui.AbsoluteSize end
+local cam = workspace.CurrentCamera
+return cam and cam.ViewportSize or Vector2.new(1280, 720)
+end
+-- Kéo bằng chuột hoặc ngón tay. Mỗi ngón chỉ điều khiển đúng cái nó chạm vào,
+-- nên vừa giữ cần di chuyển vừa chỉnh menu không bị nhảy
+local Conns, Drags = {}, {}
+local function OnDrag(handle, start, move, stop)
 handle.InputBegan:Connect(function(i)
-if IsPress(i) then
-dragging, startInput, startPos = true, i.Position, target.Position
-state.moved = false
-i.Changed:Connect(function()
-if i.UserInputState == Enum.UserInputState.End then dragging = false end
+local touch = i.UserInputType == Enum.UserInputType.Touch
+if not touch and i.UserInputType ~= Enum.UserInputType.MouseButton1 then return end
+local key = touch and i or "mouse"
+Drags[key] = move
+start(i.Position, touch)
+local c
+local function Check()
+local state = i.UserInputState
+if state ~= Enum.UserInputState.End and state ~= Enum.UserInputState.Cancel then return end
+c:Disconnect()
+if Drags[key] == move then Drags[key] = nil end
+if stop then stop(i.Position, state == Enum.UserInputState.Cancel) end
+end
+c = i.Changed:Connect(Check)
+Check() -- máy đang giật thì có khi ngón tay đã nhấc lên trước khi chạy tới đây
 end)
 end
-end)
-UIS(UserInputService.InputChanged, function(i)
-if dragging and IsMove(i) then
-local d = i.Position - startInput
-if d.Magnitude > (threshold or 4) then state.moved = true end
-if threshold and not state.moved then return end
-target.Position = UDim2.new(
-startPos.X.Scale, startPos.X.Offset + d.X,
-startPos.Y.Scale, startPos.Y.Offset + d.Y
-)
+local function MoveTo(o, x, y) -- luôn chừa một phần trong màn hình, không kéo mất được
+local v, s, a = View(), o.AbsoluteSize, o.AnchorPoint
+x = math.clamp(x, 60 - s.X * (1 - a.X), v.X - 60 + s.X * a.X)
+y = math.clamp(y, s.Y * a.Y, v.Y - 40 + s.Y * a.Y)
+o.Position = UDim2.fromOffset(x, y)
 end
-end)
-return state
-end
-local function GetGuiParent()
-local ok, ui = pcall(function() return gethui and gethui() end)
-if ok and ui then return ui end
-ok, ui = pcall(function() return game:GetService("CoreGui") end)
-if ok and ui then return ui end
-return Players.LocalPlayer:WaitForChild("PlayerGui")
+local function PosOf(o)
+local p, v = o.Position, View()
+return p.X.Scale * v.X + p.X.Offset, p.Y.Scale * v.Y + p.Y.Offset
 end
 local LOGO_FILE = "uzex_logo_v9.png"
 local LOGO_B64 = [[
@@ -394,1475 +345,829 @@ OehPxca0Pxj0+31zYvuwduer1fLD0l778XNeDKko2mMn/g2BZN6pe7lzvfVyNjHHhgFt35wsVj68/6L4
 YxKho/hhcroj5HctwoW1C7eFvQcZE0S3t8m+mOq/Rp57eYP3R/4kwW8vlm8bG3t2/ocT+Xq2TBLf3xbm8HjFx0cBULiK8fdj0EkU/O/Jk59bUWTjPxBIZs/cDEdXQZDcJl8K+0ecfoUfh19Hmo6bk3/fTIG1w278JwJJ5hbOi2O/pGCXAsATfhcvi/y389C/urk4DP9k
 AdPkPDg8HcnjNHncZ09v5t8w/ocw+i3+Gxz/vw8ksbxsj/fZESM7cs+S/W9y/RcIfkqROTqg6gAAAABJRU5ErkJggg==
 ]]
-local B64CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-local function B64Decode(data)
-data = data:gsub("[^%w%+/=]", "")
-local lookup = {}
-for i = 1, #B64CHARS do lookup[B64CHARS:sub(i, i)] = i - 1 end
-local out, n = {}, 0
-for i = 1, #data, 4 do
-local a, b = data:sub(i, i), data:sub(i + 1, i + 1)
-local c, d = data:sub(i + 2, i + 2), data:sub(i + 3, i + 3)
-local v = (lookup[a] or 0) * 262144 + (lookup[b] or 0) * 4096
-+ (lookup[c] or 0) * 64 + (lookup[d] or 0)
-local b1, b2, b3 = math.floor(v / 65536) % 256, math.floor(v / 256) % 256, v % 256
-n = n + 1
-if c == "=" then
-out[n] = string.char(b1)
-elseif d == "=" then
-out[n] = string.char(b1, b2)
-else
-out[n] = string.char(b1, b2, b3)
-end
-end
-return table.concat(out)
-end
-local function LoadLogo(custom)
-if custom and custom ~= "" then return custom end
+local function LoadLogo()
 local ok, asset = pcall(function()
-if isfile and delfile then
-for _, old in ipairs({ "uzex_logo.png", "uzex_logo_v2.png", "uzex_logo_v3.png", "uzex_logo_v4.png", "uzex_logo_v5.png", "uzex_logo_v6.png", "uzex_logo_v8.png", "uzex_logo_btn_v7.png", "uzex_toggle_style.txt" }) do
-if isfile(old) then pcall(delfile, old) end
+if not isfile(LOGO_FILE) then
+local chars, codes, out = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/", {}, {}
+for i = 1, #chars do codes[string.byte(chars, i)] = i - 1 end
+local data = LOGO_B64:gsub("%s", "")
+for i = 1, #data, 4 do
+local a, b, c, d = string.byte(data, i, i + 3)
+local v = codes[a] * 262144 + codes[b] * 4096 + (codes[c] or 0) * 64 + (codes[d] or 0)
+out[#out + 1] = string.char(v // 65536, v // 256 % 256, v % 256):sub(1, codes[d] and 3 or codes[c] and 2 or 1)
 end
+writefile(LOGO_FILE, table.concat(out))
 end
-local file, b64 = LOGO_FILE, LOGO_B64
-if not (isfile and isfile(file)) then
-writefile(file, B64Decode(b64))
-end
-return getcustomasset(file)
+return getcustomasset(LOGO_FILE)
 end)
-if ok and asset and asset ~= "" then return asset end
-return nil
+return ok and asset ~= "" and asset or nil
 end
-local function LoadBackground(src)
-if type(src) == "string" and src ~= "" then
-if src:find("^rbxasset") then return src end
-local ok, asset = pcall(function() return getcustomasset(src) end)
-return ok and asset or nil
+local function GuiParent()
+local ok, ui = pcall(function()
+local ui = gethui and gethui() or game:GetService("CoreGui")
+local probe = Instance.new("Folder") -- có executor không cho đặt gì vào đây
+probe.Parent = ui
+probe:Destroy()
+return ui
+end)
+return ok and ui or Players.LocalPlayer:WaitForChild("PlayerGui")
 end
-return nil
+function UI:SetLanguage(language)
+self.Language = language == "English" and "English" or "Tiếng Việt"
+for o, rec in pairs(Texts) do Show(o, rec) end
+if self.Current then self.Current:Layout() end
 end
-function UzexUI:CreateWindow(opts)
-opts = opts or {}
-GlassOpacity = math.clamp(1 - (tonumber(opts.Transparency) or 0.3), 0.05, 1)
-local guiName = opts.Name or "UzexUI"
-local parent = GetGuiParent()
-if UzexUI._current then UzexUI._current:Destroy() end
-local old = parent:FindFirstChild(guiName)
+function UI:Notify(o)
+if self.Current and self.NotificationsEnabled then self.Current:Notify(o) end
+end
+-- ===== Cửa sổ =====
+function UI:CreateWindow(opts)
+Opacity = math.clamp(1 - opts.Transparency, 0.05, 1)
+local parent = GuiParent()
+local old = parent:FindFirstChild(opts.Name)
 if old then old:Destroy() end
-local Gui = New("ScreenGui", {
-Name = guiName, ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-IgnoreGuiInset = true, Parent = parent,
+Gui = New("ScreenGui", parent, {
+Name = opts.Name, ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, IgnoreGuiInset = true,
 })
-local Main = New("Frame", {
-Name = "Main", Size = UDim2.fromOffset(600, 390),
-AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 0),
-BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0,
-ClipsDescendants = true, Parent = Gui,
+local Main = New("Frame", Gui, {
+Name = "Main", AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = WHITE, ClipsDescendants = true, Active = true,
 })
 Corner(Main, 14)
 Glass(Main, 1)
-New("UIGradient", {
-Rotation = 90,
-Color = ColorSequence.new(Color3.fromRGB(22, 22, 22), Color3.fromRGB(9, 9, 9)),
-Parent = Main,
+New("UIGradient", Main, { Rotation = 90, Color = ColorSequence.new(Color3.fromRGB(26, 26, 29), Color3.fromRGB(10, 10, 11)) })
+New("UIGradient", Stroke(Main, 0), {
+Rotation = 90, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.55), NumberSequenceKeypoint.new(1, 0.9) }),
 })
-local mainStroke = Stroke(Main, Color3.new(1, 1, 1), 1)
-New("UIGradient", {
-Rotation = 90,
-Transparency = NumberSequence.new({
-NumberSequenceKeypoint.new(0, 0.55), NumberSequenceKeypoint.new(1, 0.9),
-}),
-Parent = mainStroke,
+local Scale = New("UIScale", Main)
+local Top = New("Frame", Main, { BackgroundTransparency = 1 })
+local Side = New("ScrollingFrame", Main, {
+BackgroundColor3 = BLACK, ScrollBarThickness = 2, ScrollBarImageColor3 = WHITE, ScrollBarImageTransparency = 0.7,
+ScrollingDirection = Enum.ScrollingDirection.Y, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
 })
-local function CalcSize()
-local cam = workspace.CurrentCamera
-local v = cam and cam.ViewportSize or Vector2.new(1280, 720)
-local w = math.clamp(math.floor(v.X * 0.66), 460, 640)
-local h = math.clamp(math.floor(v.Y * 0.84), 280, 430)
-return w, h, v
-end
+Corner(Side, 11)
+Glass(Side, 0.45)
+New("UIListLayout", Side, { Padding = UDim.new(0, 3), SortOrder = Enum.SortOrder.LayoutOrder })
+New("UIPadding", Side, {
+PaddingTop = UDim.new(0, 5), PaddingBottom = UDim.new(0, 5), PaddingLeft = UDim.new(0, 5), PaddingRight = UDim.new(0, 5),
+})
+local Content = New("Frame", Main, { BackgroundTransparency = 1 })
+local Fade = New("Frame", Main, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = BLACK, BackgroundTransparency = 1, ZIndex = 100, Visible = false })
+Corner(Fade, 14)
+local Window = { Visible = true, Key = opts.Key }
+local fits, toggles = {}, {} -- hàm xếp lại hàng khi cửa sổ đổi cỡ; các nút bật/tắt
+UI.Current = Window
+local W, H, rowW, wide, moved = 0, 0, 0, true, false
 local function FitScale()
-local w, h, v = CalcSize()
-return math.clamp(math.min(v.X * 0.96 / w, v.Y * 0.92 / h), 0.5, 1)
+local v = View()
+return math.clamp(math.min(v.X * 0.96 / W, (v.Y - 64) / H), 0.5, 1)
 end
-do
-local w, h = CalcSize()
-Main.Size = UDim2.fromOffset(w, h)
-end
-local Window
-local introScale = New("UIScale", { Scale = 0.92 * FitScale(), Parent = Main })
-local fade = New("Frame", {
-Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0),
-BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 100, Visible = false, Parent = Main,
+-- thanh trên: tên hub | tên mục đang mở
+Corner(New("Frame", Top, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 14, 0.5, 0), Size = UDim2.fromOffset(4, 16), BackgroundColor3 = WHITE }))
+Label(Top, { Text = opts.Name, raw = true, Font = BOLD, TextSize = 15, Position = UDim2.fromOffset(26, 0), Size = UDim2.new(0, 120, 1, 0) })
+local titleEnd = 26 + TextWidth(opts.Name, 15, BOLD) + 12
+New("Frame", Top, {
+AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, titleEnd, 0.5, 0), Size = UDim2.fromOffset(1, 14),
+BackgroundColor3 = WHITE, BackgroundTransparency = 0.7,
 })
-Corner(fade, 14)
+local TabName = Label(Top, {
+Text = "", TextColor3 = Theme.Sub, TextTruncate = Enum.TextTruncate.AtEnd,
+Position = UDim2.fromOffset(titleEnd + 12, 0), Size = UDim2.new(1, -titleEnd - 96, 1, 0),
+})
+New("Frame", Top, { Position = UDim2.new(0, 0, 1, -1), Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = WHITE, BackgroundTransparency = 0.9 })
+local function TopButton(text, x, color, press)
+local b = New("TextButton", Top, {
+Text = text, Font = BOLD, TextSize = 16, TextColor3 = Theme.Text, AutoButtonColor = false, BackgroundColor3 = Theme.Field,
+BackgroundTransparency = 0.35, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, x, 0.5, 0), Size = UDim2.fromOffset(30, 28),
+})
+Corner(b, 8)
+Hover(b, b, "BackgroundColor3", color, Theme.Field)
+b.MouseButton1Click:Connect(press)
+end
 do
-local cam = workspace.CurrentCamera
-if cam then
-cam:GetPropertyChangedSignal("ViewportSize"):Connect(function()
-local w, h = CalcSize()
-Main.Size = UDim2.fromOffset(w, h)
-if Window and Window.ApplyLayout then Window.ApplyLayout() end
-if Main.Visible and not fade.Visible then introScale.Scale = FitScale() end
+local x, y, from
+OnDrag(Top, function(p) from = p x, y = PosOf(Main) end, function(p)
+moved = true
+MoveTo(Main, x + p.X - from.X, y + p.Y - from.Y)
 end)
 end
+function Window:Layout()
+local v = View()
+W, H = math.clamp(math.floor(v.X * 0.66), 460, 640), math.clamp(math.floor(v.Y - 64), 290, 430)
+wide = W >= 540
+local top, side = wide and 44 or 38, wide and 150 or 126
+rowW = W - side - 24
+Main.Size = UDim2.fromOffset(W, H)
+Top.Size = UDim2.new(1, 0, 0, top)
+Side.Position, Side.Size = UDim2.fromOffset(8, top + 7), UDim2.new(0, side - 8, 1, -top - 15) -- chừa mép để không lòi ra ngoài góc bo
+Content.Position, Content.Size = UDim2.fromOffset(side, top), UDim2.new(1, -side - 4, 1, -top - 8)
+if Main.Visible and not Fade.Visible then Scale.Scale = FitScale() end
+if moved then
+MoveTo(Main, PosOf(Main))
+else
+Main.Position = UDim2.new(0.5, 0, 0, math.max(v.Y / 2, 56 + H * FitScale() / 2)) -- nằm dưới viên thuốc, không bị che
 end
-Tween(introScale, { Scale = FitScale() }, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out))
-local bgAsset = LoadBackground(opts.Background)
-if bgAsset then
-local bg = New("ImageLabel", {
-Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Image = bgAsset,
-ScaleType = Enum.ScaleType.Crop, Parent = Main,
-})
-Corner(bg, 14)
-local shade = New("Frame", {
-Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0),
-BackgroundTransparency = 0, BorderSizePixel = 0, Parent = Main,
-})
-Corner(shade, 14)
-New("UIGradient", { Rotation = 90, Transparency = NumberSequence.new(0.35, 0.6), Parent = shade })
+for _, fit in ipairs(fits) do fit() end
 end
-local Top = New("Frame", {
-Size = UDim2.new(1, 0, 0, 46), BackgroundTransparency = 1,
-BorderSizePixel = 0, Parent = Main,
-})
-New("Frame", {
-Size = UDim2.new(1, 0, 0, 1), Position = UDim2.new(0, 0, 1, -1),
-BackgroundColor3 = Theme.Stroke, BorderSizePixel = 0, Parent = Top,
-})
-local logoAsset = LoadLogo(opts.Logo)
-New("Frame", {
-Size = UDim2.fromOffset(4, 16), Position = UDim2.fromOffset(14, 12),
-BackgroundColor3 = Theme.Accent, BorderSizePixel = 0, Parent = Top,
-}, { New("UICorner", { CornerRadius = UDim.new(1, 0) }) })
-Label({
-Text = opts.Title or "UZEX Hub", Font = Enum.Font.GothamBold, TextSize = 15,
-Position = UDim2.fromOffset(26, 0), Size = UDim2.new(0.5, 0, 1, 0), Parent = Top,
-})
-Label({
-Text = opts.Subtitle or "", TextSize = 12, TextColor3 = Theme.SubText,
-TextXAlignment = Enum.TextXAlignment.Right,
-Position = UDim2.new(0.4, 0, 0, 0), Size = UDim2.new(0.6, -84, 1, 0), Parent = Top,
-})
-local function TopButton(text, xOff, color)
-local b = New("TextButton", {
-Text = text, Font = Enum.Font.GothamBold, TextSize = 14, TextColor3 = Theme.Text,
-AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, xOff, 0.5, 0),
-Size = UDim2.fromOffset(26, 26), BackgroundColor3 = Theme.Element,
-AutoButtonColor = false, Parent = Top,
-})
-Corner(b, 7)
-b.MouseEnter:Connect(function() Tween(b, { BackgroundColor3 = color }) end)
-b.MouseLeave:Connect(function() Tween(b, { BackgroundColor3 = Theme.Element }) end)
-return b
+local function Fit(fn)
+table.insert(fits, fn)
+fn()
 end
-local CloseBtn = TopButton("×", -10, Color3.fromRGB(220, 70, 80))
-local MinBtn = TopButton("–", -42, Theme.ElementHover)
-MakeDraggable(Top, Main)
-local Side = New("ScrollingFrame", {
-Position = UDim2.fromOffset(0, 46), Size = UDim2.new(0, 150, 1, -58),
-BackgroundTransparency = 1, BorderSizePixel = 0, ClipsDescendants = true,
-ScrollBarThickness = 3, ScrollBarImageColor3 = Theme.Accent, ScrollBarImageTransparency = 0.5,
-ScrollingDirection = Enum.ScrollingDirection.Y, ElasticBehavior = Enum.ElasticBehavior.Always,
-VerticalScrollBarInset = Enum.ScrollBarInset.ScrollBar,
-CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
-Parent = Main,
+-- ===== Thông báo =====
+local Notes = New("Frame", Gui, {
+AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -14, 1, -14), Size = UDim2.fromOffset(260, 300), BackgroundTransparency = 1,
 })
-New("UIListLayout", { Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder, Parent = Side })
-New("UIPadding", {
-PaddingTop = UDim.new(0, 8), PaddingLeft = UDim.new(0, 8),
-PaddingRight = UDim.new(0, 6), PaddingBottom = UDim.new(0, 14), Parent = Side,
+New("UIListLayout", Notes, {
+Padding = UDim.new(0, 6), VerticalAlignment = Enum.VerticalAlignment.Bottom, HorizontalAlignment = Enum.HorizontalAlignment.Right,
+SortOrder = Enum.SortOrder.LayoutOrder,
 })
-local function ScrollSideTo(btn)
-local top = btn.AbsolutePosition.Y - Side.AbsolutePosition.Y + Side.CanvasPosition.Y
-local bottom = top + btn.AbsoluteSize.Y
-local viewH = Side.AbsoluteSize.Y
-local y = Side.CanvasPosition.Y
-if top - 8 < y then y = top - 8 elseif bottom + 14 > y + viewH then y = bottom + 14 - viewH end
-Tween(Side, { CanvasPosition = Vector2.new(0, math.max(0, y)) })
-end
-local Content = New("Frame", {
-Position = UDim2.fromOffset(150, 46), Size = UDim2.new(1, -150, 1, -46),
-BackgroundTransparency = 1, Parent = Main,
-})
-local SideLine = New("Frame", {
-Position = UDim2.fromOffset(150, 46), Size = UDim2.new(0, 1, 1, -46),
-BackgroundColor3 = Theme.Stroke, BorderSizePixel = 0, Parent = Main,
-})
-local function ApplyLayout()
-local sw = Main.Size.X.Offset < 540 and 128 or 150
-Side.Size = UDim2.new(0, sw, 1, -58)
-Content.Position = UDim2.fromOffset(sw, 46)
-Content.Size = UDim2.new(1, -sw, 1, -46)
-SideLine.Position = UDim2.fromOffset(sw, 46)
-end
-ApplyLayout()
-local NotifyHolder = New("Frame", {
-AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -14, 1, -14),
-Size = UDim2.fromOffset(250, 300), BackgroundTransparency = 1, Parent = Gui,
-})
-New("UIListLayout", {
-Padding = UDim.new(0, 6), VerticalAlignment = Enum.VerticalAlignment.Bottom,
-HorizontalAlignment = Enum.HorizontalAlignment.Right,
-SortOrder = Enum.SortOrder.LayoutOrder, Parent = NotifyHolder,
-})
-Window = { Gui = Gui, Main = Main, Tabs = {}, Active = nil, ToggleList = {} }
-UzexUI._current = Window
-Window.ApplyLayout = ApplyLayout
-function Window:Destroy()
-if Window.Destroyed then return end
-Window.Destroyed = true
-for _, t in ipairs(Window.ToggleList) do
-if t.get() and t.cb then task.spawn(t.cb, false) end
-end
-for _, c in ipairs(GlobalConns) do pcall(function() c:Disconnect() end) end
-table.clear(GlobalConns)
-if UzexUI._current == Window then UzexUI._current = nil end
-Gui:Destroy()
-if opts.OnClose then task.spawn(opts.OnClose) end
-end
+local COLORS = { error = Color3.fromRGB(232, 92, 92), warning = Color3.fromRGB(236, 190, 80), success = Color3.fromRGB(110, 200, 120) }
+local notes, noteN = {}, 0
 function Window:Notify(o)
-if UzexUI.NotificationsEnabled == false then return end
-o = type(o) == "table" and o or { Title = tostring(o) }
-local kind = string.lower(tostring(o.Type or ""))
-local accent = (kind == "error" and Color3.fromRGB(232, 92, 92))
-or (kind == "warning" and Color3.fromRGB(236, 190, 80))
-or (kind == "success" and Color3.fromRGB(110, 200, 120))
-or Theme.Accent
-local cText = translateText(tostring(o.Content or ""))
-local okH, sz = pcall(function()
-return game:GetService("TextService"):GetTextSize(cText, 12, Enum.Font.GothamMedium, Vector2.new(246, 1000))
-end)
-local cH = math.max(16, okH and sz.Y or 16)
-local card = New("Frame", {
-Size = UDim2.fromOffset(270, math.max(52, 32 + cH + 6)), BackgroundColor3 = Theme.Bg,
-BackgroundTransparency = 1, Parent = NotifyHolder,
+local title, content = tostring(o.Title or "Thông báo"), tostring(o.Content or "")
+local key, hold = title .. "\n" .. content, o.Duration or 3
+for _, n in ipairs(notes) do
+if n.key == key then n.till = os.clock() + hold return end -- đang hiện sẵn thì chỉ giữ lâu thêm
+end
+noteN = noteN + 1
+local card = New("Frame", Notes, { BackgroundColor3 = Theme.Panel, BackgroundTransparency = 1, LayoutOrder = noteN })
+Corner(card, 10)
+local edge = Stroke(card, 1)
+local bar = New("Frame", card, {
+Position = UDim2.fromOffset(6, 9), Size = UDim2.new(0, 3, 1, -18), BackgroundColor3 = COLORS[o.Type] or WHITE, BackgroundTransparency = 1,
 })
-Corner(card, 9)
-local st = Stroke(card, accent)
-st.Transparency = 1
-local bar = New("Frame", {
-Size = UDim2.new(0, 3, 1, -16), Position = UDim2.fromOffset(0, 8),
-BackgroundColor3 = accent, BackgroundTransparency = 1,
-BorderSizePixel = 0, Parent = card,
+Corner(bar)
+local head = Label(card, {
+Text = title, Font = BOLD, Position = UDim2.fromOffset(17, 8), Size = UDim2.new(1, -28, 0, 15), TextTransparency = 1, TextTruncate = Enum.TextTruncate.AtEnd,
 })
-local t1 = Label({
-Text = o.Title or "Thông báo", Font = Enum.Font.GothamBold, TextSize = 13,
-Position = UDim2.fromOffset(12, 7), Size = UDim2.new(1, -24, 0, 16),
-TextTransparency = 1, Parent = card,
+local text = Label(card, {
+Text = content, TextSize = 12, TextColor3 = Theme.Sub, Position = UDim2.fromOffset(17, 26), Size = UDim2.new(1, -28, 1, -32),
+TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, TextTransparency = 1,
 })
-local t2 = Label({
-Text = o.Content or "", TextSize = 12, TextColor3 = Theme.SubText,
-Position = UDim2.fromOffset(12, 27), Size = UDim2.new(1, -24, 0, cH),
-TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, TextTransparency = 1, Parent = card,
-})
-Tween(card, { BackgroundTransparency = 0.05 })
-Tween(bar, { BackgroundTransparency = 0 })
-Tween(st, { Transparency = 0 })
-Tween(t1, { TextTransparency = 0 })
-Tween(t2, { TextTransparency = 0 })
-task.delay(o.Duration or 3, function()
-if not card.Parent then return end
-Tween(card, { BackgroundTransparency = 1 })
-Tween(bar, { BackgroundTransparency = 1 })
-Tween(st, { Transparency = 1 })
-Tween(t1, { TextTransparency = 1 })
-Tween(t2, { TextTransparency = 1 })
+local ok, size = pcall(function() return TextService:GetTextSize(text.Text, 12, MEDIUM, Vector2.new(230, 1000)) end)
+card.Size = UDim2.fromOffset(260, 36 + math.max(14, ok and size.Y or 28))
+local function Fading(on)
+Tween(card, { BackgroundTransparency = on and 0.06 or 1 })
+Tween(edge, { Transparency = on and 0.85 or 1 })
+Tween(bar, { BackgroundTransparency = on and 0 or 1 })
+Tween(head, { TextTransparency = on and 0 or 1 })
+Tween(text, { TextTransparency = on and 0 or 1 })
+end
+Fading(true)
+local note = { key = key, till = os.clock() + hold }
+table.insert(notes, note)
+if #notes > 4 then notes[1].till = 0 end -- nhiều quá thì bỏ cái cũ nhất
+task.spawn(function()
+while os.clock() < note.till do task.wait(0.1) end
+local at = table.find(notes, note)
+if at then table.remove(notes, at) end
+Fading(false)
 task.wait(0.2)
 card:Destroy()
 end)
 end
-local visible = true
-local toggleId = 0
-local EASE_OUT = TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
-local EASE_IN = TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+-- ===== Đóng / mở =====
+local flip = 0
 function Window:Toggle(v)
-if v == nil then v = not visible end
-if v == visible then return end
-visible = v
-if Window.OnVisible then Window.OnVisible(v) end
-toggleId = toggleId + 1
-local id = toggleId
+if v == nil then v = not self.Visible end
+if v == self.Visible or self.Destroyed then return end
+self.Visible = v
+Tween(self.Arrow, { Rotation = v and 180 or 0 }, BOUNCE)
+flip = flip + 1
+local id = flip
+self.CloseList()
+Main.Visible, Fade.Visible = true, true
 if v then
-Main.Visible = true
-introScale.Scale = 0.8 * FitScale()
-fade.BackgroundTransparency = 0.4
-fade.Visible = true
-Tween(introScale, { Scale = FitScale() }, EASE_OUT)
-Tween(fade, { BackgroundTransparency = 1 }, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out))
-task.delay(0.22, function()
-if toggleId == id and not Window.Destroyed then fade.Visible = false end
-end)
+Scale.Scale, Fade.BackgroundTransparency = 0.85 * FitScale(), 0.4
+Tween(Scale, { Scale = FitScale() }, BOUNCE)
+Tween(Fade, { BackgroundTransparency = 1 })
 else
-if Window.OpenDD then Window.OpenDD(true) end
-fade.BackgroundTransparency = 1
-fade.Visible = true
-Tween(introScale, { Scale = 0.8 * FitScale() }, EASE_IN)
-Tween(fade, { BackgroundTransparency = 0.35 }, EASE_IN)
-task.delay(0.14, function()
-if toggleId ~= id or Window.Destroyed then return end
-Main.Visible = false
-fade.Visible = false
-fade.BackgroundTransparency = 1
-if Window.Fab then
-Window.Fab.Visible = true
-if Window.FabPop then Window.FabPop() end
+Tween(Scale, { Scale = 0.85 * FitScale() }, LEAVE)
+Tween(Fade, { BackgroundTransparency = 0.35 }, LEAVE)
 end
+task.delay(v and 0.22 or 0.14, function()
+if flip ~= id or self.Destroyed then return end
+Main.Visible, Fade.Visible, Fade.BackgroundTransparency = v, false, 1
 end)
 end
+function Window:Destroy() -- tắt mọi nút đang bật (trả lại ánh sáng, tốc độ, bay...) rồi gỡ menu
+if self.Destroyed then return end
+self.Destroyed = true
+for _, t in ipairs(toggles) do
+if t.on() then task.spawn(t.run, false) end
 end
-MinBtn.MouseButton1Click:Connect(function() Window:Toggle(false) end)
-CloseBtn.MouseButton1Click:Connect(function()
-if Window.Destroyed then return end
-fade.BackgroundTransparency = 1
-fade.Visible = true
-Tween(introScale, { Scale = 0.8 * FitScale() }, EASE_IN)
-Tween(fade, { BackgroundTransparency = 0.35 }, EASE_IN)
-task.delay(0.14, function() Window:Destroy() end)
-end)
-Window.ToggleKey = opts.ToggleKey or Enum.KeyCode.RightShift
-UIS(UserInputService.InputBegan, function(i, gpe)
-if not gpe and i.KeyCode == Window.ToggleKey then Window:Toggle() end
-end)
+for _, c in ipairs(Conns) do c:Disconnect() end
+table.clear(Conns)
+table.clear(Glasses)
+UI.Current = nil
+Gui:Destroy()
+end
 function Window:SetTransparency(v)
-GlassOpacity = math.clamp(1 - (tonumber(v) or 0.3), 0.05, 1)
-for obj, k in pairs(GlassList) do
-if obj.Parent then obj.BackgroundTransparency = math.clamp(1 - GlassOpacity * k, 0, 1) end
+Opacity = math.clamp(1 - v, 0.05, 1)
+for o, k in pairs(Glasses) do Glass(o, k) end
 end
-end
-function Window:SetKeybind(k)
-if typeof(k) == "EnumItem" then Window.ToggleKey = k end
-end
-function Window:SelectTab(tab)
-if not tab or Window.Active == tab then return end
-if Window.Active then Window.Active.SetActive(false) end
-Window.Active = tab
-tab.SetActive(true)
-end
+TopButton("–", -46, Color3.fromRGB(70, 70, 76), function() Window:Toggle(false) end)
+TopButton("×", -10, Color3.fromRGB(214, 66, 76), opts.OnClose)
+table.insert(Conns, UserInputService.InputChanged:Connect(function(i)
+local move = Drags[i.UserInputType == Enum.UserInputType.Touch and i or i.UserInputType == Enum.UserInputType.MouseMovement and "mouse" or 0]
+if move then move(i.Position) end
+end))
+table.insert(Conns, UserInputService.InputBegan:Connect(function(i, typing)
+if not typing and i.KeyCode == Window.Key and i.KeyCode ~= Enum.KeyCode.Unknown then Window:Toggle() end
+end))
+-- ===== Viên thuốc đóng / mở menu ở trên cùng =====
 do
-local fab = New("TextButton", {
-Text = "", AutoButtonColor = false, AnchorPoint = Vector2.new(0.5, 0),
-Size = UDim2.fromOffset(330, 40), Position = UDim2.new(0.5, 0, 0, 12),
-BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, Visible = true, Parent = Gui,
+local pill = Button(Gui, {
+AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromOffset(330, 40), Position = UDim2.new(0.5, 0, 0, 12), BackgroundColor3 = WHITE,
 })
-New("UICorner", { CornerRadius = UDim.new(1, 0), Parent = fab })
-Glass(fab, 1.15)
-New("UIGradient", {
-Color = ColorSequence.new({
-ColorSequenceKeypoint.new(0, Color3.fromRGB(56, 56, 62)),
-ColorSequenceKeypoint.new(0.5, Color3.fromRGB(38, 38, 44)),
-ColorSequenceKeypoint.new(1, Color3.fromRGB(56, 56, 62)),
-}),
-Parent = fab,
-})
-local edge = Stroke(fab, Color3.new(1, 1, 1), 1.5)
-New("UIGradient", {
-Transparency = NumberSequence.new({
+Corner(pill)
+Glass(pill, 1.15)
+local dark, light = Color3.fromRGB(38, 38, 44), Color3.fromRGB(56, 56, 62)
+New("UIGradient", pill, { Color = ColorSequence.new({
+ColorSequenceKeypoint.new(0, light), ColorSequenceKeypoint.new(0.5, dark), ColorSequenceKeypoint.new(1, light),
+}) })
+New("UIGradient", Stroke(pill, 0, 1.5), { Transparency = NumberSequence.new({
 NumberSequenceKeypoint.new(0, 0.25), NumberSequenceKeypoint.new(0.5, 0.7), NumberSequenceKeypoint.new(1, 0.25),
-}),
-Parent = edge,
-})
-if logoAsset then
-local img = New("ImageLabel", {
-Size = UDim2.fromOffset(28, 28), AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 6, 0.5, 0),
-BackgroundTransparency = 1, Image = logoAsset, Parent = fab,
-})
-Corner(img, 7)
-else
-Label({
-Text = "U", Font = Enum.Font.GothamBold, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Center,
-Size = UDim2.fromOffset(16, 16), AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 16, 0.5, 0), Parent = fab,
-})
+}) })
+local logo = LoadLogo()
+if logo then
+Corner(New("ImageLabel", pill, {
+Size = UDim2.fromOffset(28, 28), AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 6, 0.5, 0), BackgroundTransparency = 1, Image = logo,
+}), 7)
 end
-Label({
-Text = "<b>UZEX Hub</b>", RichText = true, TextSize = 15, TextColor3 = Color3.new(1, 1, 1),
-Position = UDim2.fromOffset(42, 0), Size = UDim2.new(0, 110, 1, 0), Parent = fab,
+Label(pill, { Text = opts.Name, raw = true, Font = BOLD, TextSize = 15, TextColor3 = WHITE, Position = UDim2.fromOffset(42, 0), Size = UDim2.new(0, 110, 1, 0) })
+local stat = Label(pill, {
+Text = "-- fps · --ms", raw = true, Font = Enum.Font.Code, TextSize = 14, TextColor3 = Color3.fromRGB(235, 235, 235),
+TextXAlignment = Enum.TextXAlignment.Right, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -40, 0, 0), Size = UDim2.new(0, 130, 1, 0),
 })
-local stat = Instance.new("TextLabel")
-stat.BackgroundTransparency = 1
-stat.Font = Enum.Font.Code
-stat.TextSize = 14
-stat.TextColor3 = Color3.fromRGB(235, 235, 235)
-stat.TextXAlignment = Enum.TextXAlignment.Right
-stat.AnchorPoint = Vector2.new(1, 0.5)
-stat.Position = UDim2.new(1, -40, 0.5, 0)
-stat.Size = UDim2.fromOffset(130, 20)
-stat.Text = "-- fps · --ms"
-stat.Parent = fab
-local chev = New("Frame", {
-AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, -22, 0.5, 0),
-Size = UDim2.fromOffset(14, 14), BackgroundTransparency = 1, Rotation = 180, Parent = fab,
-})
-for _, sd in ipairs({ { 4.2, 45 }, { 9.8, -45 } }) do
-local bar = New("Frame", {
-AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(sd[1], 6.3),
-Size = UDim2.fromOffset(8, 2.5), Rotation = sd[2],
-BackgroundColor3 = Color3.fromRGB(210, 210, 215), BorderSizePixel = 0, Parent = chev,
-})
-Corner(bar, 1)
-end
-function Window.OnVisible(v)
-Tween(chev, { Rotation = v and 180 or 0 }, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out))
-end
-do
-local RunService = game:GetService("RunService")
+Window.Arrow = Chevron(pill, -22, Color3.fromRGB(210, 210, 215))
+Window.Arrow.Rotation = 180
 local frames, last = 0, os.clock()
-UIS(RunService.RenderStepped, function()
+table.insert(Conns, game:GetService("RunService").RenderStepped:Connect(function()
 frames = frames + 1
 local now = os.clock()
 if now - last < 0.5 then return end
-local fps = math.floor(frames / (now - last) + 0.5)
+local ok, ping = pcall(function() return math.floor(Players.LocalPlayer:GetNetworkPing() * 1000 + 0.5) end)
+stat.Text = math.floor(frames / (now - last) + 0.5) .. " fps · " .. (ok and ping or 0) .. "ms"
 frames, last = 0, now
-local ping = 0
-pcall(function() ping = math.floor(Players.LocalPlayer:GetNetworkPing() * 1000 + 0.5) end)
-stat.Text = fps .. " fps · " .. ping .. "ms"
-end)
-end
-local pill = fab
-local function AttachToggle(btn, hoverScale, pressScale, popFrom)
-local drag = MakeDraggable(btn, btn, 8)
-local sc = New("UIScale", { Scale = 1, Parent = btn })
-local function pop()
-sc.Scale = popFrom
-Tween(sc, { Scale = 1 }, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out))
-end
-btn.MouseEnter:Connect(function() Tween(sc, { Scale = hoverScale }) end)
-btn.MouseLeave:Connect(function() Tween(sc, { Scale = 1 }) end)
-local press = nil
-local lastToggle, lastDragAt = 0, 0
-btn.InputBegan:Connect(function(i)
-if not IsPress(i) then return end
-if press and os.clock() - press.at < 2 then return end
-local cur = { input = i, pos = i.Position, at = os.clock(), dragged = false }
-press = cur
-Tween(sc, { Scale = pressScale }, TweenInfo.new(0.08))
-i.Changed:Connect(function()
-local st = i.UserInputState
-if st ~= Enum.UserInputState.End and st ~= Enum.UserInputState.Cancel then return end
-if press ~= cur then return end
-press = nil
-Tween(sc, { Scale = 1 }, TweenInfo.new(0.15, Enum.EasingStyle.Back, Enum.EasingDirection.Out))
-local now = os.clock()
-if st == Enum.UserInputState.Cancel then return end
-if cur.dragged or drag.moved or (i.Position - cur.pos).Magnitude >= 10 then
-lastDragAt = now
-return
-end
-if now - cur.at >= 0.3 then return end
-if now - lastDragAt < 0.4 or now - lastToggle < 0.4 then return end
-lastToggle = now
+end))
+local size = New("UIScale", pill)
+local x, y, from, at, dragged, flipAt = 0, 0, nil, 0, false, 0
+OnDrag(pill, function(p)
+from, at, dragged = p, os.clock(), false
+x, y = PosOf(pill)
+Tween(size, { Scale = 0.96 })
+end, function(p)
+local d = p - from
+if not dragged and d.Magnitude < 10 then return end
+dragged = true
+MoveTo(pill, x + d.X, y + d.Y)
+end, function(_, cancelled)
+Tween(size, { Scale = 1 }, BOUNCE)
+if cancelled or dragged or os.clock() - at > 0.5 or os.clock() - flipAt < 0.3 then return end
+flipAt = os.clock()
 Window:Toggle()
 end)
+Gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() -- xoay máy, đổi cỡ cửa sổ game
+Window.CloseList()
+Window:Layout()
+if pill.Position.X.Scale == 0 then MoveTo(pill, PosOf(pill)) end
 end)
-UIS(UserInputService.InputChanged, function(i)
-if press and IsMove(i) and (i.Position - press.pos).Magnitude > 8 then
-press.dragged = true
-lastDragAt = os.clock()
+end
+-- ===== Bảng chọn, dùng chung cho mọi ô chọn =====
+local OpenList
+do
+local LINE, STEP, PANEL_W = 30, 33, 200
+local list, back, panel, size, scroll, search, filling
+local lines = {}
+local function Mark(l)
+local on = list.has(l.value)
+l.button.Font, l.button.TextColor3 = on and BOLD or MEDIUM, on and Theme.Dark or Theme.Text
+l.button.BackgroundTransparency = on and 0.05 or 0.94
+end
+local function Matches(v)
+local word = string.lower((search.Text:gsub("^%s+", ""):gsub("%s+$", "")))
+return word == "" or v == list.pinned or string.find(string.lower(tostring(v)), word, 1, true) ~= nil
+end
+local function Fill() -- mấy trăm con cá thì mỗi khung hình vẽ một ít, mở ra không bị khựng
+local options, mine = list.options(), {}
+filling = mine
+for i, v in ipairs(options) do
+local l = lines[i]
+if not l then
+l = { button = New("TextButton", scroll, {
+Size = UDim2.new(1, -5, 0, LINE), BackgroundColor3 = WHITE, AutoButtonColor = false, LayoutOrder = i, TextSize = 13,
+TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
+}) }
+Corner(l.button, 8)
+l.button.MouseButton1Click:Connect(function()
+local now = list
+if not now then return end
+if not now.multi then Window.CloseList() end
+now.pick(l.value)
+for _, x in ipairs(list and lines or {}) do
+if x.value ~= nil then Mark(x) end
 end
 end)
-return pop
+lines[i] = l
 end
-local pillPop = AttachToggle(pill, 1.03, 0.96, 0.9)
-Window.Fab = pill
-Window.FabPop = pillPop
+l.value, l.button.Text, l.button.Visible = v, "   " .. Translate(tostring(v)), Matches(v)
+Mark(l)
+if i % 40 == 0 then
+task.wait()
+if filling ~= mine then return end
 end
-function Window:AddTab(name)
+end
+for i = #options + 1, #lines do lines[i].value, lines[i].button.Visible = nil, false end
+end
+function Window.CloseList()
+if not list then return end
+Tween(list.arrow, { Rotation = 0 }, BOUNCE)
+list, filling = nil, nil
+back.Visible, panel.Visible = false, false
+end
+function Window.ListChanged(l) -- danh sách đang mở mà đổi thì vẽ lại
+if list and list == l then task.spawn(Fill) end
+end
+local function Build()
+back = Button(Main, { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 49, Visible = false })
+back.MouseButton1Click:Connect(Window.CloseList)
+panel = New("Frame", Main, { AnchorPoint = Vector2.new(1, 0), BackgroundColor3 = Theme.Panel, ZIndex = 50, Visible = false, Active = true })
+Corner(panel, 12)
+Stroke(panel, 0.82)
+size = New("UIScale", panel)
+search = New("TextBox", panel, {
+Position = UDim2.fromOffset(6, 6), Size = UDim2.new(1, -12, 0, LINE), BackgroundColor3 = Theme.Field, Text = "", PlaceholderText = "Tìm cá...",
+PlaceholderColor3 = Theme.Sub, TextColor3 = Theme.Text, TextSize = 13, Font = MEDIUM, ClearTextOnFocus = false, TextXAlignment = Enum.TextXAlignment.Left,
+})
+New("UIPadding", search, { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) })
+Track(search, "PlaceholderText")
+Corner(search, 8)
+scroll = New("ScrollingFrame", panel, {
+BackgroundTransparency = 1, ScrollBarThickness = 2, ScrollBarImageColor3 = WHITE, ScrollBarImageTransparency = 0.5,
+ScrollingDirection = Enum.ScrollingDirection.Y, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
+})
+New("UIListLayout", scroll, { Padding = UDim.new(0, STEP - LINE), SortOrder = Enum.SortOrder.LayoutOrder })
+search:GetPropertyChangedSignal("Text"):Connect(function()
+if not list then return end
+for _, l in ipairs(lines) do
+if l.value ~= nil then l.button.Visible = Matches(l.value) end
+end
+scroll.CanvasPosition = Vector2.zero
+end)
+end
+function OpenList(l) -- l = { box, arrow, options, has, pick, multi, search, pinned }
+if not back then Build() end
+Window.CloseList()
+search.Text = ""
+list = l
+search.Visible = l.search == true
+local head, sc = l.search and LINE + 4 or 0, Scale.Scale
+local bottom = (l.box.AbsolutePosition.Y + l.box.AbsoluteSize.Y - Main.AbsolutePosition.Y) / sc
+local top = (l.box.AbsolutePosition.Y - Main.AbsolutePosition.Y) / sc
+local right = (l.box.AbsolutePosition.X + l.box.AbsoluteSize.X - Main.AbsolutePosition.X) / sc
+local below, above = H - bottom - 12, top - 12
+local want = math.max(1, math.min(#l.options(), 6)) * STEP + 9 + head
+local up = want > below and above > below -- bên dưới không đủ chỗ thì mở lên trên
+panel.AnchorPoint = Vector2.new(1, up and 1 or 0)
+panel.Position = UDim2.fromOffset(math.max(right, PANEL_W + 6), up and top - 6 or bottom + 6)
+panel.Size = UDim2.fromOffset(PANEL_W, math.min(want, up and above or below))
+scroll.Position, scroll.Size = UDim2.fromOffset(6, 6 + head), UDim2.new(1, -9, 1, -12 - head)
+scroll.CanvasPosition = Vector2.zero
+size.Scale = 0.94
+back.Visible, panel.Visible = true, true
+Tween(size, { Scale = 1 }, BOUNCE)
+Tween(l.arrow, { Rotation = 180 }, BOUNCE)
+task.spawn(Fill)
+end
+end
+-- ===== Các mục =====
+local tabN = 0
+function Window:CreateTab(name)
 local Tab = {}
-Window._tabN = (Window._tabN or 0) + 1
-local btn = New("TextButton", {
-Size = UDim2.new(1, 0, 0, 32), BackgroundColor3 = Theme.Element,
-Text = "", AutoButtonColor = false, LayoutOrder = Window._tabN, Parent = Side,
+tabN = tabN + 1
+local button = Button(Side, { Size = UDim2.new(1, 0, 0, 30), BackgroundColor3 = WHITE, BackgroundTransparency = 1, LayoutOrder = tabN })
+Corner(button, 9)
+local title = Label(button, {
+Text = name, TextColor3 = Theme.Sub, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -13, 1, 0),
 })
-Corner(btn, 10)
-Glass(btn, 0.85)
-local txt = Label({
-Text = name, TextColor3 = Theme.SubText, TextTruncate = Enum.TextTruncate.AtEnd,
-Position = UDim2.fromOffset(14, 0), Size = UDim2.new(1, -18, 1, 0), Parent = btn,
+Fit(function() title.TextSize = wide and 13 or 12 end)
+local Page = New("ScrollingFrame", Content, {
+Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, ScrollBarThickness = 2, ScrollBarImageColor3 = WHITE,
+ScrollBarImageTransparency = 0.6, ScrollingDirection = Enum.ScrollingDirection.Y, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
 })
-local ind = New("Frame", {
-AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 5, 0.5, 0),
-Size = UDim2.fromOffset(3, 0), BackgroundColor3 = Theme.OnAccent,
-BackgroundTransparency = 0.2, BorderSizePixel = 0, Parent = btn,
+New("UIListLayout", Page, { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder })
+New("UIPadding", Page, {
+PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 6), PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10),
 })
-Corner(ind, 2)
-btn.MouseEnter:Connect(function()
-if Window.Active ~= Tab then Tween(txt, { TextColor3 = Theme.Text }) end
-end)
-btn.MouseLeave:Connect(function()
-if Window.Active ~= Tab then Tween(txt, { TextColor3 = Theme.SubText }) end
-end)
-local Page = New("ScrollingFrame", {
-Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, Visible = false,
-BorderSizePixel = 0, ScrollBarThickness = 3, ScrollBarImageColor3 = Theme.Accent, ScrollBarImageTransparency = 0.6,
-CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, Parent = Content,
-})
-New("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = Page })
-New("UIPadding", {
-PaddingTop = UDim.new(0, 10), PaddingLeft = UDim.new(0, 10),
-PaddingRight = UDim.new(0, 12), PaddingBottom = UDim.new(0, 10), Parent = Page,
-})
-Tab.Page = Page
-Label({
-Text = name, Font = Enum.Font.GothamBold, TextSize = 18, LayoutOrder = -10,
-Size = UDim2.new(1, 0, 0, 28), Parent = Page,
-})
-local function setActive(on)
-if on then
-GlassList[btn] = nil
-btn.BackgroundTransparency = 0
-else
-Glass(btn, 0.85)
-end
+function Tab.Shown() return Window.Visible and Page.Visible and not Window.Destroyed end
+local function Active(on)
 Page.Visible = on
-if on then
-Page.Position = UDim2.fromOffset(0, 10)
-Tween(Page, { Position = UDim2.fromOffset(0, 0) }, TweenInfo.new(0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out))
+Tween(button, { BackgroundTransparency = on and 0 or 1 })
+Tween(title, { TextColor3 = on and Theme.Dark or Theme.Sub })
+title.Font = on and BOLD or MEDIUM
 end
-Tween(ind, { Size = UDim2.fromOffset(3, on and 16 or 0) })
-if not on and Window.OpenDD then Window.OpenDD(true) end
-Tween(btn, { BackgroundColor3 = on and Theme.Accent or Theme.Element })
-Tween(txt, { TextColor3 = on and Theme.OnAccent or Theme.SubText })
-txt.Font = on and Enum.Font.GothamBold or Enum.Font.GothamMedium
+function Tab.Select()
+if Window.Tab == Tab then return end
+Window.CloseList()
+if Window.Tab then Window.Tab.Active(false) end
+Window.Tab = Tab
+Active(true)
+TabName.Text = name
+Page.Position = UDim2.fromOffset(0, 8)
+Tween(Page, { Position = UDim2.new() })
+-- kéo danh sách mục cho nút vừa chọn nằm trọn trong khung
+local y, h = Side.CanvasPosition.Y, Side.AbsoluteSize.Y
+local at = button.AbsolutePosition.Y - Side.AbsolutePosition.Y + y
+if at - 5 < y then y = at - 5 elseif at + button.AbsoluteSize.Y + 5 > y + h then y = at + button.AbsoluteSize.Y + 5 - h end
+Tween(Side, { CanvasPosition = Vector2.new(0, math.max(0, y)) })
 end
-Tab.SetActive = setActive
-btn.MouseButton1Click:Connect(function()
-if Window.Active == Tab then return end
-if Window.Active then Window.Active.SetActive(false) end
-Window.Active = Tab
-setActive(true)
-ScrollSideTo(btn)
-end)
-btn.MouseEnter:Connect(function()
-if Window.Active ~= Tab then Tween(btn, { BackgroundColor3 = Theme.ElementHover }) end
-end)
-btn.MouseLeave:Connect(function()
-if Window.Active ~= Tab then Tween(btn, { BackgroundColor3 = Theme.Element }) end
-end)
-if not Window.Active then
-Window.Active = Tab
-setActive(true)
+Tab.Active = Active
+button.MouseButton1Click:Connect(Tab.Select)
+button.MouseEnter:Connect(function() if Window.Tab ~= Tab then Tween(button, { BackgroundTransparency = 0.92 }) end end)
+button.MouseLeave:Connect(function() if Window.Tab ~= Tab then Tween(button, { BackgroundTransparency = 1 }) end end)
+if not Window.Tab then Tab.Select() end
+-- mỗi nhóm là một khung bo góc, các hàng bên trong cách nhau bằng một vạch mảnh
+local order, card, rows = 0, nil, 0
+local function Put(o)
+order = order + 1
+o.LayoutOrder = order
+return o
 end
-local function Row(h)
-local r = New("Frame", {
-Size = UDim2.new(1, 0, 0, h or 36), BackgroundColor3 = Theme.Element,
-BorderSizePixel = 0, Parent = Page,
-})
-Card(r)
+local function Card(where, props)
+props.BackgroundColor3 = Theme.Card
+local c = New("Frame", where, props)
+Corner(c, 11)
+Glass(c, 0.85)
+Stroke(c, 0.92)
+return c
+end
+local function Row(height, press)
+if not card then
+card, rows = Put(Card(Page, { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y })), 0
+New("UIListLayout", card, { SortOrder = Enum.SortOrder.LayoutOrder })
+end
+rows = rows + 1
+local r = press and Button(card, {}) or New("Frame", card)
+r.Size, r.BackgroundColor3, r.BackgroundTransparency, r.LayoutOrder = UDim2.new(1, 0, 0, height), WHITE, 1, rows
+if rows > 1 then
+New("Frame", r, { Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -24, 0, 1), BackgroundColor3 = WHITE, BackgroundTransparency = 0.93 })
+end
+if press then
+Corner(r, 9)
+Hover(r, r, "BackgroundTransparency", 0.95, 1)
+end
 return r
 end
-function Tab:AddSection(title)
-local f = New("Frame", { Size = UDim2.new(1, 0, 0, 20), BackgroundTransparency = 1, Parent = Page })
-local dot = New("Frame", {
-Size = UDim2.fromOffset(5, 5), Position = UDim2.new(0, 2, 0.5, -2),
-BackgroundColor3 = Theme.Accent, BorderSizePixel = 0, Parent = f,
+local function Name(r, text, right) -- tên dài quá thì tự xuống dòng
+return Label(r, {
+Text = text, Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -right - 24, 1, 0), TextWrapped = true, TextTruncate = Enum.TextTruncate.AtEnd,
 })
-Corner(dot, 3)
-local lbl = Label({
-Text = string.upper(title), Font = Enum.Font.GothamBold, TextSize = 11,
-TextColor3 = Theme.SubText, Position = UDim2.fromOffset(14, 0),
-Size = UDim2.new(0, 0, 1, 0), AutomaticSize = Enum.AutomaticSize.X, Parent = f,
-})
-local line = New("Frame", {
-AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 0, 0.5, 0),
-Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = Theme.Stroke,
-BackgroundTransparency = 0.3, BorderSizePixel = 0, Parent = f,
-})
-local function place()
-local x = 14 + lbl.AbsoluteSize.X + 8
-line.Position = UDim2.new(0, x, 0.5, 0)
-line.Size = UDim2.new(1, -x, 0, 1)
 end
-lbl:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
-task.defer(place)
-f.Size = UDim2.new(1, 0, 0, 24)
+local function Field(class, r, width, props) -- ô bấm / ô nhập ở bên phải hàng
+props.AnchorPoint, props.Position = Vector2.new(1, 0.5), UDim2.new(1, -10, 0.5, 0)
+props.BackgroundColor3, props.BackgroundTransparency = WHITE, 0.92
+local f = New(class, r, props)
+Corner(f, 8)
+local edge = Stroke(f, 0.86)
+Fit(function() f.Size = UDim2.fromOffset(math.min(width, math.floor(rowW * 0.46)), 26) end)
+return f, edge
 end
-function Tab:AddLabel(text)
-local r = Row(30)
-local l = Label({
-Text = text, TextColor3 = Theme.SubText, TextSize = 12,
-Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -24, 1, 0), Parent = r,
-})
+local function Element(o, el)
+if o.Flag then UI.Flags[o.Flag] = el end
+return el
+end
+local function Run(fn, ...)
+if fn then task.spawn(fn, ...) end
+end
+function Tab:CreateSection(text)
+card = nil
+Put(Label(Page, { Text = text, Font = BOLD, TextSize = 12, TextColor3 = Theme.Sub, Size = UDim2.new(1, 0, 0, 22), TextYAlignment = Enum.TextYAlignment.Bottom }))
+end
+function Tab:AddLabel(text) -- dòng trạng thái
+local l = Name(Row(34), text, 0)
+l.TextSize, l.TextColor3 = 12, Theme.Sub
 return { Set = function(_, t) l.Text = t end }
 end
-function Tab:AddButton(o)
-local b = New("TextButton", {
-Size = UDim2.new(1, 0, 0, 36), BackgroundColor3 = Theme.Element,
-Text = "", AutoButtonColor = false, Parent = Page,
+function Tab:CreateParagraph(o)
+local r = Row(0)
+r.AutomaticSize = Enum.AutomaticSize.Y
+New("UIPadding", r, { PaddingTop = UDim.new(0, 9), PaddingBottom = UDim.new(0, 9), PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12) })
+New("UIListLayout", r, { Padding = UDim.new(0, 3), SortOrder = Enum.SortOrder.LayoutOrder })
+Label(r, { Text = o.Title, Font = BOLD, Size = UDim2.new(1, 0, 0, 16), LayoutOrder = 1 })
+Label(r, {
+Text = o.Content, TextSize = 12, TextColor3 = Theme.Sub, TextWrapped = true, LayoutOrder = 2,
+Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
 })
-Card(b)
-Label({
-Text = o.Name, Position = UDim2.fromOffset(12, 0),
-Size = UDim2.new(1, -86, 1, 0), TextTruncate = Enum.TextTruncate.AtEnd, Parent = b,
+end
+function Tab:CreateButton(o)
+local r = Row(36, true)
+Name(r, o.Name, 64)
+local pill = New("Frame", r, {
+AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), BackgroundColor3 = WHITE, BackgroundTransparency = 0.9,
 })
-local pill = New("Frame", {
-AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0),
-Size = UDim2.fromOffset(0, 24), AutomaticSize = Enum.AutomaticSize.X,
-BackgroundColor3 = Theme.Accent, BorderSizePixel = 0, Parent = b,
-})
-Corner(pill, 6)
-New("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), Parent = pill })
-Label({
-Text = "Chạy", Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = Theme.OnAccent,
-Size = UDim2.fromOffset(0, 24), AutomaticSize = Enum.AutomaticSize.X,
-TextXAlignment = Enum.TextXAlignment.Center, Parent = pill,
-})
-b.MouseEnter:Connect(function() Tween(b, { BackgroundColor3 = Theme.ElementHover }) end)
-b.MouseLeave:Connect(function() Tween(b, { BackgroundColor3 = Theme.Element }) end)
-b.MouseButton1Click:Connect(function()
-Tween(pill, { BackgroundColor3 = Color3.fromRGB(190, 190, 190) })
-task.delay(0.12, function() Tween(pill, { BackgroundColor3 = Theme.Accent }) end)
-if o.Callback then task.spawn(o.Callback) end
+Corner(pill, 8)
+Stroke(pill, 0.84)
+local text = Label(pill, { Text = "Chạy", Font = BOLD, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1) })
+Fit(function() pill.Size = UDim2.fromOffset(TextWidth(text.Text, 12, BOLD) + 26, 24) end)
+r.MouseButton1Click:Connect(function()
+pill.BackgroundTransparency, text.TextColor3 = 0, Theme.Dark
+Tween(pill, { BackgroundTransparency = 0.9 }, TweenInfo.new(0.35))
+Tween(text, { TextColor3 = Theme.Text }, TweenInfo.new(0.35))
+Run(o.Callback)
 end)
 end
-function Tab:AddToggle(o)
-local state = o.Default == true
-local r = New("TextButton", {
-Size = UDim2.new(1, 0, 0, 36), BackgroundColor3 = Theme.Element,
-Text = "", AutoButtonColor = false, Parent = Page,
-})
-Card(r)
-Label({
-Text = o.Name, Position = UDim2.fromOffset(12, 0),
-Size = UDim2.new(1, -70, 1, 0), Parent = r,
-})
-local pill = New("Frame", {
-AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0),
-Size = UDim2.fromOffset(36, 18), BackgroundColor3 = Theme.Stroke,
-BorderSizePixel = 0, Parent = r,
-})
-Corner(pill, 9)
-local knob = New("Frame", {
-Size = UDim2.fromOffset(14, 14), Position = UDim2.new(0, 2, 0.5, -7),
-BackgroundColor3 = Theme.Text, BorderSizePixel = 0, Parent = pill,
-})
-Corner(knob, 7)
-local function render(animate)
-local pos = state and UDim2.new(1, -16, 0.5, -7) or UDim2.new(0, 2, 0.5, -7)
-local col = state and Theme.Accent or Theme.Stroke
-local kcol = state and Theme.OnAccent or Theme.Text
-if animate then
-Tween(knob, { Position = pos, BackgroundColor3 = kcol })
-Tween(pill, { BackgroundColor3 = col })
-else
-knob.Position, knob.BackgroundColor3, pill.BackgroundColor3 = pos, kcol, col
+function Tab:CreateToggle(o)
+local on = o.CurrentValue == true
+local r = Row(36, true)
+Name(r, o.Name, 38)
+local pill = New("Frame", r, { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -12, 0.5, 0), Size = UDim2.fromOffset(36, 20) })
+Corner(pill)
+local knob = New("Frame", pill, { AnchorPoint = Vector2.new(0, 0.5), Size = UDim2.fromOffset(16, 16) })
+Corner(knob)
+local function Look()
+return { BackgroundColor3 = on and WHITE or Theme.Line },
+{ Position = UDim2.new(on and 1 or 0, on and -18 or 2, 0.5, 0), BackgroundColor3 = on and Theme.Dark or Theme.Text }
 end
+do
+local a, b = Look()
+pill.BackgroundColor3, knob.Position, knob.BackgroundColor3 = a.BackgroundColor3, b.Position, b.BackgroundColor3
 end
-render(false)
-local obj = {}
-table.insert(Window.ToggleList, { get = function() return state end, cb = o.Callback })
-function obj:Set(v, fire)
-state = v and true or false
-render(true)
-if fire ~= false and o.Callback then task.spawn(o.Callback, state) end
+local el = {}
+function el:Get() return on end
+function el:Set(v, quiet)
+if (v == true) == on then return end
+on = v == true
+local a, b = Look()
+Tween(pill, a)
+Tween(knob, b)
+if not quiet then Run(o.Callback, on) end
 end
-function obj:Get() return state end
-r.MouseButton1Click:Connect(function() obj:Set(not state) end)
-r.MouseEnter:Connect(function() Tween(r, { BackgroundColor3 = Theme.ElementHover }) end)
-r.MouseLeave:Connect(function() Tween(r, { BackgroundColor3 = Theme.Element }) end)
-if state and o.Callback then task.spawn(o.Callback, state) end
-return obj
+r.MouseButton1Click:Connect(function() el:Set(not on) end)
+table.insert(toggles, { on = el.Get, run = o.Callback })
+if on then Run(o.Callback, true) end
+return Element(o, el)
 end
-function Tab:AddSlider(o)
-local min, max, step = o.Min or 0, o.Max or 100, o.Step or 1
-local value = math.clamp(o.Default or min, min, max)
-local suffix = tostring(o.Suffix or "")
-local function fmt(v)
-local t = tostring(math.floor(v * 1000 + 0.5) / 1000)
-return suffix ~= "" and (t .. ' <font color="#8C8C8C">' .. suffix .. "</font>") or t
-end
+function Tab:CreateSlider(o)
+local min, max, step = o.Range[1], o.Range[2], o.Increment
+local value = math.clamp(tonumber(o.CurrentValue) or min, min, max)
+local function Short(v) return tostring(math.floor(v * 1000 + 0.5) / 1000) end
 local r = Row(36)
-Label({
-Text = o.Name, Position = UDim2.fromOffset(12, 0),
-Size = UDim2.new(1, -216, 1, 0), TextTruncate = Enum.TextTruncate.AtEnd, Parent = r,
+local name = Name(r, o.Name, 0)
+-- ô số: dài ngắn theo con số, bấm vào để gõ
+local box = Button(r, { AnchorPoint = Vector2.new(1, 0.5), BackgroundColor3 = Theme.Field })
+Corner(box)
+local edge = Stroke(box, 0.82)
+Hover(box, edge, "Transparency", 0.45, 0.82)
+local number = Label(box, {
+Text = "", raw = true, RichText = true, Font = BOLD, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1),
 })
-local valFrame = New("Frame", {
-AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -140, 0.5, 0),
-Size = UDim2.fromOffset(28, 20),
-BackgroundColor3 = Color3.fromRGB(30, 30, 30), BorderSizePixel = 0, Parent = r,
+local typing = New("TextBox", r, {
+AnchorPoint = Vector2.new(1, 0.5), BackgroundColor3 = Theme.Field, Font = BOLD, TextSize = 11, TextColor3 = Theme.Text, Text = "",
+ClearTextOnFocus = false, Visible = false, ZIndex = 3,
 })
-Corner(valFrame, 10)
-New("UIGradient", {
-Rotation = 90,
-Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(200, 200, 200)),
-Parent = valFrame,
-})
-local valStroke = Stroke(valFrame, Color3.new(1, 1, 1), 1)
-valStroke.Transparency = 0.82
-local valLbl = Label({
-Text = fmt(value), TextColor3 = Theme.Text, TextSize = 11, Font = Enum.Font.GothamBold,
-RichText = true, TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false,
-Size = UDim2.fromScale(1, 1), Parent = valFrame,
-})
-local TextService = game:GetService("TextService")
-local function fitVal()
-local plain = string.gsub(valLbl.Text, "<[^>]->", "")
-local ok, sz = pcall(function()
-return TextService:GetTextSize(plain, 11, Enum.Font.GothamBold, Vector2.new(1000, 20))
-end)
-local w = (ok and sz and sz.X or (#plain * 7)) + 14
-valFrame.Size = UDim2.fromOffset(math.max(w, 24), 20)
+Corner(typing)
+Stroke(typing, 0.3)
+local track = New("Frame", r, { AnchorPoint = Vector2.new(1, 0.5), BackgroundColor3 = Theme.Line })
+Corner(track)
+local fill = New("Frame", track, { BackgroundColor3 = WHITE })
+Corner(fill)
+local knob = New("Frame", track, { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(12, 12), BackgroundColor3 = WHITE })
+Corner(knob)
+local hit = New("Frame", track, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, 14, 0, 30), BackgroundTransparency = 1 })
+local function Draw()
+local a = (value - min) / (max - min)
+fill.Size, knob.Position = UDim2.fromScale(a, 1), UDim2.fromScale(a, 0.5)
+local unit = o.Suffix and Translate(o.Suffix)
+number.Text = Short(value) .. (unit and ' <font color="#A0A0A8">' .. unit .. "</font>" or "")
+local w = math.max(26, TextWidth(Short(value) .. (unit and " " .. unit or ""), 11, BOLD) + 16)
+box.Size, typing.Size = UDim2.fromOffset(w, 20), UDim2.fromOffset(math.max(w, 44), 20)
 end
-valLbl:GetPropertyChangedSignal("Text"):Connect(fitVal)
-fitVal()
-local track = New("Frame", {
-AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -12, 0.5, 0),
-Size = UDim2.fromOffset(120, 6), BackgroundColor3 = Theme.Stroke, BorderSizePixel = 0, Parent = r,
-})
-Corner(track, 3)
-local fill = New("Frame", {
-Size = UDim2.new((value - min) / (max - min), 0, 1, 0),
-BackgroundColor3 = Theme.Accent, BorderSizePixel = 0, Parent = track,
-})
-Corner(fill, 3)
-local knob = New("Frame", { Visible = false, Size = UDim2.fromOffset(0, 0), Parent = track })
-local obj = {}
-function obj:Set(v, fire)
+Fit(function() -- màn hình hẹp: thanh kéo xuống dòng dưới cho dài, dễ chỉnh bằng ngón tay
+local two = rowW < 420
+r.Size = UDim2.new(1, 0, 0, two and 52 or 36)
+name.Size = UDim2.new(1, two and -96 or -250, 0, two and 34 or 36)
+track.Position = two and UDim2.new(1, -14, 0, 40) or UDim2.new(1, -14, 0.5, 0)
+track.Size = two and UDim2.new(1, -28, 0, 5) or UDim2.fromOffset(140, 5)
+local at = two and UDim2.new(1, -12, 0, 17) or UDim2.new(1, -168, 0.5, 0)
+box.Position, typing.Position = at, at
+Draw()
+end)
+local el = {}
+function el:Get() return value end
+function el:Set(v, quiet)
+v = tonumber(v)
+if not v then return end
 v = math.clamp(math.floor((v - min) / step + 0.5) * step + min, min, max)
 if v == value then return end
 value = v
-valLbl.Text = fmt(v)
-fill.Size = UDim2.new((v - min) / (max - min), 0, 1, 0)
-knob.Position = UDim2.new((v - min) / (max - min), 0, 0.5, 0)
-if fire ~= false and o.Callback then task.spawn(o.Callback, v) end
+Draw()
+if not quiet then Run(o.Callback, v) end
 end
-function obj:Get() return value end
-local valBox = New("TextBox", {
-AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -140, 0.5, 0),
-Size = UDim2.fromOffset(46, 20), BackgroundColor3 = Color3.fromRGB(30, 30, 30),
-BorderSizePixel = 0, Font = Enum.Font.GothamBold, TextSize = 11,
-TextColor3 = Theme.Text, Text = "", ClearTextOnFocus = false,
-TextXAlignment = Enum.TextXAlignment.Center, Visible = false, ZIndex = 3, Parent = r,
-})
-Corner(valBox, 10)
-Stroke(valBox, Theme.Accent).Transparency = 0.3
-local valBtn = New("TextButton", {
-AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -140, 0.5, 0),
-Size = UDim2.fromOffset(46, 20), BackgroundTransparency = 1,
-Text = "", AutoButtonColor = false, Parent = r,
-})
-local function syncValSize()
-local w = valFrame.Size.X.Offset
-valBtn.Size = UDim2.fromOffset(w, 20)
-valBox.Size = UDim2.fromOffset(math.max(w, 40), 20)
-end
-valFrame:GetPropertyChangedSignal("Size"):Connect(syncValSize)
-task.defer(syncValSize)
-valBtn.MouseEnter:Connect(function() Tween(valStroke, { Transparency = 0.45 }) end)
-valBtn.MouseLeave:Connect(function() Tween(valStroke, { Transparency = 0.82 }) end)
-valBtn.MouseButton1Click:Connect(function()
-valLbl.Visible = false
-valBtn.Visible = false
-valBox.Text = tostring(math.floor(value * 1000 + 0.5) / 1000)
-valBox.Visible = true
-valBox:CaptureFocus()
-valBox.CursorPosition = #valBox.Text + 1
+box.MouseButton1Click:Connect(function()
+box.Visible, typing.Visible, typing.Text = false, true, Short(value)
+typing:CaptureFocus()
+typing.CursorPosition = #typing.Text + 1
 end)
-valBox:GetPropertyChangedSignal("Text"):Connect(function()
-local cleaned = valBox.Text:gsub("[^%d%.%-,]", "")
-if cleaned ~= valBox.Text then valBox.Text = cleaned end
+typing:GetPropertyChangedSignal("Text"):Connect(function()
+local clean = typing.Text:gsub("[^%d%.%-,]", "")
+if clean ~= typing.Text then typing.Text = clean end
 end)
-valBox.FocusLost:Connect(function()
-local n = tonumber((valBox.Text:gsub(",", ".")))
-valBox.Visible = false
-valLbl.Visible = true
-valBtn.Visible = true
-if n then obj:Set(n) end
+typing.FocusLost:Connect(function()
+box.Visible, typing.Visible = true, false
+el:Set((typing.Text:gsub(",", ".")))
 end)
-local dragging = false
-local function update(x)
-local a = math.clamp((x - track.AbsolutePosition.X) / track.AbsoluteSize.X, 0, 1)
-obj:Set(min + (max - min) * a)
+local from, sliding
+local function Slide(p)
+el:Set(min + (max - min) * math.clamp((p.X - track.AbsolutePosition.X) / track.AbsoluteSize.X, 0, 1))
 end
-local hit = New("Frame", {
-AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -6, 0.5, 0),
-Size = UDim2.fromOffset(132, 30), BackgroundTransparency = 1, Parent = r,
-})
-hit.InputBegan:Connect(function(i)
-if IsPress(i) then
-dragging = true
-update(i.Position.X)
-i.Changed:Connect(function()
-if i.UserInputState == Enum.UserInputState.End then dragging = false end
+OnDrag(hit, function(p, touch)
+from, sliding = p, not touch
+if sliding then Slide(p) end
+end, function(p)
+if not sliding then -- ngón tay vuốt dọc là đang cuộn trang, vuốt ngang mới là chỉnh số
+local d = p - from
+if math.abs(d.X) < 6 or math.abs(d.X) < math.abs(d.Y) then return end
+sliding, Page.ScrollingEnabled = true, false
+end
+Slide(p)
+end, function(p, cancelled)
+if not sliding and not cancelled and (p - from).Magnitude < 6 then Slide(p) end
+sliding, Page.ScrollingEnabled = false, true
 end)
+return Element(o, el)
 end
-end)
-UIS(UserInputService.InputChanged, function(i)
-if dragging and IsMove(i) then update(i.Position.X) end
-end)
-return obj
-end
-function Tab:AddDropdown(o)
-local options = table.clone(o.Options or {})
-local multi = o.Multi == true
-local ITEM_H, GAP, MAX_VIS, PW = 30, 4, 5, 190
-local open, openId = false, 0
-local HEAD = o.Search and (ITEM_H + GAP) or 0
-local searchBox
-local dirty, rebuild = true, nil
-local selected, current = {}, nil
-local function has(list, v)
-for _, x in ipairs(list) do if x == v then return true end end
-return false
-end
-local d = o.Default
-if multi then
-if type(d) == "table" then
-for _, v in ipairs(d) do selected[v] = true end
-elseif d ~= nil then
-selected[d] = true
-end
-else
-if type(d) == "table" then d = d[1] end
-if d == nil or not has(options, d) then d = options[1] end
-current = d
-end
-local function selectedList()
+function Tab:CreateDropdown(o)
+local options, multi, chosen, current = o.Options, o.MultipleOptions == true, {}, nil
+local r = Row(36)
+local box = Field("TextButton", r, 170, { Text = "", AutoButtonColor = false })
+local name = Name(r, o.Name, 0)
+Fit(function() name.Size = UDim2.new(1, -box.Size.X.Offset - 30, 1, 0) end)
+Hover(box, box, "BackgroundTransparency", 0.86, 0.92)
+local text = Label(box, { Text = "", TextSize = 12, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -32, 1, 0) })
+local el, list = {}, nil
+function el:Get()
+if not multi then return current end
 local out = {}
 for _, v in ipairs(options) do
-if selected[v] then table.insert(out, v) end
+if chosen[v] then table.insert(out, v) end
 end
 return out
 end
-local function headText()
+local function Draw()
+local v = el:Get()
 if multi then
-local l = selectedList()
-if #l == 0 then return "Chọn..." end
-local t = {}
-for _, v in ipairs(l) do t[#t + 1] = tostring(v) end
-return table.concat(t, ", ")
+local names = {}
+for i, x in ipairs(v) do names[i] = tostring(x) end
+v = #names > 0 and table.concat(names, ", ") or nil
 end
-return current ~= nil and tostring(current) or "Chọn..."
+text.Text = v ~= nil and tostring(v) or "Chọn..."
 end
-local row = Row(36)
-Label({
-Text = o.Name, Position = UDim2.fromOffset(12, 0),
-Size = UDim2.new(1, -176, 1, 0), TextTruncate = Enum.TextTruncate.AtEnd, Parent = row,
-})
-local box = New("TextButton", {
-AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0),
-Size = UDim2.fromOffset(150, 26), BackgroundColor3 = Color3.new(1, 1, 1),
-BackgroundTransparency = 0.93, Text = "", AutoButtonColor = false, Parent = row,
-})
-Corner(box, 8)
-Stroke(box, Color3.new(1, 1, 1)).Transparency = 0.88
-local valLbl = Label({
-Text = headText(), TextSize = 12, TextColor3 = Color3.fromRGB(232, 232, 232),
-TextTruncate = Enum.TextTruncate.AtEnd,
-Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -32, 1, 0), Parent = box,
-})
-local arrow = New("Frame", {
-AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, -14, 0.5, 0),
-Size = UDim2.fromOffset(14, 14), BackgroundTransparency = 1, Parent = box,
-})
-for _, sd in ipairs({ { 4.2, 45 }, { 9.8, -45 } }) do
-local bar = New("Frame", {
-AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(sd[1], 6.3),
-Size = UDim2.fromOffset(8, 2), Rotation = sd[2],
-BackgroundColor3 = Color3.fromRGB(190, 190, 190), BorderSizePixel = 0, Parent = arrow,
-})
-Corner(bar, 1)
-end
-local blocker = New("TextButton", {
-Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "",
-AutoButtonColor = false, ZIndex = 49, Visible = false, Parent = Main,
-})
-local panel = New("Frame", {
-AnchorPoint = Vector2.new(1, 0), Size = UDim2.fromOffset(PW, 100),
-BackgroundColor3 = Color3.fromRGB(15, 15, 15), BorderSizePixel = 0,
-ZIndex = 50, Visible = false, Parent = Main,
-})
-Corner(panel, 12)
-local pStroke = Stroke(panel, Color3.fromRGB(42, 42, 42))
-local pScale = New("UIScale", { Scale = 1, Parent = panel })
-local list = New("ScrollingFrame", {
-Position = UDim2.fromOffset(5, 5 + HEAD), Size = UDim2.new(1, -10, 1, -10 - HEAD),
-BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 3,
-ScrollBarImageColor3 = Theme.Accent, ScrollBarImageTransparency = 0.6,
-CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, Parent = panel,
-})
-New("UIListLayout", { Padding = UDim.new(0, GAP), SortOrder = Enum.SortOrder.LayoutOrder, Parent = list })
-local items = {}
-local function applyFilter()
-local q = searchBox and string.lower((searchBox.Text:gsub("^%s+", ""):gsub("%s+$", ""))) or ""
-local pinned = {}
-for _, v in ipairs(o.Pinned or {}) do pinned[v] = true end
-for i, it in ipairs(items) do
-local opt = options[i]
-it.btn.Visible = q == "" or pinned[opt] == true or string.find(string.lower(tostring(opt)), q, 1, true) ~= nil
-end
-list.CanvasPosition = Vector2.new(0, 0)
-end
-if o.Search then
-searchBox = New("TextBox", {
-Position = UDim2.fromOffset(5, 5), Size = UDim2.new(1, -10, 0, ITEM_H),
-BackgroundColor3 = Color3.fromRGB(32, 32, 32), BorderSizePixel = 0,
-Text = "", PlaceholderText = "Tìm cá...", PlaceholderColor3 = Color3.fromRGB(140, 140, 140),
-TextColor3 = Color3.new(1, 1, 1), TextSize = 13, Font = Enum.Font.Gotham,
-ClearTextOnFocus = false, Parent = panel,
-})
-Corner(searchBox, 8)
-searchBox:GetPropertyChangedSignal("Text"):Connect(applyFilter)
-end
-local function itemOn(i)
-local opt = options[i]
-return (multi and selected[opt] == true) or (not multi and opt == current)
-end
-local function paint()
-valLbl.Text = headText()
-for i, it in pairs(items) do
-it.bar.BackgroundTransparency = itemOn(i) and 0 or 1
-end
-end
-local function place()
-local n = math.max(1, math.min(#options, MAX_VIS))
-local h = n * ITEM_H + (n - 1) * GAP + 10 + HEAD
-local sc = introScale.Scale
-if sc <= 0 then sc = 1 end
-local mp = Main.AbsolutePosition
-local bp, bs = box.AbsolutePosition, box.AbsoluteSize
-local x = math.clamp((bp.X + bs.X - mp.X) / sc, PW + 8, 592)
-local y = (bp.Y + bs.Y - mp.Y) / sc + 6
-if y + h > 386 then y = (bp.Y - mp.Y) / sc - h - 6 end
-panel.Size = UDim2.fromOffset(PW, h)
-panel.Position = UDim2.fromOffset(x, math.max(4, y))
-end
-local obj = {}
-local function fireCb()
-if o.Callback then
-task.spawn(o.Callback, multi and selectedList() or current)
-end
-end
-local setOpen
-local function closeSelf(instant) setOpen(false, instant) end
-setOpen = function(v, instant)
-if v == open then return end
-open = v
-openId = openId + 1
-local id = openId
-Tween(arrow, { Rotation = v and 180 or 0 }, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out))
-if v then
-if Window.OpenDD and Window.OpenDD ~= closeSelf then Window.OpenDD() end
-Window.OpenDD = closeSelf
-if dirty then rebuild() end
-if searchBox then searchBox.Text = "" end
-place()
-blocker.Visible = true
-panel.Visible = true
-panel.BackgroundTransparency = 1
-pStroke.Transparency = 1
-pScale.Scale = 0.9
-Tween(panel, { BackgroundTransparency = 0 }, TweenInfo.new(0.15))
-Tween(pStroke, { Transparency = 0 }, TweenInfo.new(0.15))
-Tween(pScale, { Scale = 1 }, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out))
-for i, it in ipairs(items) do
-if #items > 15 then
-it.btn.BackgroundTransparency = 0
-it.lbl.TextTransparency = 0
-it.bar.BackgroundTransparency = itemOn(i) and 0 or 1
-else
-it.btn.BackgroundTransparency = 1
-it.lbl.TextTransparency = 1
-it.bar.BackgroundTransparency = 1
-task.delay(math.min(i - 1, 6) * 0.03, function()
-if openId ~= id then return end
-Tween(it.btn, { BackgroundTransparency = 0 }, TweenInfo.new(0.18))
-Tween(it.lbl, { TextTransparency = 0 }, TweenInfo.new(0.18))
-Tween(it.bar, { BackgroundTransparency = itemOn(i) and 0 or 1 }, TweenInfo.new(0.18))
-end)
-end
-end
-else
-if Window.OpenDD == closeSelf then Window.OpenDD = nil end
-blocker.Visible = false
-if instant or #items > 15 then
-panel.Visible = false
-return
-end
-for _, it in ipairs(items) do
-Tween(it.btn, { BackgroundTransparency = 1 }, TweenInfo.new(0.11))
-Tween(it.bar, { BackgroundTransparency = 1 }, TweenInfo.new(0.11))
-end
-task.delay(0.11, function()
-if openId ~= id then return end
-Tween(panel, { BackgroundTransparency = 1 }, TweenInfo.new(0.13))
-Tween(pStroke, { Transparency = 1 }, TweenInfo.new(0.13))
-Tween(pScale, { Scale = 0.95 }, TweenInfo.new(0.13))
-for _, it in ipairs(items) do
-Tween(it.lbl, { TextTransparency = 1 }, TweenInfo.new(0.13))
-end
-task.delay(0.13, function()
-if openId == id then panel.Visible = false end
-end)
-end)
-end
-end
-rebuild = function()
-dirty = false
-for _, c in ipairs(list:GetChildren()) do
-if c:IsA("TextButton") then c:Destroy() end
-end
-table.clear(items)
-for i, opt in ipairs(options) do
-local ob = New("TextButton", {
-Size = UDim2.new(1, 0, 0, ITEM_H), BackgroundColor3 = Color3.fromRGB(28, 28, 28),
-Text = "", AutoButtonColor = false, LayoutOrder = i, Parent = list,
-})
-Corner(ob, 8)
-local bar = New("Frame", {
-Size = UDim2.fromOffset(3, 16), Position = UDim2.new(0, 0, 0.5, -8),
-BackgroundColor3 = Theme.Accent, BackgroundTransparency = 1,
-BorderSizePixel = 0, Parent = ob,
-})
-Corner(bar, 2)
-local lbl = Label({
-Text = tostring(opt), TextSize = 13, TextColor3 = Color3.new(1, 1, 1),
-TextTruncate = Enum.TextTruncate.AtEnd,
-Position = UDim2.fromOffset(16, 0), Size = UDim2.new(1, -24, 1, 0), Parent = ob,
-})
-items[i] = { btn = ob, bar = bar, lbl = lbl }
-ob.MouseEnter:Connect(function() Tween(ob, { BackgroundColor3 = Color3.fromRGB(40, 40, 40) }) end)
-ob.MouseLeave:Connect(function() Tween(ob, { BackgroundColor3 = Color3.fromRGB(28, 28, 28) }) end)
-ob.MouseButton1Click:Connect(function()
+local function Take(v)
 if multi then
-selected[opt] = (not selected[opt]) or nil
-paint()
-fireCb()
-else
-setOpen(false)
-if opt ~= current then
-current = opt
-paint()
-fireCb()
-end
-end
-end)
-end
-applyFilter()
-paint()
-end
-paint()
-function obj:Get()
-if multi then return selectedList() end
-return current
-end
-function obj:Set(v, fire)
-if multi then
-selected = {}
-if type(v) == "table" then
-for _, x in ipairs(v) do selected[x] = true end
-end
+chosen = {}
+for _, x in ipairs(type(v) == "table" and v or { v }) do chosen[x] = true end
 else
 current = v
 end
-paint()
-if fire ~= false then fireCb() end
 end
-function obj:Refresh(newOptions, keep, fire)
-options = table.clone(newOptions or {})
+list = {
+box = box, arrow = Chevron(box, -14, Color3.fromRGB(190, 190, 196)), multi = multi, search = o.Search, pinned = o.Pinned,
+options = function() return options end,
+has = function(v)
+if multi then return chosen[v] == true end
+return v == current
+end,
+pick = function(v)
+if multi then chosen[v] = not chosen[v] or nil elseif v == current then return else current = v end
+Draw()
+Run(o.Callback, el:Get())
+end,
+}
+function el:Set(v, quiet)
+Take(v)
+Draw()
+Window.ListChanged(list)
+if not quiet then Run(o.Callback, el:Get()) end
+end
+function el:Refresh(new, keep, quiet) -- keep: giữ lựa chọn cũ nếu vẫn còn trong danh sách
+options = table.clone(new)
 if multi then
-local kept = {}
-if keep then
-for k in pairs(selected) do
-if has(options, k) then kept[k] = true end
+for v in pairs(chosen) do
+if not keep or not table.find(options, v) then chosen[v] = nil end
 end
-end
-selected = kept
-elseif not (keep and current ~= nil and has(options, current)) then
+elseif not keep or not table.find(options, current) then
 current = options[1]
 end
-dirty = true
-if open then rebuild() place() else paint() end
-if fire ~= false then fireCb() end
+Draw()
+Window.ListChanged(list)
+if not quiet then Run(o.Callback, el:Get()) end
 end
-box.MouseButton1Click:Connect(function() setOpen(not open) end)
-blocker.MouseButton1Click:Connect(function() setOpen(false) end)
-box.MouseEnter:Connect(function() Tween(box, { BackgroundTransparency = 0.88 }) end)
-box.MouseLeave:Connect(function() Tween(box, { BackgroundTransparency = 0.93 }) end)
-return obj
+local first = o.CurrentOption
+if not multi and not table.find(options, first) then first = options[1] end
+Take(first)
+Draw()
+box.MouseButton1Click:Connect(function() OpenList(list) end)
+return Element(o, el)
 end
-function Tab:AddInput(o)
+function Tab:CreateInput(o)
 local r = Row(36)
-Label({
-Text = o.Name, Position = UDim2.fromOffset(12, 0),
-Size = UDim2.new(1, -170, 1, 0), TextTruncate = Enum.TextTruncate.AtEnd, Parent = r,
+local box, edge = Field("TextBox", r, 170, {
+Font = MEDIUM, TextSize = 12, TextColor3 = Theme.Text, PlaceholderText = o.PlaceholderText or "", PlaceholderColor3 = Theme.Sub, ClearTextOnFocus = false,
+ClipsDescendants = true, TextXAlignment = Enum.TextXAlignment.Left, Text = tostring(o.CurrentValue or ""),
 })
-local box = New("TextBox", {
-AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0),
-Size = UDim2.fromOffset(140, 24), BackgroundColor3 = Theme.ElementHover,
-BorderSizePixel = 0, Font = Enum.Font.GothamMedium, TextSize = 12,
-TextColor3 = Theme.Text, PlaceholderText = tostring(o.Placeholder or ""),
-PlaceholderColor3 = Theme.SubText, ClearTextOnFocus = false,
-ClipsDescendants = true, TextXAlignment = Enum.TextXAlignment.Left,
-Text = o.Default ~= nil and tostring(o.Default) or "", Parent = r,
-})
-Corner(box, 6)
-New("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8), Parent = box })
-local state = box.Text
+Track(box, "PlaceholderText")
+New("UIPadding", box, { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 8) })
+local name = Name(r, o.Name, 0)
+Fit(function() name.Size = UDim2.new(1, -box.Size.X.Offset - 30, 1, 0) end)
+box.Focused:Connect(function() Tween(edge, { Transparency = 0.35 }) end)
 box.FocusLost:Connect(function()
-state = box.Text
-if o.Finished ~= false and o.Callback then task.spawn(o.Callback, state) end
+Tween(edge, { Transparency = 0.86 })
+Run(o.Callback, box.Text)
 end)
+if o.Numeric then
 box:GetPropertyChangedSignal("Text"):Connect(function()
-if o.Numeric == true then
-local cleaned = box.Text:gsub("[^%d%.]", "")
-if cleaned ~= box.Text then box.Text = cleaned return end
-end
-state = box.Text
-if o.Finished == false and o.Callback then task.spawn(o.Callback, state) end
+local clean = box.Text:gsub("[^%d%.]", "")
+if clean ~= box.Text then box.Text = clean end
 end)
-local obj = {}
-function obj:Get() return state end
-function obj:Set(v, fire)
-state = tostring(v)
-box.Text = state
-if fire ~= false and o.Finished ~= false and o.Callback then task.spawn(o.Callback, state) end
 end
-return obj
-end
-function Tab:AddKeybind(o)
-local function keyFrom(v)
-if typeof(v) == "EnumItem" then return v end
-local ok, found = pcall(function() return Enum.KeyCode[tostring(v)] end)
-return (ok and found) or Enum.KeyCode.Unknown
-end
-local current = keyFrom(o.Default)
-local listening, lastFire = false, 0
-local function keyText()
-return current == Enum.KeyCode.Unknown and "None" or current.Name
-end
-local r = Row(36)
-Label({
-Text = o.Name, Position = UDim2.fromOffset(12, 0),
-Size = UDim2.new(1, -120, 1, 0), TextTruncate = Enum.TextTruncate.AtEnd, Parent = r,
-})
-local btn = New("TextButton", {
-AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0),
-Size = UDim2.fromOffset(90, 24), BackgroundColor3 = Theme.ElementHover,
-BorderSizePixel = 0, Font = Enum.Font.GothamBold, TextSize = 12,
-TextColor3 = Theme.Text, AutoButtonColor = false, Text = keyText(), Parent = r,
-})
-Corner(btn, 6)
-btn.MouseButton1Click:Connect(function()
-if listening then return end
-listening = true
-btn.Text = "..."
-local c
-c = UserInputService.InputBegan:Connect(function(i)
-if i.UserInputType ~= Enum.UserInputType.Keyboard then return end
-c:Disconnect()
-listening = false
-lastFire = os.clock()
-if i.KeyCode ~= Enum.KeyCode.Escape and i.KeyCode ~= current then
-current = i.KeyCode
-if o.OnChanged then task.spawn(o.OnChanged, current.Name) end
-end
-btn.Text = keyText()
-end)
-end)
-UIS(UserInputService.InputBegan, function(i)
-if listening or i.UserInputType ~= Enum.UserInputType.Keyboard then return end
-if current ~= Enum.KeyCode.Unknown and i.KeyCode == current
-and not UserInputService:GetFocusedTextBox() then
-local now = os.clock()
-if now - lastFire > 0.15 then
-lastFire = now
-if o.Callback then task.spawn(o.Callback) end
-end
-end
-end)
-local obj = {}
-function obj:Get() return current.Name end
-function obj:Set(v) current = keyFrom(v); btn.Text = keyText() end
-return obj
-end
-function Tab:AddParagraph(o)
-local r = New("Frame", {
-Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
-BackgroundColor3 = Theme.Element, BorderSizePixel = 0, Parent = Page,
-})
-Card(r)
-New("UIPadding", {
-PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8),
-PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), Parent = r,
-})
-New("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder, Parent = r })
-Label({
-Text = tostring(o.Title or ""), Font = Enum.Font.GothamBold, TextSize = 14,
-Size = UDim2.new(1, 0, 0, 18), LayoutOrder = 1, Parent = r,
-})
-if o.Content and o.Content ~= "" then
-Label({
-Text = tostring(o.Content), TextColor3 = Theme.SubText, TextSize = 12,
-TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top,
-AutomaticSize = Enum.AutomaticSize.Y, Size = UDim2.new(1, 0, 0, 0),
-LayoutOrder = 2, Parent = r,
-})
-end
-end
-function Tab:AddStatGrid(o)
-local items = o.Items or {}
-local cols = math.max(1, tonumber(o.Columns) or 3)
-local rows = math.max(1, math.ceil(#items / cols))
-local CELL_H, GAP = 46, 6
-local g = New("Frame", {
-Size = UDim2.new(1, 0, 0, rows * CELL_H + (rows - 1) * GAP),
-BackgroundTransparency = 1, Parent = Page,
-})
-New("UIGridLayout", {
-CellSize = UDim2.new(1 / cols, -GAP, 0, CELL_H),
-CellPadding = UDim2.fromOffset(GAP, GAP),
-SortOrder = Enum.SortOrder.LayoutOrder, Parent = g,
-})
-local vals = {}
-for i, it in ipairs(items) do
-local c = New("Frame", {
-BackgroundColor3 = Theme.Element, BorderSizePixel = 0, LayoutOrder = i, Parent = g,
-})
-Card(c)
-Label({
-Text = tostring(it.Label or it.Key), TextColor3 = Theme.SubText, TextSize = 11,
-TextTruncate = Enum.TextTruncate.AtEnd,
-Position = UDim2.fromOffset(10, 5), Size = UDim2.new(1, -20, 0, 14), Parent = c,
-})
-vals[it.Key] = Label({
-Text = tostring(it.Value or "-"), Font = Enum.Font.GothamBold, TextSize = 14,
-TextColor3 = it.Color or Theme.Text, TextTruncate = Enum.TextTruncate.AtEnd,
-Position = UDim2.fromOffset(10, 22), Size = UDim2.new(1, -20, 0, 18), Parent = c,
-})
-end
-local obj = {}
-function obj:Set(key, value)
-local l = vals[key]
-if l then l.Text = tostring(value) end
-end
-return obj
-end
-function Tab:AddServerList(o)
-o = o or {}
-local MAX = math.max(1, tonumber(o.Max) or 12)
-local holder = New("Frame", {
-Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
-BackgroundTransparency = 1, Parent = Page,
-})
-New("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = holder })
-local rows, calls = {}, {}
-for i = 1, MAX do
-local b = New("TextButton", {
-Size = UDim2.new(1, 0, 0, 36), BackgroundColor3 = Theme.Element,
-Text = "", AutoButtonColor = false, Visible = false, LayoutOrder = i, Parent = holder,
-})
-Card(b)
-local t = Label({
-Text = "", Font = Enum.Font.GothamBold, Position = UDim2.fromOffset(12, 0),
-Size = UDim2.new(1, -36, 1, 0), TextTruncate = Enum.TextTruncate.AtEnd, Parent = b,
-})
-local arrow = Label({
-Text = ">", TextColor3 = Theme.SubText, TextXAlignment = Enum.TextXAlignment.Center,
-Position = UDim2.new(1, -26, 0, 0), Size = UDim2.fromOffset(18, 36), Parent = b,
-})
-b.MouseEnter:Connect(function()
-if calls[i] then Tween(b, { BackgroundColor3 = Theme.ElementHover }) end
-end)
-b.MouseLeave:Connect(function() Tween(b, { BackgroundColor3 = Theme.Element }) end)
-b.MouseButton1Click:Connect(function()
-local cb = calls[i]
-if cb then task.spawn(cb) end
-end)
-rows[i] = { btn = b, text = t, arrow = arrow }
-end
-local obj = {}
-function obj:Set(items, emptyText)
-items = items or {}
-for i = 1, MAX do
-local r, it = rows[i], items[i]
-if it then
-r.text.Text = tostring(it.Text or "")
-r.text.TextColor3 = Theme.Text
-r.arrow.Visible = true
-calls[i] = it.Callback
-r.btn.Visible = true
-elseif i == 1 and #items == 0 and emptyText then
-r.text.Text = tostring(emptyText)
-r.text.TextColor3 = Theme.SubText
-r.arrow.Visible = false
-calls[i] = nil
-r.btn.Visible = true
-else
-calls[i] = nil
-r.btn.Visible = false
-end
-end
-end
-function obj:Shown()
-local g = holder
-while g and g:IsA("GuiObject") do
-if not g.Visible then return false end
-g = g.Parent
-end
-return true
-end
-return obj
-end
-return Tab
-end
-return Window
-end
-UzexUI.Flags = {}
-UzexUI.Assets = { Logo = "", Background = "" }
-UzexUI.NotificationsEnabled = true
-local function AsOpt(s)
-if type(s) == "string" then return { Name = s } end
-return type(s) == "table" and s or {}
-end
-local function TitleOf(o) return tostring(o.Name or o.Title or o.Text or "") end
-local function RegFlag(o, el)
-if o.Flag then UzexUI.Flags[o.Flag] = el end
-return el
-end
-local function WrapTab(tab)
-function tab:CreateSection(name)
-return tab:AddSection(type(name) == "table" and TitleOf(name) or tostring(name))
-end
-function tab:CreateParagraph(o)
-o = AsOpt(o)
-tab:AddParagraph({ Title = tostring(o.Title or o.Name or o.Text or ""), Content = tostring(o.Content or "") })
-return RegFlag(o, {})
-end
-tab.CreateLabel = tab.CreateParagraph
-function tab:CreateStatGrid(o)
-o = AsOpt(o)
-return RegFlag(o, tab:AddStatGrid({ Items = o.Items or {}, Columns = o.Columns }))
-end
-function tab:CreateButton(o)
-o = AsOpt(o)
-tab:AddButton({ Name = TitleOf(o), Callback = o.Callback })
-return RegFlag(o, {})
-end
-function tab:CreateToggle(o)
-o = AsOpt(o)
-local el = tab:AddToggle({ Name = TitleOf(o), Default = o.CurrentValue == true, Callback = o.Callback })
-local w = {}
-function w:Get() return el:Get() end
-function w:Set(v, quiet)
-v = v == true
-if v == el:Get() then return end
-el:Set(v, not quiet)
-end
-return RegFlag(o, w)
-end
-function tab:CreateSlider(o)
-o = AsOpt(o)
-local r = o.Range
-local el = tab:AddSlider({
-Name = TitleOf(o),
-Min = o.Min or (r and r[1]) or 0, Max = o.Max or (r and r[2]) or 100,
-Step = o.Increment or o.Step or 1, Default = o.CurrentValue or o.Default,
-Suffix = o.Suffix or o.Unit, Callback = o.Callback,
-})
-local w = {}
-function w:Get() return el:Get() end
-function w:Set(v, quiet)
-v = tonumber(v)
-if v == nil then return end
-el:Set(v, not quiet)
-end
-return RegFlag(o, w)
-end
-function tab:CreateDropdown(o)
-o = AsOpt(o)
-local cur = o.CurrentOption
-if cur == nil then cur = o.Default end
-local el = tab:AddDropdown({
-Name = TitleOf(o), Options = o.Options or o.Values or o.Items or {},
-Default = cur, Multi = (o.MultipleOptions or o.Multi) == true, Callback = o.Callback,
-Search = o.Search, Pinned = o.Pinned,
-})
-local w = {}
-function w:Get() return el:Get() end
-function w:Set(v, quiet) el:Set(v, not quiet) end
-function w:Refresh(opts, keep, quiet) el:Refresh(opts, keep, not quiet) end
-return RegFlag(o, w)
-end
-function tab:CreateInput(o)
-o = AsOpt(o)
-local d = o.CurrentValue
-if d == nil then d = o.Default end
-if d == nil then d = o.Value end
-local el = tab:AddInput({
-Name = TitleOf(o), Default = d, Placeholder = o.Placeholder or o.PlaceholderText,
-Numeric = o.Numeric, Finished = o.Finished, Callback = o.Callback,
-})
-local w = {}
-function w:Get() return el:Get() end
-function w:Set(v, quiet) el:Set(v, not quiet) end
-return RegFlag(o, w)
-end
-function tab:CreateKeybind(o)
-o = AsOpt(o)
-local el = tab:AddKeybind({
-Name = TitleOf(o), Default = o.CurrentKeybind or o.Default,
-OnChanged = o.OnChanged, Callback = o.Callback,
-})
-local w = {}
-function w:Get() return el:Get() end
-function w:Set(v) el:Set(v) end
-return RegFlag(o, w)
-end
-return tab
-end
-function UzexUI:SetTransparency(v)
-local w = UzexUI._current
-if w then w:SetTransparency(v) end
-end
-function UzexUI:Notify(o)
-local w = UzexUI._current
-if w then w:Notify(o) end
-end
-local RawCreateWindow = UzexUI.CreateWindow
-function UzexUI:CreateWindow(o)
-o = AsOpt(o)
-local win = RawCreateWindow(self, {
-Name = o.Name, Title = o.Name, Subtitle = o.Subtitle,
-Logo = (type(o.Icon) == "string" and o.Icon ~= "") and o.Icon or nil,
-ToggleKey = o.ToggleUIKeybind, Transparency = o.Transparency,
-})
-function win:CreateTab(t)
-t = AsOpt(t)
-return WrapTab(win:AddTab(TitleOf(t) ~= "" and TitleOf(t) or "Tab"))
-end
-local home = o.Home
-if type(home) == "table" then
-local tab = win:CreateTab({ Name = home.Name or "Home" })
-if type(home.Stats) == "table" then
-tab:CreateSection(tostring(home.StatsTitle or "Session"))
-win.Stats = tab:CreateStatGrid({ Items = home.Stats, Columns = 3 })
-end
-tab:CreateParagraph({
-Title = tostring(home.Title or o.Name or ""),
-Content = tostring(home.Desc or o.Subtitle or ""),
-})
-if home.Discord then
-tab:CreateButton({
-Name = tostring(home.DiscordTitle or "Discord"),
-Callback = function()
-local copied = false
-if type(setclipboard) == "function" then
-copied = pcall(setclipboard, tostring(home.Discord))
-end
-UzexUI:Notify({
-Title = tostring(home.DiscordTitle or "Discord"),
-Content = copied and "Invite link copied to clipboard" or tostring(home.Discord),
-Duration = 3,
-})
+return Element(o, {
+Get = function() return box.Text end,
+Set = function(_, v, quiet)
+box.Text = tostring(v)
+if not quiet then Run(o.Callback, box.Text) end
 end,
 })
 end
+function Tab:CreateKeybind(o) -- chỉ hiện khi máy có bàn phím
+if not UserInputService.KeyboardEnabled then return end
+local r = Row(36)
+local key, waiting = o.CurrentKeybind, nil
+local box = Field("TextButton", r, 110, { Text = key.Name, AutoButtonColor = false, Font = BOLD, TextSize = 12, TextColor3 = Theme.Text })
+Name(r, o.Name, 110)
+box.MouseButton1Click:Connect(function()
+if waiting then return end
+box.Text = "..."
+waiting = UserInputService.InputBegan:Connect(function(i)
+if i.UserInputType ~= Enum.UserInputType.Keyboard then return end
+waiting:Disconnect()
+waiting = nil
+if i.KeyCode ~= Enum.KeyCode.Escape then key = i.KeyCode end
+box.Text = key.Name
+task.defer(Run, o.OnChanged, key)
+end)
+end)
 end
-return win
+function Tab:CreateStatGrid(items)
+local grid = Put(New("Frame", Page, { Size = UDim2.new(1, 0, 0, math.ceil(#items / 3) * 50 - 6), BackgroundTransparency = 1 }))
+New("UIGridLayout", grid, { CellSize = UDim2.new(1 / 3, -4, 0, 44), CellPadding = UDim2.fromOffset(6, 6), SortOrder = Enum.SortOrder.LayoutOrder })
+local cells = {}
+for _, it in ipairs(items) do
+local c = Card(grid, {})
+Label(c, { Text = it.Label, TextColor3 = Theme.Sub, TextSize = 11, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(10, 5), Size = UDim2.new(1, -16, 0, 14) })
+cells[it.Key] = Label(c, {
+Text = "-", Font = BOLD, TextSize = 14, TextColor3 = it.Color, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(10, 21), Size = UDim2.new(1, -16, 0, 17),
+})
 end
-UzexUI.Window = UzexUI.CreateWindow
-return UzexUI
+return { Set = function(_, key, value) cells[key].Text = tostring(value) end }
+end
+function Tab:AddServerList(o)
+local lines = {}
+for i = 1, o.Max do
+local r = Row(34, true)
+r.Visible = false
+local text = Name(r, "", 14)
+text.TextSize = 12
+local arrow = Chevron(r, -18, Color3.fromRGB(150, 150, 158))
+arrow.Rotation = -90
+local l = { row = r, text = text, arrow = arrow, at = 0 }
+lines[i] = l
+r.MouseButton1Click:Connect(function()
+Run(l.old and os.clock() - l.at < 0.5 and l.old or l.press) -- dòng vừa đổi đúng lúc bấm: vào server người chơi vừa nhìn thấy
+end)
+end
+return {
+Set = function(_, items, empty)
+for i, l in ipairs(lines) do
+local it = items[i]
+if l.key ~= (it and it.Key) then l.old, l.at, l.key = l.press, os.clock(), it and it.Key end
+l.press = it and it.Callback
+l.row.Visible = it ~= nil or (i == 1 and empty ~= nil)
+l.arrow.Visible = it ~= nil
+l.text.Text = it and it.Text or i == 1 and empty or ""
+l.text.TextColor3 = it and Theme.Text or Theme.Sub
+end
+end,
+Shown = Tab.Shown,
+}
+end
+return Tab
+end
+Window:Layout()
+Scale.Scale = 0.9 * FitScale()
+Tween(Scale, { Scale = FitScale() }, BOUNCE)
+return Window
+end
+return UI
 end)()
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
@@ -1878,7 +1183,15 @@ local Events = ReplicatedStorage:WaitForChild("Events")
 local Info = ReplicatedStorage:WaitForChild("Info")
 local DataFolder = ReplicatedStorage:WaitForChild("Data")
 local PlayerData = DataFolder:WaitForChild(LocalPlayer.UserId)
-local ToggleHotbar = Events:WaitForChild("ToggleHotbar")
+local lostRemotes = {}
+local function Remote(name) -- game cập nhật mà mất một remote thì chỉ chức năng đó nghỉ, hub vẫn mở bình thường
+local remote = Events:WaitForChild(name, 10)
+if remote then return remote end
+table.insert(lostRemotes, name)
+local function none() end
+return { Name = name, FireServer = none, InvokeServer = none, IsA = none, OnClientEvent = { Connect = none } }
+end
+local ToggleHotbar = Remote("ToggleHotbar")
 local function SafeInvoke(remote, timeout, ...)
 local args = table.pack(...)
 local done, res = false, nil
@@ -1892,14 +1205,14 @@ if done and res[1] then return table.unpack(res, 2, res.n) end
 if done then error(res[2], 0) end
 return nil
 end
-local FishingEvent = Events:WaitForChild("Fishing")
-local UpdateFishProgression = Events:WaitForChild("UpdateFishProgression")
-local UseSkill = Events:WaitForChild("UseSkill")
-local SellFish = Events:WaitForChild("SellFish")
-local CraftBaitEvent = Events:WaitForChild("CraftBait")
-local CraftRodEvent = Events:WaitForChild("CraftRod")
-local RedeemCodeEvent = Events:WaitForChild("RedeemCode")
-local EquipBaitEvent = Events:WaitForChild("EquipBait", 9e9)
+local FishingEvent = Remote("Fishing")
+local UpdateFishProgression = Remote("UpdateFishProgression")
+local UseSkill = Remote("UseSkill")
+local SellFish = Remote("SellFish")
+local CraftBaitEvent = Remote("CraftBait")
+local CraftRodEvent = Remote("CraftRod")
+local RedeemCodeEvent = Remote("RedeemCode")
+local EquipBaitEvent = Remote("EquipBait")
 local Config = {
 AutoCast = false,
 AutoCastMethod = "Instant",
@@ -1925,7 +1238,6 @@ AutoGiveFish = false,
 AutoGiveEventFish = false,
 AutoGiveEventFishTarget = {},
 EventGiveTeleport = true,
-AutoHopWeather = false,
 HopWeatherResumeAt = 0,
 HopListEvent = "Taoist",
 HopListWeather = "Thunderstorm",
@@ -1933,6 +1245,8 @@ AutoHopConfirmed = false,
 HopFeedReport = true,
 HopFeedUrl = "",
 HopAskNpc = true,
+HopNpcNear = 0,
+HopJoin = "",
 CastDelay = 0.3,
 AutoReel = false,
 AutoMiniGame = false,
@@ -2002,16 +1316,27 @@ FakeColorB = 255,
 FakeTitleEnabled = false,
 FakeTitleName = "",
 HideGuild = false,
-Language = "English"
+Language = "English",
+UITransparency = 30,
+UIKey = "LeftControl"
 }
 local SAVE_FOLDER = "UZEXHub"
 local SAVE_FILE = SAVE_FOLDER .. "/HeavyweighFishingConfig.json"
-local function SaveConfig()
+local canSave, unsaved = true, false
+local function WriteConfig()
+unsaved = false
 pcall(function()
 if not isfolder(SAVE_FOLDER) then makefolder(SAVE_FOLDER) end
-local toSave = table.clone(Config)
-toSave.AutoHopWeather = false
-writefile(SAVE_FILE, HttpService:JSONEncode(toSave))
+writefile(SAVE_FILE, HttpService:JSONEncode(Config))
+end)
+end
+local function SaveConfig(now) -- kéo thanh số gọi hàm này mấy chục lần một giây, nên gom lại nửa giây mới ghi file một lần
+if not canSave then return end
+if now then return WriteConfig() end
+if unsaved then return end
+unsaved = true
+task.delay(0.5, function()
+if unsaved then WriteConfig() end
 end)
 end
 local function LoadConfig()
@@ -2028,12 +1353,9 @@ end)
 end
 LoadConfig()
 Config.AntiAFK = true
-do
-local resumeAt = tonumber(Config.HopWeatherResumeAt) or 0
-Config.AutoHopWeather = resumeAt > 0 and (os.time() - resumeAt) >= 0 and (os.time() - resumeAt) < 120
-if not Config.AutoHopWeather then
-Config.HopWeatherResumeAt = 0
-end
+do -- vừa tự hop tới server này thì giữ mốc giờ, lâu rồi thì bỏ
+local age = os.time() - (tonumber(Config.HopWeatherResumeAt) or 0)
+if age < 0 or age >= 120 then Config.HopWeatherResumeAt = 0 end
 end
 if type(Config.AutoGiveEventFishTarget) == "string" then
 Config.AutoGiveEventFishTarget = Config.AutoGiveEventFishTarget ~= "" and { Config.AutoGiveEventFishTarget } or {}
@@ -2119,17 +1441,6 @@ local function QueueAutoExecute(force, ignoreSetting)
 if not queueTeleport then return end
 if not Config.AutoExecute and not ignoreSetting then return end
 if autoExecQueued and not force then return end
-if autoExecPayload:find("YOUR-USER", 1, true) then
-pcall(function()
-Library:Notify({
-Title = "Auto Execute ",
-Content = "Hãy đặt liên kết script trong autoExecPayload trước.",
-Type = "warning",
-Duration = 6,
-})
-end)
-return
-end
 autoExecQueued = true
 pcall(function()
 queueTeleport(autoExecPayload)
@@ -2140,6 +1451,7 @@ QueueAutoExecute()
 end
 pcall(function()
 LocalPlayer.OnTeleport:Connect(function()
+if unsaved then WriteConfig() end
 if Config.AutoExecute then
 QueueAutoExecute()
 end
@@ -2230,9 +1542,10 @@ local cachedStatsFolder = cachedChar and cachedChar:FindFirstChild("Stats")
 local FishesFolder = workspace:FindFirstChild("Fishes")
 local MainGui = LocalPlayer:WaitForChild("PlayerGui"):WaitForChild("MainGui")
 local FishingGui = MainGui:WaitForChild("Fishing")
-local BarFrame = FishingGui:WaitForChild("BarFrame")
-local FishingBar = BarFrame:WaitForChild("Bar")
-local SkillBtnFrame = FishingGui:WaitForChild("SkillButton"):WaitForChild("Frame")
+local BarFrame = FishingGui:WaitForChild("BarFrame", 10)
+local FishingBar = BarFrame and BarFrame:WaitForChild("Bar", 10)
+local SkillBtnFrame = FishingGui:WaitForChild("SkillButton", 10)
+SkillBtnFrame = SkillBtnFrame and SkillBtnFrame:WaitForChild("Frame", 10)
 local RhythmGui = FishingGui:FindFirstChild("Rhythm")
 local BossFightBar = FishingGui:FindFirstChild("BossFightBar")
 local MobileGui = MainGui:FindFirstChild("Mobile")
@@ -2322,7 +1635,13 @@ hum:ChangeState(Enum.HumanoidStateType.Jumping)
 end)
 local flyConnection = nil
 local jumpStateConnection = nil
+local function stopFlyLoop()
+if jumpStateConnection then jumpStateConnection:Disconnect() end
+if flyConnection then flyConnection:Disconnect() end
+jumpStateConnection, flyConnection = nil, nil
+end
 local function startFly()
+stopFlyLoop()
 local char = LocalPlayer.Character
 if not char then return end
 local hrp = char:FindFirstChild("HumanoidRootPart")
@@ -2365,19 +1684,12 @@ bg.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + look, Vector3.new(0, 1, 0
 end)
 end
 local function stopFly()
+stopFlyLoop()
 local char = LocalPlayer.Character
 if not char then return end
 local hrp = char:FindFirstChild("HumanoidRootPart")
 local humanoid = char:FindFirstChildOfClass("Humanoid")
 if humanoid then humanoid.PlatformStand = false end
-if jumpStateConnection then
-jumpStateConnection:Disconnect()
-jumpStateConnection = nil
-end
-if flyConnection then
-flyConnection:Disconnect()
-flyConnection = nil
-end
 if hrp then
 for _, v in pairs(hrp:GetChildren()) do
 if v:IsA("BodyVelocity") or v:IsA("BodyGyro") then
@@ -2498,8 +1810,7 @@ end
 end
 return nil, skillsFolder
 end
-local function FindSkillButton(key)
-if not SkillBtnFrame then return nil end
+local function ScanSkillButton(key)
 local direct = SkillBtnFrame:FindFirstChild(key)
 if direct then return direct end
 for _, child in ipairs(SkillBtnFrame:GetChildren()) do
@@ -2515,6 +1826,16 @@ end
 end
 end
 return nil
+end
+local skillButtons = {}
+local function FindSkillButton(key)
+if not SkillBtnFrame then return nil end
+local hit = skillButtons[key]
+if not hit or os.clock() > hit.till or (hit.button and hit.button.Parent ~= SkillBtnFrame) then
+hit = { button = ScanSkillButton(key), till = os.clock() + 1 }
+skillButtons[key] = hit
+end
+return hit.button
 end
 function IsGameAllowingSkill(char)
 if not FishingGui or not FishingGui.Visible then
@@ -2716,20 +2037,27 @@ end)
 end
 end
 BindFishingBarLock()
-function TriggerGuiButton(btn)
-if not btn then return false end
-if not btn:IsA("GuiButton") then
-btn = btn:FindFirstChildWhichIsA("GuiButton", true) or (btn.Parent and btn.Parent:IsA("GuiButton") and btn.Parent) or nil
-if not btn then return false end
+local function AsButton(btn)
+if not btn or btn:IsA("GuiButton") then return btn end
+return btn:FindFirstChildWhichIsA("GuiButton", true) or (btn.Parent and btn.Parent:IsA("GuiButton") and btn.Parent) or nil
 end
+function TriggerGuiButton(btn, mouse) -- mouse: bấm chuột thật vào giữa nút trước rồi mới bắn tín hiệu
+btn = AsButton(btn)
+if not btn then return false end
 local triggered = false
-local sigNames = {"MouseButton1Click", "Activated", "MouseButton1Down", "MouseButton1Up"}
-if getconnections then
-for _, sName in ipairs(sigNames) do
-local okSig, sig = pcall(function() return btn[sName] end)
-if okSig and sig then
+if mouse then
 pcall(function()
-for _, conn in pairs(getconnections(sig)) do
+local pos = btn.AbsolutePosition + btn.AbsoluteSize / 2
+VirtualInputManager:SendMouseButtonEvent(pos.X, pos.Y, 0, true, game, 0)
+task.wait(0.02)
+VirtualInputManager:SendMouseButtonEvent(pos.X, pos.Y, 0, false, game, 0)
+triggered = true
+end)
+end
+local names = { "MouseButton1Click", "Activated", "MouseButton1Down", "MouseButton1Up" }
+for _, name in ipairs(getconnections and names or {}) do
+pcall(function()
+for _, conn in pairs(getconnections(btn[name])) do
 if conn.Function then
 task.spawn(conn.Function)
 triggered = true
@@ -2740,15 +2068,11 @@ end
 end
 end)
 end
-end
-end
-if firesignal then
-for _, sName in ipairs(sigNames) do
+for _, name in ipairs(firesignal and names or {}) do
 pcall(function()
-firesignal(btn[sName])
+firesignal(btn[name])
 triggered = true
 end)
-end
 end
 return triggered
 end
@@ -3497,23 +2821,21 @@ StepRhythmMiniGame()
 end
 end
 end
-RunService.RenderStepped:Connect(function()
-StepFishingFrame(false)
-end)
-RunService.Stepped:Connect(function()
-StepFishingFrame(false)
-end)
+local frameConns = {}
+for signal, rhythm in pairs({ RenderStepped = false, Stepped = false, Heartbeat = true }) do
+frameConns[signal] = RunService[signal]:Connect(function() StepFishingFrame(rhythm) end)
+end
 pcall(function()
 RunService:BindToRenderStep("UzexBarLockLast", Enum.RenderPriority.Last.Value + 1, function()
 StepFishingFrame(false)
 end)
 end)
-RunService.Heartbeat:Connect(function()
-StepFishingFrame(true)
+table.insert(OnStop, function()
+for _, c in pairs(frameConns) do c:Disconnect() end
 end)
 end
 do
-local SBE = { island = nil, beast = nil, bill = nil }
+local SBE = {}
 local ISLANDS = {
 ["Beginning Isle"] = Vector3.new(-311.57, 8.08, 60.39),
 ["Bamboo Isle"] = Vector3.new(-1404.80, 8.08, -94.20),
@@ -3529,18 +2851,6 @@ local ISLANDS = {
 ["Weather Isle"] = Vector3.new(-2886.12, 6.76, 1199.79),
 ["Mystic Reef Isle"] = Vector3.new(-2561.58, 9.28, -1288.64),
 }
-local WORDS = {
-{ name = "Vermilion Birdblood", words = { "vermilion", "birdblood" } },
-{ name = "Black Tortoise Bloodline", words = { "black tortoise", "tortoise" } },
-}
-local function BeastOf(name)
-local l = string.lower(tostring(name or ""))
-for _, b in ipairs(WORDS) do
-for _, w in ipairs(b.words) do
-if string.find(l, w, 1, true) then return b.name end
-end
-end
-end
 local function NearestIsland(pos)
 local best, bd = nil, math.huge
 for n, p in pairs(ISLANDS) do
@@ -3549,28 +2859,20 @@ if d < bd then best, bd = n, d end
 end
 return best
 end
-local function IslandPos(name)
-if ISLANDS[name] then return ISLANDS[name] end
-local sp = workspace:FindFirstChild("Spawnpoint")
-local c = sp and sp:FindFirstChild(name)
-local p = c and (c:IsA("BasePart") and c or c:FindFirstChildWhichIsA("BasePart", true))
-return p and p.Position or nil
+local function PosOf(o)
+if o:IsA("BasePart") then return o.Position end
+local ok, cf = pcall(function() return o:GetPivot() end)
+return ok and cf.Position or nil
 end
-local function ClearESP()
-if SBE.bill then pcall(function() SBE.bill:Destroy() end) SBE.bill = nil end
-if SBE.anchor then pcall(function() SBE.anchor:Destroy() end) SBE.anchor = nil end
-end
-local function ShowESP()
-ClearESP()
-if not (Config.SacredBeastESP and SBE.island) then return end
-local pos = IslandPos(SBE.island)
-if not pos then return end
+local COLORS = { ["Vermilion Birdblood"] = Color3.fromRGB(255, 120, 70), ["Black Tortoise Bloodline"] = Color3.fromRGB(90, 220, 140) }
+local shown, checking = {}, false -- shown: tên thánh thú -> { inst, island, anchor, bill }
+local function Draw(name, island, inst)
 local a = Instance.new("Part")
 a.Name = "UzexSacredAnchor"
 a.Anchored, a.CanCollide, a.CanQuery, a.CanTouch = true, false, false, false
 a.Transparency = 1
-a.Size = Vector3.new(1, 1, 1)
-a.Position = pos + Vector3.new(0, 40, 0)
+a.Size = Vector3.one
+a.Position = ISLANDS[island] + Vector3.new(0, 40, 0)
 a.Parent = workspace.CurrentCamera or workspace
 local bill = Instance.new("BillboardGui")
 bill.Name = "UzexSacredESP"
@@ -3584,67 +2886,40 @@ t.Size = UDim2.fromScale(1, 1)
 t.Font = Enum.Font.GothamBold
 t.TextSize = 16
 t.TextStrokeTransparency = 0.2
-t.TextColor3 = SBE.beast == "Vermilion Birdblood" and Color3.fromRGB(255, 120, 70)
-or SBE.beast == "Black Tortoise Bloodline" and Color3.fromRGB(90, 220, 140)
-or Color3.fromRGB(255, 220, 90)
-t.Text = SBE.beast .. "\n" .. SBE.island
+t.TextColor3 = COLORS[name]
+t.Text = name .. "\n" .. island
 t.Parent = bill
 pcall(function() bill.Parent = (gethui and gethui()) or game:GetService("CoreGui") end)
 if not bill.Parent then bill.Parent = LocalPlayer:FindFirstChild("PlayerGui") end
-SBE.bill, SBE.anchor = bill, a
+shown[name] = { inst = inst, island = island, anchor = a, bill = bill }
 end
-local found = {}
-local function Consider(d)
-if not (d:IsA("Model") or d:IsA("BasePart")) then return end
-local c = LocalPlayer.Character
-if c and d:IsDescendantOf(c) then return end
-if d:FindFirstAncestorOfClass("Tool") then return end
-local beast = BeastOf(d.Name)
-if not beast then return end
-local m = d
-if d:IsA("BasePart") and d.Parent and d.Parent:IsA("Model") and d.Parent ~= workspace then m = d.Parent end
-found[m] = beast
+function SBE.Check() -- ESP đang bật thì ghi tên thánh thú lên đảo của nó, tắt thì dọn
+if checking then return end
+checking = true
+pcall(function()
+local now = {}
+for name, inst in pairs(Config.SacredBeastESP and SBE.Bosses() or {}) do
+local part = inst:IsA("BasePart") and inst or inst:FindFirstChildWhichIsA("BasePart", true)
+local pos, old = part and PosOf(inst:IsA("PVInstance") and inst or part), shown[name]
+local island = pos and NearestIsland(pos) or old and old.inst == inst and old.island -- ở xa chưa tải hình thì giữ đảo đã thấy
+if island then now[name] = { island, inst } end
 end
-local addConn = nil
-local function StartWatch()
-if addConn then return end
-addConn = workspace.DescendantAdded:Connect(function(d) pcall(Consider, d) end)
-task.spawn(function()
-local list = workspace:GetDescendants()
-for i, d in ipairs(list) do
-pcall(Consider, d)
-if i % 3000 == 0 then task.wait() end
+for name, e in pairs(shown) do
+if not now[name] or now[name][1] ~= e.island then
+e.bill:Destroy()
+e.anchor:Destroy()
+shown[name] = nil
+end
+end
+for name, e in pairs(now) do
+if not shown[name] then
+Draw(name, e[1], e[2])
+Library:Notify({ Title = "Sacred Beast", Content = name .. " đang ở " .. e[1] .. "!", Duration = 6 })
+end
 end
 end)
+checking = false
 end
-local function StopWatch()
-if addConn then addConn:Disconnect() addConn = nil end
-table.clear(found)
-end
-local function PosOf(o)
-if o:IsA("BasePart") then return o.Position end
-local ok, cf = pcall(function() return o:GetPivot() end)
-return ok and cf.Position or nil
-end
-function SBE.Check()
-local island, beast = nil, nil
-for m, b in pairs(found) do
-if m.Parent and m:IsDescendantOf(workspace) then
-local p = PosOf(m)
-if p then island, beast = NearestIsland(p), b break end
-else
-found[m] = nil
-end
-end
-if island ~= SBE.island or beast ~= SBE.beast then
-SBE.island, SBE.beast = island, beast
-ShowESP()
-if island then
-pcall(function() Library:Notify({ Title = "Sacred Beast", Content = beast .. " đang ở " .. island .. "!", Duration = 6 }) end)
-end
-end
-end
-function SBE.Refresh() ShowESP() end
 SBE.PosOf, SBE.NearestIsland = PosOf, NearestIsland
 function SBE.IslandIn(text)
 local hit
@@ -3717,18 +2992,8 @@ end
 SBE.Islands = ISLANDS
 UzexFilter.SacredESP = SBE
 task.spawn(function()
-while true do
-pcall(function()
-task.wait(2)
-if Config.SacredBeastESP then
-StartWatch()
-pcall(SBE.Check)
-elseif not Config.SacredBeastESP and (SBE.bill or addConn) then
-ClearESP()
-StopWatch()
-SBE.island, SBE.beast = nil, nil
-end
-end)
+while task.wait(2) do
+if Config.SacredBeastESP or next(shown) then SBE.Check() end
 end
 end)
 end
@@ -3792,9 +3057,6 @@ end
 do
 local WT = { cooldownUntil = 0, pendingUntil = 0, invoking = false, fails = 0, lastMissing = 0, lastTry = 0 }
 UzexFilter.WhiteTiger = WT
-local function wLog(...)
-
-end
 local function Notify(text, dur)
 pcall(function() Library:Notify({ Title = "White Tiger Trial", Content = text, Duration = dur or 3 }) end)
 end
@@ -3865,7 +3127,6 @@ if sec and sec > 0 and sec <= 3600 then
 WT.cooldownUntil = now + sec
 WT.fails = 0
 WT.pendingUntil = 0
-wLog("hồi chiêu", sec, "giây")
 if Config.AutoWhiteTigerTrial then Notify("Đang hồi, thử lại sau " .. math.floor(sec) .. " giây.", 3) end
 end
 elseif string.find(lower, "busy", 1, true) or string.find(lower, "already", 1, true) then
@@ -3881,15 +3142,22 @@ Notify("Bạn không có vé White Tiger Trial!", 3)
 end
 end
 end
-pcall(function()
-local pg = LocalPlayer:FindFirstChild("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui", 5)
-if not pg then return end
-pg.DescendantAdded:Connect(function(d)
-if d:IsA("TextLabel") then
-pcall(WT.CheckText, d.Text)
-d:GetPropertyChangedSignal("Text"):Connect(function() pcall(WT.CheckText, d.Text) end)
+local listeners = {}
+function UzexFilter.OnText(key, fn) -- key: tên cài đặt, đang bật thì mới nghe
+table.insert(listeners, { key = key, fn = fn })
 end
-end)
+UzexFilter.OnText("AutoWhiteTigerTrial", WT.CheckText)
+LocalPlayer:WaitForChild("PlayerGui").DescendantAdded:Connect(function(d)
+local needed = false
+for _, l in ipairs(listeners) do needed = needed or Config[l.key] end
+if not needed or not d:IsA("TextLabel") then return end
+local function Tell()
+for _, l in ipairs(listeners) do
+if Config[l.key] then pcall(l.fn, d.Text) end
+end
+end
+Tell()
+d:GetPropertyChangedSignal("Text"):Connect(Tell)
 end)
 local function BusyWithBoss(char)
 if UzexFilter.Asking then return true end
@@ -3941,7 +3209,6 @@ if now - WT.lastTry < 0.5 then return end
 WT.lastTry = now
 WT.invoking = true
 WT.pendingUntil = now + 3.5
-wLog("đang vào White Tiger Trial")
 task.spawn(function()
 local ok, r1, r2, r3 = pcall(function()
 return SafeInvoke(Events:WaitForChild("JoinTrial", 10), 8, "White Tiger Trial")
@@ -3957,8 +3224,6 @@ if type(sub) == "string" then WT.CheckText(sub) end
 end
 end
 end
-else
-wLog("lỗi vào trial:", r1)
 end
 end)
 end
@@ -4532,10 +3797,9 @@ return c ~= nil and c:GetAttribute("Type") == "Fishing Rod"
 end
 UzexFilter.EquipLock = false
 UzexFilter.LastToggle = 0
-function UzexFilter.EquipRod(force, reason)
+function UzexFilter.EquipRod()
 if UzexFilter.HoldingRod() then return true end
 if UzexFilter.EquipLock then return false end
-print("[Uzex] EquipRod requested by: " .. tostring(reason or "unknown"))
 UzexFilter.EquipLock = true
 local ok = false
 for _ = 1, 3 do
@@ -4553,10 +3817,6 @@ task.wait(0.05)
 w = w + 0.05
 end
 if UzexFilter.HoldingRod() then ok = true break end
-end
-if not ok then
-local c = LocalPlayer.Character
-print("[Uzex] could not equip the rod, Type=" .. tostring(c and c:GetAttribute("Type")))
 end
 UzexFilter.EquipLock = false
 return ok
@@ -4653,51 +3913,6 @@ return lbl.Text
 end
 return ""
 end
-local function TriggerGuiButton(btn)
-if not btn then return false end
-if not btn:IsA("GuiButton") then
-btn = btn:FindFirstChildWhichIsA("GuiButton", true) or (btn.Parent and btn.Parent:IsA("GuiButton") and btn.Parent) or nil
-if not btn then return false end
-end
-local triggered = false
-pcall(function()
-if btn.AbsolutePosition and btn.AbsoluteSize then
-local pos = btn.AbsolutePosition + (btn.AbsoluteSize / 2)
-VirtualInputManager:SendMouseButtonEvent(pos.X, pos.Y, 0, true, game, 0)
-task.wait(0.02)
-VirtualInputManager:SendMouseButtonEvent(pos.X, pos.Y, 0, false, game, 0)
-triggered = true
-end
-end)
-local sigNames = {"MouseButton1Click", "Activated", "MouseButton1Down", "MouseButton1Up"}
-if getconnections then
-for _, sName in ipairs(sigNames) do
-local okSig, sig = pcall(function() return btn[sName] end)
-if okSig and sig then
-pcall(function()
-for _, conn in pairs(getconnections(sig)) do
-if conn.Function then
-task.spawn(conn.Function)
-triggered = true
-elseif conn.Fire then
-conn:Fire()
-triggered = true
-end
-end
-end)
-end
-end
-end
-if firesignal then
-for _, sName in ipairs(sigNames) do
-pcall(function()
-firesignal(btn[sName])
-triggered = true
-end)
-end
-end
-return triggered
-end
 function FindBossMenuFrame()
 if not MainGui then return nil end
 local menu = MainGui:FindFirstChild("Menu")
@@ -4709,7 +3924,7 @@ return f
 end
 end
 for _, child in ipairs(menu:GetChildren()) do
-if child:IsA("Frame") and child.Name ~= "Info" and child.Name ~= "Black" and child.Name ~= "Dialogue" then
+if child:IsA("Frame") and child.Visible and child.Name ~= "Info" and child.Name ~= "Black" and child.Name ~= "Dialogue" then -- khung đang ẩn thì khỏi dò
 local title = child:FindFirstChild("Title")
 if title and title:IsA("TextLabel") and string.find(string.lower(title.Text), "boss") then
 return child
@@ -4732,7 +3947,7 @@ local bName = string.lower(desc.Name)
 local bTxt = string.lower(GetButtonLabelText(desc))
 local pName = desc.Parent and string.lower(desc.Parent.Name) or ""
 if bName == "close" or bTxt == "x" or pName == "close" then
-if TriggerGuiButton(desc) then
+if TriggerGuiButton(desc, true) then
 closed = true
 break
 end
@@ -4768,42 +3983,6 @@ SafeInvoke(ToggleHotbar, 5, "1")
 end)
 end
 end
-local function FireGuiSignal(btn)
-if not btn then return false end
-if not btn:IsA("GuiButton") then
-btn = btn:FindFirstChildWhichIsA("GuiButton", true) or (btn.Parent and btn.Parent:IsA("GuiButton") and btn.Parent) or nil
-if not btn then return false end
-end
-local triggered = false
-local sigNames = {"MouseButton1Click", "Activated"}
-if firesignal then
-for _, sName in ipairs(sigNames) do
-pcall(function()
-firesignal(btn[sName])
-triggered = true
-end)
-end
-end
-if getconnections then
-for _, sName in ipairs(sigNames) do
-local okSig, sig = pcall(function() return btn[sName] end)
-if okSig and sig then
-pcall(function()
-for _, conn in pairs(getconnections(sig)) do
-if conn.Function then
-task.spawn(conn.Function)
-triggered = true
-elseif conn.Fire then
-conn:Fire()
-triggered = true
-end
-end
-end)
-end
-end
-end
-return triggered
-end
 local function ClickBossModeAndStart(bossFrame, bossName, mode, wantSecret)
 local targetMode = mode or "Normal"
 local selectContainer = bossFrame:FindFirstChild("Select", true)
@@ -4833,7 +4012,7 @@ end
 end
 end
 if modeBtn then
-FireGuiSignal(modeBtn)
+TriggerGuiButton(modeBtn)
 task.wait(0.6)
 end
 local fightBtn = bossFrame:FindFirstChild("Fight", true)
@@ -4850,7 +4029,7 @@ end
 end
 end
 if fightBtn then
-FireGuiSignal(fightBtn)
+TriggerGuiButton(fightBtn)
 end
 local remotes = {}
 local function collectRemotes(folder)
@@ -5006,7 +4185,7 @@ end
 end
 end
 if chosenBtn then
-TriggerGuiButton(chosenBtn)
+TriggerGuiButton(chosenBtn, true)
 end
 end
 end
@@ -5415,18 +4594,9 @@ Name = o.Name,
 Options = o.Options,
 CurrentOption = o.Current,
 MultipleOptions = o.Multi == true,
-AllowNone = false,
 Search = true,
 Pinned = o.Pinned,
-Callback = function(value)
-local picked = {}
-if type(value) == "table" then
-for _, v in ipairs(value) do picked[#picked + 1] = v end
-elseif type(value) == "string" and value ~= "" then
-picked[1] = value
-end
-o.SetSelected(picked)
-end
+Callback = function(value) o.SetSelected(type(value) == "table" and value or { value }) end
 })
 end
 local function FavoriteSelectedFish()
@@ -5542,7 +4712,6 @@ end
 if fish then break end
 task.wait(0.05)
 end
-print("[Uzex] hooked fish: " .. tostring(fish or "unknown"))
 if not fish or not set[fish] then return end
 local matched = fish
 pcall(function()
@@ -5602,13 +4771,7 @@ end
 task.wait(0.05)
 end
 if myId == skipRequestId then
-local guiOpen = FishingGui and FishingGui.Visible
-local lineOut = char and char:GetAttribute("Fishing")
-if guiOpen or lineOut then
-print(string.format("[Uzex] skip cleanup: still gui=%s fishing=%s retractable=%s",
-tostring(guiOpen), tostring(lineOut), tostring(char and char:GetAttribute("Retractable"))))
-end
-if guiOpen then
+if FishingGui and FishingGui.Visible then
 pcall(function() FishingGui.Visible = false end)
 end
 end
@@ -6064,7 +5227,6 @@ while task.wait(1) do
 pcall(function()
 local btn = findBtn()
 if btn and btn ~= trackedBtn then
-if seenShown then print("[Uzex] Fishing button was replaced by the game") end
 trackedBtn, seenShown = btn, false
 end
 if btn and chainShown(btn) then
@@ -6084,13 +5246,6 @@ if os.clock() - lastRestore < backoff then return end
 if lastRestore > 0 and os.clock() - lastRestore < backoff + 3 then
 backoff = math.min(backoff * 2, 60)
 end
-local char = LocalPlayer.Character
-print(string.format("[Uzex] Fishing button lost: btn=%s parent=%s rod=%s fishingAttr=%s retractable=%s minigame=%s backoff=%s",
-tostring(btn ~= nil), tostring(btn and btn.Parent and btn.Parent.Name),
-tostring(UzexFilter.HoldingRod()),
-tostring(char and char:GetAttribute("Fishing")),
-tostring(char and char:GetAttribute("Retractable")),
-tostring(FishingGui and FishingGui.Visible), tostring(backoff)))
 if btn then
 lastRestore = os.clock()
 forceShow(btn)
@@ -6098,13 +5253,13 @@ end
 if os.clock() - lastNotify > 30 then
 lastNotify = os.clock()
 pcall(function()
-Library:Notify({ Title = "Fishing", Content = "Fishing button lost - restoring", Duration = 2 })
+Library:Notify({ Title = "Câu cá", Content = "Mất nút câu cá, đang bật lại", Duration = 2 })
 end)
 end
 end)
 end
 end)
-Events:WaitForChild("Slam").OnClientEvent:Connect(function(remote)
+Remote("Slam").OnClientEvent:Connect(function(remote)
 if (Config.AutoMiniGame or Config.AutoReel or Config.AutoBoss or Config.AutoSecretBoss) and remote then
 task.wait(0.05)
 local handled = false
@@ -6131,7 +5286,7 @@ end
 end)
 end
 end)
-Events:WaitForChild("Charge").OnClientEvent:Connect(function(remote)
+Remote("Charge").OnClientEvent:Connect(function(remote)
 if (Config.AutoMiniGame or Config.AutoReel or Config.AutoBoss or Config.AutoSecretBoss) and remote then
 task.wait(1.05)
 pcall(function()
@@ -6249,7 +5404,7 @@ local FULL_COOLDOWN = 2
 local FALLBACK_INTERVAL = 60
 local STORAGE_WORDS = { "inventory", "backpack", "bag", "storage", "capacity" }
 local counterLabel = nil
-local lastCounterScan = 0
+local lastCounterScan, counterGap = 0, 5
 local lastMessageScan = 0
 local messageSeen = false
 local warnedFallback = false
@@ -6282,19 +5437,6 @@ end
 end
 return false
 end
-local function IsShown(obj)
-local p = obj
-while p do
-if p:IsA("GuiObject") and not p.Visible then
-return false
-end
-if p:IsA("ScreenGui") and not p.Enabled then
-return false
-end
-p = p.Parent
-end
-return true
-end
 local function InStorageGui(obj, root)
 local p, depth = obj, 0
 while p and p ~= root and depth < 6 do
@@ -6315,13 +5457,14 @@ end
 end
 return nil
 end
-local function FullMessageVisible(playerGui)
-for _, d in ipairs(playerGui:GetDescendants()) do
-if d:IsA("TextLabel") and d.Text ~= "" and d.TextTransparency < 0.9 then
+local function FullMessageVisible(root)
+for _, d in ipairs(root:GetChildren()) do
+if not (d:IsA("GuiObject") and not d.Visible) and not (d:IsA("LayerCollector") and not d.Enabled) then -- khung đang ẩn thì bỏ qua cả bên trong
+if d:IsA("TextLabel") and d.TextTransparency < 0.9 then
 local t = string.lower(d.Text)
-if string.find(t, "full", 1, true) and HasStorageWord(t) and IsShown(d) then
-return true
+if string.find(t, "full", 1, true) and HasStorageWord(t) then return true end
 end
+if FullMessageVisible(d) then return true end
 end
 end
 return false
@@ -6332,8 +5475,8 @@ if not playerGui then
 return nil
 end
 local now = os.clock()
-if not (counterLabel and counterLabel.Parent) and now - lastCounterScan >= 5 then
-lastCounterScan = now
+if not (counterLabel and counterLabel.Parent) and now - lastCounterScan >= counterGap then
+lastCounterScan, counterGap = now, math.min(counterGap * 2, 60) -- không thấy thì dò thưa dần
 counterLabel = FindCounter(playerGui)
 end
 if counterLabel and counterLabel.Parent then
@@ -6413,7 +5556,7 @@ end
 end)
 local GetBuyableBaits
 do
-local ChooseDialogueOption = Events:WaitForChild("ChooseDialogueOption", 9e9)
+local ChooseDialogueOption = Remote("ChooseDialogueOption")
 local function HideTicketDialogueUI()
 local pg = LocalPlayer:FindFirstChild("PlayerGui")
 local mg = pg and pg:FindFirstChild("MainGui")
@@ -6585,7 +5728,7 @@ if state == "completed" then
 TurnInTicketQuest(giver)
 AfterTicketClaim()
 questCooldownUntil = os.clock() + 600
-pcall(function() Library:Notify({ Title = "Quest", Content = "Đã trả nhiệm vụ. Chờ 10:00 rồi tự nhận " .. mode, Duration = 4 }) end)
+pcall(function() Library:Notify({ Title = "Nhiệm vụ", Content = "Đã trả nhiệm vụ. Chờ 10:00 rồi tự nhận " .. mode, Duration = 4 }) end)
 elseif state == "in_progress" then
 return
 else
@@ -6594,30 +5737,19 @@ task.delay(3, function()
 if GetTicketQuestState() == "none" then
 if os.clock() >= questCooldownUntil then questCooldownUntil = os.clock() + 600 end
 local left = math.max(0, math.floor(questCooldownUntil - os.clock()))
-pcall(function() Library:Notify({ Title = "Quest", Content = string.format("Chưa nhận được, thử lại sau %d:%02d", left // 60, left % 60), Duration = 4 }) end)
+pcall(function() Library:Notify({ Title = "Nhiệm vụ", Content = string.format("Chưa nhận được, thử lại sau %d:%02d", left // 60, left % 60), Duration = 4 }) end)
 else
-pcall(function() Library:Notify({ Title = "Quest", Content = "Đã nhận " .. mode, Duration = 2 }) end)
+pcall(function() Library:Notify({ Title = "Nhiệm vụ", Content = "Đã nhận " .. mode, Duration = 2 }) end)
 end
 end)
 end
 end
-pcall(function()
-local pg = LocalPlayer and LocalPlayer:FindFirstChild("PlayerGui")
-if pg then
-pg.DescendantAdded:Connect(function(desc)
-if desc:IsA("TextLabel") then
-CheckAndSetCooldown(desc.Text)
-desc:GetPropertyChangedSignal("Text"):Connect(function()
-CheckAndSetCooldown(desc.Text)
-end)
-end
-end)
-end
-end)
+UzexFilter.OnText("AutoTicketQuest", CheckAndSetCooldown)
 pcall(function()
 for _, ev in ipairs(Events:GetChildren()) do
 if ev:IsA("RemoteEvent") then
 ev.OnClientEvent:Connect(function(...)
+if not Config.AutoTicketQuest then return end
 local args = {...}
 for _, a in ipairs(args) do
 if type(a) == "string" then
@@ -6894,11 +6026,12 @@ end)
 end
 return foundName
 end
-local lastEquipTime = 0
+local lastEquipTime, lastLook = 0, 0
 function StepAutoEquipBestBait(force)
 if not Config.AutoEquipBestBait and not force then return end
 local now = os.clock()
-if not force and now - lastEquipTime < 2 then return end
+if not force and now - math.max(lastEquipTime, lastLook) < 2 then return end
+lastLook = now
 local bestBait, _, bestLuck, bestCount = GetBestOwnedBait()
 if not bestBait or bestCount <= 0 then
 if force then
@@ -6971,12 +6104,15 @@ if r then return r end
 end
 return nil
 end
+local claimRemote
 local function TryClaimDaily()
-local claimRemote = findRemote({
+if claimRemote == nil then -- dò cả ReplicatedStorage khá nặng nên chỉ làm một lần
+claimRemote = findRemote({
 "ClaimDailyQuest", "ClaimDailyReward", "ClaimDaily",
 "DailyQuestClaim", "DailyRewardClaim", "ClaimDailyTask",
 "DailyQuest", "DailyReward",
-})
+}) or false
+end
 if claimRemote then
 if claimRemote:IsA("RemoteFunction") then
 pcall(function() SafeInvoke(claimRemote, 5) end)
@@ -6993,19 +6129,14 @@ local function clickButton(container, names)
 for _, name in ipairs(names) do
 local btn = container:FindFirstChild(name, true)
 if btn and btn:IsA("GuiButton") and btn.Visible then
-local fireClick = btn.MouseButton1Click
-if fireClick then
-pcall(function() fireClick:Fire() end)
+TriggerGuiButton(btn)
 task.wait(0.15)
-end
 end
 end
 end
 clickButton(questMenu, { "DailyQuest", "Daily Quest", "Daily", "DailyTab" })
 task.wait(0.3)
 local function tryClaimButtons(root)
-if not root then return end
-local claimed = 0
 for _, descendant in ipairs(root:GetDescendants()) do
 if descendant:IsA("GuiButton") and descendant.Visible then
 local name = string.lower(descendant.Name)
@@ -7029,14 +6160,12 @@ end
 end
 end
 if completed or descendant.BackgroundTransparency < 0.9 then
-pcall(function() descendant.MouseButton1Click:Fire() end)
-claimed = claimed + 1
+TriggerGuiButton(descendant)
 task.wait(0.2)
 end
 end
 end
 end
-return claimed
 end
 local dailyPanel = questMenu:FindFirstChild("DailyQuest", true)
 or questMenu:FindFirstChild("Daily Quest", true)
@@ -7049,11 +6178,11 @@ local claimBtn = rewardPanel:FindFirstChild("Claim", true)
 or rewardPanel:FindFirstChild("ClaimBtn", true)
 or rewardPanel:FindFirstChild("CollectBtn", true)
 if claimBtn and claimBtn:IsA("GuiButton") and claimBtn.Visible then
-pcall(function() claimBtn.MouseButton1Click:Fire() end)
+TriggerGuiButton(claimBtn)
 end
 end
 end
-_G.StepDailyQuest = function()
+function UzexFilter.StepDailyQuest()
 if not Config.AutoDailyQuest then return end
 if os.clock() - lastDailyAttempt < DAILY_COOLDOWN then return end
 lastDailyAttempt = os.clock()
@@ -7066,9 +6195,7 @@ pcall(function()
 if Config.AutoTicketQuest then
 StepSmartTicketQuest()
 end
-if type(_G.StepDailyQuest) == "function" then
-_G.StepDailyQuest()
-end
+UzexFilter.StepDailyQuest()
 if Config.AutoEquipBestBait then
 StepAutoEquipBestBait()
 end
@@ -7982,7 +7109,7 @@ if not targetPart or not targetPart:IsDescendantOf(workspace) then
 pcall(function()
 Library:Notify({
 Title = "Dịch chuyển đến NPC",
-Content = npcName .. " has not spawned on the map yet!",
+Content = npcName .. " chưa xuất hiện trên bản đồ!",
 Duration = 4
 })
 end)
@@ -8033,7 +7160,7 @@ if not tHrp then
 pcall(function()
 Library:Notify({
 Title = "Dịch chuyển người chơi",
-Content = targetPlr.Name .. " has no character spawned!",
+Content = targetPlr.Name .. " chưa có nhân vật!",
 Duration = 3
 })
 end)
@@ -8093,7 +7220,7 @@ local function OpenMenuFrameRemotely(frameName)
 local pg = LocalPlayer:FindFirstChild("PlayerGui")
 local mg = (pg and pg:FindFirstChild("MainGui")) or MainGui
 local menu = mg and mg:FindFirstChild("Menu")
-if not menu then return false end
+if not menu then return nil end
 local target = menu:FindFirstChild(frameName)
 if not target and (string.lower(frameName) == "trait" or string.find(string.lower(frameName), "trait")) then
 for _, child in pairs(menu:GetChildren()) do
@@ -8116,7 +7243,7 @@ end
 end
 end
 end
-if not target then return false end
+if not target then return nil end
 for _, child in pairs(menu:GetChildren()) do
 if child:IsA("Frame") and child.Name ~= "Info" and child.Name ~= "Black" and child.Name ~= "Dialogue" then
 if child == target or child.Name == frameName then
@@ -8215,67 +7342,53 @@ ApplyLightingSettings()
 end
 end)
 ApplyLightingSettings()
-local DISCORD_INVITE = "https://discord.gg/QPux5hHVY"
+local function KeyOf(name)
+local ok, key = pcall(function() return Enum.KeyCode[name] end)
+return ok and key or Enum.KeyCode.LeftControl
+end
 local Window = Library:CreateWindow({
-Name = "UZEX Hub",
-Subtitle = "Heavyweigh Fishing",
-Icon = Library.Assets.Logo,
-Size = UDim2.fromOffset(640, 460),
-MinSize = Vector2.new(480, 360),
-SidebarWidth = 170,
-DefaultTheme = "Taichi",
-ToggleUIKeybind = Enum.KeyCode.LeftControl,
-ConfigurationSaving = { Enabled = false, FolderName = SAVE_FOLDER },
-SaveSize = false,
-Home = {
-Name = "Trang chủ",
-Title = "UZEX Hub",
-Desc = "Heavyweigh Fishing",
-Discord = DISCORD_INVITE,
-DiscordTitle = "UZEX Hub Discord",
-DiscordIcon = "message-circle",
-Features = false,
-Stats = {
-{ Key = "Level", Label = "Level", Value = "-", Color = Color3.fromRGB(206, 172, 108) },
-{ Key = "Balance", Label = "Balance", Value = "-", Color = Color3.fromRGB(130, 172, 178) },
-{ Key = "Session", Label = "Session", Value = "-", Color = Color3.fromRGB(150, 182, 150) },
-{ Key = "Rod", Label = "Rod", Value = "-", Color = Color3.fromRGB(240, 212, 60) },
-{ Key = "Crystal", Label = "Crystal", Value = "-", Color = Color3.fromRGB(92, 190, 240) },
-{ Key = "Essence", Label = "Essence", Value = "-", Color = Color3.fromRGB(240, 100, 190) },
-{ Key = "Bait", Label = "Bait", Value = "-", Color = Color3.fromRGB(120, 200, 120) },
-{ Key = "FishCaught", Label = "Fish Caught", Value = "-", Color = Color3.fromRGB(212, 170, 72) },
-{ Key = "Ticket", Label = "Ticket", Value = "-", Color = Color3.fromRGB(172, 132, 222) },
-{ Key = "TraitReroll", Label = "Trait Reroll", Value = "-", Color = Color3.fromRGB(232, 132, 132) },
-{ Key = "HeaviestFish", Label = "Heaviest Fish", Value = "-", Color = Color3.fromRGB(236, 166, 50) },
-{ Key = "BaseHP", Label = "Base HP", Value = "-", Color = Color3.fromRGB(226, 90, 90) },
-},
-StatsTitle = "Session",
-},
-Backdrop = {
-Weather = "Snow",
-Mode = "Screen",
-Tint = 0.65,
-Dim = true,
-Density = 1,
-Speed = 1,
-},
-Loading = false,
-UnsupportedExecutor = false,
-ToggleButton = false,
-OpenButton = false
+Name = "UZEX Hub", Transparency = (tonumber(Config.UITransparency) or 30) / 100, Key = KeyOf(Config.UIKey),
+OnClose = function() Env.UzexStop() end,
 })
-local Tabs = {
-Fishing = Window:CreateTab({ Name = "Câu cá", Icon = "fish" }),
-Main = Window:CreateTab({ Name = "Nhiệm vụ", Icon = "home" }),
-LimitedEvent = Window:CreateTab({ Name = "Sự kiện giới hạn", Icon = "gift" }),
-Teleport = Window:CreateTab({ Name = "Dịch chuyển", Icon = "map-pin" }),
-Hop = Window:CreateTab({ Name = "Chuyển server", Icon = "server" }),
-Shop = Window:CreateTab({ Name = "Cửa hàng", Icon = "shopping-cart" }),
-Upgrade = Window:CreateTab({ Name = "Nâng cấp", Icon = "arrow-up" }),
-PVP = Window:CreateTab({ Name = "PVP", Icon = "swords" }),
-Misc = Window:CreateTab({ Name = "Khác", Icon = "layers" }),
-Settings = Window:CreateTab({ Name = "Cài đặt", Icon = "settings" })
-}
+table.insert(OnStop, function()
+if unsaved then WriteConfig() end
+canSave = false -- tắt các nút để dừng thôi, cài đặt đã lưu vẫn giữ nguyên cho lần mở sau
+Window:Destroy()
+for key, value in pairs(Config) do
+if value == true then Config[key] = false end
+end
+RunService:UnbindFromRenderStep("UzexUltraMiniGame")
+RunService:UnbindFromRenderStep("UzexBarLockLast")
+end)
+local Tabs = { Home = Window:CreateTab("Trang chủ") }
+for _, t in ipairs({
+{ "Fishing", "Câu cá" }, { "Main", "Nhiệm vụ" }, { "LimitedEvent", "Sự kiện giới hạn" }, { "Teleport", "Dịch chuyển" }, { "Hop", "Chuyển server" },
+{ "Shop", "Cửa hàng" }, { "Upgrade", "Nâng cấp" }, { "PVP", "PVP" }, { "Misc", "Khác" }, { "Settings", "Cài đặt" },
+}) do Tabs[t[1]] = Window:CreateTab(t[2]) end
+Tabs.Home:CreateSection("Phiên chơi")
+local HomeStats = Tabs.Home:CreateStatGrid({
+{ Key = "Level", Label = "Cấp độ", Color = Color3.fromRGB(206, 172, 108) },
+{ Key = "Balance", Label = "Tiền", Color = Color3.fromRGB(130, 172, 178) },
+{ Key = "Session", Label = "Thời gian chơi", Color = Color3.fromRGB(150, 182, 150) },
+{ Key = "Rod", Label = "Cần câu", Color = Color3.fromRGB(240, 212, 60) },
+{ Key = "Crystal", Label = "Crystal", Color = Color3.fromRGB(92, 190, 240) },
+{ Key = "Essence", Label = "Essence", Color = Color3.fromRGB(240, 100, 190) },
+{ Key = "Bait", Label = "Mồi", Color = Color3.fromRGB(120, 200, 120) },
+{ Key = "FishCaught", Label = "Cá đã câu", Color = Color3.fromRGB(212, 170, 72) },
+{ Key = "Ticket", Label = "Vé", Color = Color3.fromRGB(172, 132, 222) },
+{ Key = "TraitReroll", Label = "Trait Reroll", Color = Color3.fromRGB(232, 132, 132) },
+{ Key = "HeaviestFish", Label = "Cá nặng nhất", Color = Color3.fromRGB(236, 166, 50) },
+{ Key = "BaseHP", Label = "Máu", Color = Color3.fromRGB(226, 90, 90) },
+})
+Tabs.Home:CreateParagraph({ Title = "UZEX Hub", Content = "Heavyweight Fishing" })
+Tabs.Home:CreateButton({
+Name = "UZEX Hub Discord",
+Callback = function()
+local invite = "https://discord.gg/QPux5hHVY"
+local copied = type(setclipboard) == "function" and pcall(setclipboard, invite)
+Library:Notify({ Title = "UZEX Hub Discord", Content = copied and "Đã chép link mời Discord" or invite, Duration = 3 })
+end
+})
 task.spawn(function() -- nằm trong hàm riêng vì Lua chỉ cho tối đa 200 biến local trong một hàm
 local bootAt = os.clock()
 local HOP_FILE = "UZEXHub/server-hop-visited.json"
@@ -8654,7 +7767,7 @@ end
 local h = Chat.heard[name]
 local same = h and (not island or not h.island or h.island == island)
 Chat.heard[name] = { event = name, island = island or same and h.island or nil, at = os.clock(), by = by,
-looked = same and h.looked or nil, told = same and h.told or nil }
+looked = same and h.looked or nil, peeked = same and h.peeked or nil, told = same and h.told or nil }
 if not still then
 known[name] = nil -- lần xuất hiện mới, quên chỗ cũ
 elseif known[name] then
@@ -8746,19 +7859,25 @@ local got = { colors = {}, kind = kind, island = UzexFilter.SacredESP.IslandIn(t
 if kind == "start" then
 got.event = string.find(t, " tortoise", 1, true) and TURTLE or HasAny(t, { " vermilion", " birdblood" }) and BIRD or ANY
 end
-if not AboutPlayer(text, t) then Note((chu and "Chu Tianjiao: " or "NPC: ") .. text, got) end
+if not AboutPlayer(text, t) then Note((chu and (Chat.far and "Chu Tianjiao (Instant): " or "Chu Tianjiao: ") or "NPC: ") .. text, got) end
 local seen = UzexFilter.SacredESP.Bosses()
+Chat.saidNo = kind == "none" and os.clock() or kind == nil and Chat.saidNo or nil
 if kind == "start" then
+Chat.beat = true -- báo lại cho feed ngay là nó còn đó
 local name = Told(got.event, got.island, chu and got.event == BIRD and "Dialogue" or "NPC")
 for _, event in ipairs({ BIRD, TURTLE, ANY }) do -- NPC nói về con đang có, nên tin cũ về con khác, đảo khác là hết đúng
 if event ~= name and not seen[event] then Forget(event) end
 end
 if not UzexFilter.Asking then Chat.Tell() end
 elseif kind == "none" then
+local had = os.clock() - (Chat.noneAt or -1e9) > 290 -- hỏi liên tục nhưng "chưa có" thì 5 phút mới nhắc feed một lần
 for _, event in ipairs({ BIRD, TURTLE, ANY }) do
-if not seen[event] then Forget(event) end
+if not seen[event] then
+had = had or Chat.heard[event] ~= nil or known[event] ~= nil
+Forget(event)
 end
-if next(seen) == nil then Chat.none = true end
+end
+if next(seen) == nil and had then Chat.none, Chat.noneAt = true, os.clock() end
 end
 if kind then Touch() end
 return kind
@@ -8775,13 +7894,12 @@ for _, x in pairs(v) do Strings(x, out, depth + 1) end
 end
 return out
 end
-pcall(function()
-Events:FindFirstChild("StartDialogue").OnClientEvent:Connect(function(name, npc, data)
+function Chat.Listen(name, npc, data)
 local chu = Chat.IsChu(name) or Chat.IsChu(npc)
 if chu then Chat.npcAt = os.clock() end
 pcall(Chat.Npc, Strings(data, {}, 0), chu)
-end)
-end)
+end
+pcall(function() Events:FindFirstChild("StartDialogue").OnClientEvent:Connect(Chat.Listen) end)
 function Chat.IslandOf(name)
 local h = Chat.heard[name]
 return h and os.clock() - h.at < STAY and h.island or nil
@@ -8907,8 +8025,9 @@ local beast
 for name, word in pairs(BEAST_EVENTS) do
 if string.find(key, word, 1, true) then beast = name end
 end
-if beast then
-if not boss[beast] then table.insert(events, { event = beast, sky = true }) end
+if beast ~= Chat.skyOf then Chat.skyOf, Chat.skyAt = beast, os.clock() end
+if beast then -- trời còn màu của nó mà NPC đã nói là không có thì nó bị câu rồi
+if not boss[beast] and not (Chat.saidNo and Chat.saidNo > Chat.skyAt) then table.insert(events, { event = beast, sky = true }) end
 elseif key ~= "clear" and #key >= 3 then
 table.insert(events, { event = "Weather", detail = weatherPretty[key] or key })
 end
@@ -8964,6 +8083,15 @@ pcall(Hook, "weatherLabel", okL and label or nil, function(v)
 return { v:IsA("ValueBase") and v.Changed or v:GetPropertyChangedSignal("Text") }
 end)
 end
+local goal -- vừa bấm một dòng trong danh sách để vào server này tìm event đó
+do
+local job, event, at = string.match(tostring(Config.HopJoin or ""), "^(.-)|(.-)|(%d+)$")
+if job then
+Config.HopJoin = ""
+SaveConfig()
+if string.lower(job) == string.lower(tostring(game.JobId)) and os.time() - tonumber(at) < 180 then goal = event end
+end
+end
 local typeDone = false
 local serverType -- "Public" / "Private" / nil (không biết)
 task.spawn(function()
@@ -8983,11 +8111,22 @@ local ok, ms = pcall(function() return math.floor(LocalPlayer:GetNetworkPing() *
 return ok and ms or nil
 end
 local AskNpc
-do -- nhảy tới chỗ Chu Tianjiao, hỏi, rồi về đúng chỗ cũ. Mất khoảng 1 giây, camera đứng yên.
--- Ông ấy báo có thì ghé đảo đó thêm tối đa 4 giây để xem là chim hay rùa
+do -- hỏi Chu Tianjiao xem thánh thú đã ra chưa.
+-- Instant: gửi thẳng remote cho ông ấy từ chỗ đang đứng, hộp thoại không hiện, 30 giây một lần.
+-- Máy chủ không trả lời từ xa thì mới nhảy tới hỏi rồi về đúng chỗ cũ: khoảng 1 giây, camera đứng yên.
+-- Ông ấy báo có mà không nói con nào thì tải hình đảo đó về xem, không thấy mới ghé tối đa 4 giây
 local SPOT = CFrame.new(-2569.92, 15.74, -1405.49) -- chỗ ông ấy đứng, ở Mystic Reef Isle
-local EVERY = 480
+local EVERY, QUICK = 480, 30
 local due, fails, missed, freeAt, heldAt = bootAt + 20, 0, 0, nil, nil
+local far, near, late = false, false, 0 -- far: máy chủ này trả lời từ xa được, near: lần này phải tới tận nơi
+local mute -- executor tắt tạm được hộp thoại của game hay không
+local leave -- đang hỏi dở mà hub bị đóng thì gọi hàm này để trả mọi thứ về như cũ
+table.insert(OnStop, function() if leave then leave() end end)
+local askedAt, safe -- phòng hờ: hỏi từ xa xong mà không thả câu được nữa thì bỏ cách này
+local function TryFar() -- hai lần liền phải tới tận nơi mới được trả lời thì thôi, 20 lần hỏi mới thử lại
+local n = tonumber(Config.HopNpcNear) or 0
+return n < 2 or n % 20 == 0
+end
 local function Prompt()
 local npc = workspace:FindFirstChild("NPC")
 local chu = FindAtPath({ "NPC", "Function", "Chu Tianjiao" })
@@ -8996,6 +8135,10 @@ for _, d in ipairs(not prompt and npc and npc:GetDescendants() or {}) do
 if d:IsA("ProximityPrompt") and (Chat.IsChu(d.ObjectText) or Chat.IsChu(d:FindFirstAncestorOfClass("Model"))) then return d end
 end
 return prompt
+end
+local function Chu() -- model của ông ấy, nil là máy chưa tải
+local prompt = Prompt()
+return FindAtPath({ "NPC", "Function", "Chu Tianjiao" }) or prompt and prompt:FindFirstAncestorOfClass("Model") or nil
 end
 local function Beside(prompt)
 local model = prompt:FindFirstAncestorOfClass("Model")
@@ -9011,19 +8154,21 @@ local params = RaycastParams.new()
 params.FilterDescendantsInstances = { char }
 return workspace:Raycast(cf.Position, Vector3.new(0, -12, 0), params) ~= nil
 end
-local function Blocked() -- nil: đang rảnh, "fishing": chỉ vướng con cá đang câu, "busy": đang làm việc khác
+local function Blocked(still) -- nil: đang rảnh, "fishing": chỉ vướng con cá đang câu, "busy": đang làm việc khác. still: không phải di chuyển
 local char = LocalPlayer.Character
 local hrp = char and char:FindFirstChild("HumanoidRootPart")
 local hum = char and char:FindFirstChildOfClass("Humanoid")
 if not hrp or not hum or hum.Health <= 0 or UzexFilter.HopActive or UzexFilter.InTrial()
 or (UzexFilter.WhiteTiger and UzexFilter.WhiteTiger.invoking) or char:GetAttribute("Phase2") == true
-or Config.AutoBoss or Config.AutoSecretBoss or Config.FlyEnabled
+or Config.AutoBoss or Config.AutoSecretBoss or (Config.FlyEnabled and not still)
 or (UzexFilter.HasPendingEventFish and UzexFilter.HasPendingEventFish())
 or (UzexFilter.Kaitun and UzexFilter.Kaitun.Crafting) then return "busy" end
 if char:GetAttribute("Fishing") == true or FishingGui.Visible or UzexFilter.SkippingFish then return "fishing" end
 local talk, v = Talk(), hrp.AssemblyLinearVelocity
+if talk and talk.Visible then return "busy" end
+if still then return nil end
 if hum.SeatPart or hrp.Anchored or hum.MoveDirection.Magnitude > 0.05 or math.abs(v.X) + math.abs(v.Z) > 3
-or math.abs(v.Y) > 10 or (talk and talk.Visible) then return "busy" end
+or math.abs(v.Y) > 10 then return "busy" end
 return nil
 end
 local function CloseTalk(done) -- bấm nút Close của game để nó tự dọn, một lần thôi
@@ -9051,7 +8196,67 @@ if d:IsA("TextLabel") and d.Visible then table.insert(out, d.Text) end
 end
 return out
 end
-local function LookAround(there) -- đứng ở đảo NPC báo, chờ máy tải hình con thánh thú
+local function CanMute() -- thử trên tín hiệu của riêng mình: tắt rồi bật lại được thì mới đụng tới hộp thoại của game
+local ok, works = pcall(function()
+local ev, n = Instance.new("BindableEvent"), 0
+ev.Event:Connect(function() n = n + 1 end)
+local c = getconnections(ev.Event)[1]
+c:Disable()
+ev:Fire()
+task.wait(0.1)
+local quiet = n == 0
+c:Enable()
+ev:Fire()
+task.wait(0.1)
+ev:Destroy()
+return quiet and n == 1
+end)
+return ok and works == true
+end
+local function AskFar() -- true: ông ấy đã trả lời
+local remote, chu = Events:FindFirstChild("StartDialogue"), Chu()
+if not remote or not chu then return false end
+local t0, off, ear, shown = os.clock(), {}, nil, false
+local function Answered() return Chat.npcAt ~= nil and Chat.npcAt >= t0 end
+local function Unmute()
+for _, c in ipairs(off) do pcall(function() c:Enable() end) end
+table.clear(off)
+end
+UzexFilter.Asking, UzexFilter.HoldCast, Chat.far = true, t0 + 3, true
+leave = Unmute
+pcall(function()
+for _, c in ipairs(getconnections(remote.OnClientEvent)) do -- giấu hộp thoại của game
+if c.Enabled ~= false and pcall(function() c:Disable() end) then table.insert(off, c) end
+end
+ear = remote.OnClientEvent:Connect(Chat.Listen) -- máy nghe của mình cũng vừa bị tắt, nối tạm cái khác
+remote:FireServer(chu)
+repeat
+task.wait(0.03)
+local talk = Talk()
+shown = shown or (talk ~= nil and talk.Visible)
+until shown or Answered() or os.clock() - t0 > 1.2
+end)
+if ear then ear:Disconnect() end
+Unmute()
+leave = nil
+UzexFilter.Asking, UzexFilter.HoldCast, Chat.far = false, os.clock(), nil
+local ok = Answered()
+if shown then mute = false end -- không giấu được hộp thoại: từ nay hỏi theo cách cũ
+if shown or not ok then
+task.spawn(function() -- hộp thoại hiện ra, hoặc trả lời trễ: đóng giúp người chơi
+local done = {}
+for _ = 1, 40 do
+if UzexFilter.Asking then return end
+if Answered() and not ok then far, near = true, false end
+if shown or Answered() then pcall(CloseTalk, done) end
+task.wait(0.05)
+end
+end)
+end
+if ok then Touch() end
+return ok
+end
+local function LookAround(there, max, peek) -- đứng ở đảo NPC báo (peek: đứng xa), chờ máy tải hình con thánh thú
 local t0, again = os.clock(), 1
 repeat
 task.wait(0.1)
@@ -9062,18 +8267,18 @@ end
 local ok, events = pcall(CurrentEvents) -- thấy là tự ghép với câu của NPC
 for _, e in ipairs(ok and events or {}) do
 if BEAST_EVENTS[e.event] and e.pos and DistanceTo(e.pos) then
-known[e.event] = { pos = e.pos, dist = DistanceTo(e.pos), at = os.clock(), fish = e.fish or nil, trip = true }
+known[e.event] = { pos = e.pos, dist = peek and 0 or DistanceTo(e.pos), at = os.clock(), fish = e.fish or nil, trip = true }
 end
 end
-until not Chat.Look() or not there() or os.clock() - t0 > 4
+until not Chat.Look() or not there() or os.clock() - t0 > max
 local h = Chat.heard[ANY]
 if h then
-h.looked = true
+if not peek then h.looked = true end
 local folder, names = workspace:FindFirstChild("WorldBoss"), {}
 for i, d in ipairs(folder and folder:GetChildren() or {}) do
 if i <= 4 then table.insert(names, d.Name .. (d:GetAttribute("FishName") and "/" .. tostring(d:GetAttribute("FishName")) or "")) end
 end
-Chat.Note("WorldBoss @ " .. h.island .. ": " .. (#names > 0 and table.concat(names, ", ") or "-"), { colors = {}, island = h.island, event = ANY })
+Chat.Note("WorldBoss @ " .. h.island .. (peek and " (Instant): " or ": ") .. (#names > 0 and table.concat(names, ", ") or "-"), { colors = {}, island = h.island, event = ANY })
 end
 end
 local function Go(look) -- true: đã nghe trả lời, false: không hỏi được, nil: đang bận, để lát nữa. look: khỏi hỏi, chỉ ghé đảo xem
@@ -9104,8 +8309,10 @@ if g.Parent and not g.Visible then g.Visible = true end
 end
 end
 local windows, hud = Shown(menu), Shown(MainGui)
+local remote, chu = Events:FindFirstChild("StartDialogue"), Chu()
+local here = not look and not near and remote and chu and TryFar() -- executor không giấu được hộp thoại: vẫn hỏi từ xa trước
 local function Isle() return CFrame.new(UzexFilter.SacredESP.Islands[Chat.Look()] + Vector3.new(0, 4, 0)) end
-local place = look and Isle() or prompt and Beside(prompt) or SPOT
+local place = look and Isle() or here and home or prompt and Beside(prompt) or SPOT
 UzexFilter.Asking, UzexFilter.HoldCast = true, t0 + 14
 local hold = RunService.Heartbeat:Connect(function()
 if not hrp.Parent or hum.Health <= 0 or UzexFilter.InTrial() then place = nil end
@@ -9114,10 +8321,37 @@ hrp.CFrame = place
 hrp.AssemblyLinearVelocity, hrp.AssemblyAngularVelocity = Vector3.zero, Vector3.zero
 if freeze then cam.CFrame = view end
 end)
+function leave()
+hold:Disconnect()
+hrp.CFrame = home
+if freeze then cam.CameraType, cam.CFrame = kind, view end
+end
 local function Answered() return Chat.npcAt ~= nil and Chat.npcAt >= t0 end
 pcall(function()
 if freeze then cam.CameraType = Enum.CameraType.Scriptable end
 if look then return end
+local function Hear()
+local t1, last = os.clock(), ""
+repeat
+task.wait(0.05)
+if not Answered() and os.clock() - t1 > 0.5 then -- không nhận được qua remote thì đọc chữ trên hộp thoại
+local lines = ReadTalk()
+local text = table.concat(lines, " ")
+if #text > 10 and text == last and Chat.Npc(lines, true) then Chat.npcAt = os.clock() end
+last = text
+end
+until Answered() or not place or os.clock() - t1 > 0.9
+end
+if here then
+Chat.far = true
+pcall(function() remote:FireServer(chu) end)
+Hear()
+Chat.far = nil
+if Answered() then return end
+here, t0 = nil, os.clock()
+UzexFilter.HoldCast = t0 + 14
+place = place and (prompt and Beside(prompt) or SPOT)
+end
 repeat
 task.wait(0.2) -- cho máy chủ kịp thấy mình đã tới
 prompt = prompt or Prompt()
@@ -9131,16 +8365,7 @@ prompt.HoldDuration = 0
 pcall(fireproximityprompt, prompt)
 prompt.HoldDuration = press
 end)
-local t1, last = os.clock(), ""
-repeat
-task.wait(0.05)
-if not Answered() and os.clock() - t1 > 0.5 then -- không nhận được qua remote thì đọc chữ trên hộp thoại
-local lines = ReadTalk()
-local text = table.concat(lines, " ")
-if #text > 10 and text == last and Chat.Npc(lines, true) then Chat.npcAt = os.clock() end
-last = text
-end
-until Answered() or not place or os.clock() - t1 > 0.9
+Hear()
 end
 until Answered() or not place or os.clock() - t0 > 3.5
 end)
@@ -9149,7 +8374,7 @@ pcall(CurrentEvents) -- có khi đã thấy tên nó từ xa rồi
 if place and Chat.Look() then
 pcall(function()
 place = Isle()
-LookAround(function() pcall(CloseTalk, done) return place end)
+LookAround(function() pcall(CloseTalk, done) return place end, 4)
 end)
 end
 if place then
@@ -9162,6 +8387,7 @@ local okN, now = pcall(Floor, char, home)
 until not place or os.clock() - t2 > 3 or (os.clock() - t2 > 0.3 and (not okF or not stood or not okN or now)) -- đợi mặt đất tải lại
 end
 hold:Disconnect()
+leave = nil
 pcall(function()
 if freeze then
 cam.CameraType = kind
@@ -9181,7 +8407,24 @@ if done.pressed then return end -- game đã tự dọn
 pcall(ShowAgain, hud)
 if hum.WalkSpeed == 0 and speed > 0 then hum.WalkSpeed = speed end
 end)
-return Answered()
+return Answered(), not here
+end
+local function Peek(idle) -- nhờ game tải hình đảo đó về máy xem là con nào, khỏi tới nơi
+local isle = Chat.Look()
+Chat.heard[ANY].peeked, Chat.peeking = true, true
+if idle then UzexFilter.HoldCast = os.clock() + 4 end
+task.spawn(function()
+pcall(function() LocalPlayer:RequestStreamAroundAsync(UzexFilter.SacredESP.Islands[isle], 2) end)
+end)
+pcall(LookAround, function() return true end, 2.5, true)
+if not (idle and Chat.Look()) then
+if idle then UzexFilter.HoldCast = os.clock() end
+Chat.Tell()
+elseif not Blocked() then -- không thấy gì: ghé tới nơi luôn
+pcall(Go, true)
+end
+Chat.peeking = nil
+Touch()
 end
 local function Settled() -- đang biết con nào ở đảo nào rồi thì khỏi hỏi
 for name, inst in pairs(UzexFilter.SacredESP.Bosses()) do
@@ -9202,21 +8445,52 @@ local now = os.clock()
 local hunting = Config.AutoHopConfirmed
 local idle = hunting or Config.AutoCast or UzexFilter.SecretFarmAllowed() -- đang treo máy
 if Config.HopAskNpc == false or serverType == "Private" or not (LocalPlayer.Character and game:IsLoaded()) then return end
-local look = idle and Chat.Look() -- game báo trong chat mà không nói con nào
+if mute == nil then mute = CanMute() end
+if askedAt and not safe then
+if LocalPlayer.Character:GetAttribute("Fishing") == true then
+safe = true
+elseif not Config.AutoCast or Blocked(true) then
+askedAt = now
+elseif now - askedAt > 30 then -- hộp thoại chưa đóng nên máy chủ không cho câu? tới tận nơi hỏi, đóng đàng hoàng
+askedAt, near, due, Chat.npcAt = nil, true, now, nil
+Config.HopNpcNear = 2
+SaveConfig()
+end
+end
+local look = Chat.Look() -- biết đảo mà chưa biết là con nào
+if look and streaming ~= false and not Chat.heard[ANY].peeked and Blocked(true) ~= "busy" then return Peek(idle) end
+look = idle and look
+local still = mute and not look and not near and TryFar() -- hỏi từ xa: không nhảy, không hiện gì, nên đang chơi cũng hỏi được
 if not look then
 if fails >= 3 then return end
-if Chat.npcAt then -- hỏi lại chỉ khi đang treo máy, hoặc để xem con đã báo còn không
+if Chat.npcAt then -- nhảy tới thì hỏi lại chỉ khi đang treo máy, hoặc để xem con đã báo còn không
 local on = Chat.heard[BIRD] or Chat.heard[TURTLE] or Chat.heard[ANY]
-if now - Chat.npcAt < (on and idle and EVERY / 2 or EVERY) and not Lost() then return end
-if not (idle or on) then return end
-elseif hunting then -- đang tự hop, không ở lại lâu: hỏi sớm, khoan thả câu
-due = math.min(due, bootAt + 5)
-if now - bootAt < 25 then UzexFilter.HoldCast = now + 0.6 end
+if now - Chat.npcAt < (still and QUICK or on and idle and EVERY / 4 or EVERY) and not Lost() then return end
+if not (still or idle or on) then return end
+elseif still or hunting then -- đang tự hop, không ở lại lâu: hỏi sớm, khoan thả câu
+due = near and due or math.min(due, bootAt + (goal and 2 or 5))
+if hunting and now - bootAt < 25 then UzexFilter.HoldCast = now + 0.6 end
 end
 if Settled() then return end
 end
 if now < due and not (look and missed == 0) then return end
-local why = Blocked()
+local function GoThere() -- không hỏi từ xa được, lần này phải tới tận nơi
+near = true
+due = hunting and now or math.max(now, bootAt + 20)
+end
+if still then
+local prompt = Prompt()
+if prompt and not prompt.Enabled then
+due = now + 60
+return
+end
+if not Chu() then -- máy chưa tải ông ấy
+if hunting then UzexFilter.HoldCast = now + 4 end
+if streaming ~= false then pcall(function() LocalPlayer:RequestStreamAroundAsync(SPOT.Position, 3) end) end
+if not Chu() then return GoThere() end
+end
+end
+local why = Blocked(still)
 freeAt = not why and (freeAt or now) or nil
 if heldAt and (why == "fishing" or now - heldAt > 4) then -- cứ rảnh rồi lại bận: để người ta câu tiếp, lát nữa thử lại
 missed = math.min(missed + 1, 8)
@@ -9225,15 +8499,40 @@ return
 end
 heldAt = heldAt or freeAt
 if why ~= "busy" then UzexFilter.HoldCast = now + 0.6 end -- câu xong con này thì khoan thả tiếp
-if why or now - freeAt < 1 then return end -- vừa câu xong thì chờ 1 giây cho game dọn màn hình
+if why or (not still and now - freeAt < 1) then return end -- vừa câu xong thì chờ 1 giây cho game dọn màn hình
 freeAt, heldAt = nil, nil
-local answer = Go(look)
+if still then
+if AskFar() then
+far, fails, missed, late = true, 0, 0, 0
+askedAt = askedAt or now
+if Config.HopNpcNear ~= 0 then
+Config.HopNpcNear = 0
+SaveConfig()
+end
+if Chat.Look() then Peek(idle) else Chat.Tell() end
+elseif far then -- lúc nãy được mà giờ không: máy chủ đang chậm, lát nữa hỏi lại
+late = math.min(late + 1, 10)
+due = os.clock() + 30 * late
+elseif mute then
+GoThere()
+freeAt = now
+if idle and due <= os.clock() then UzexFilter.HoldCast = os.clock() + 1 end
+end
+return
+end
+local answer, there = Go(look)
 if look then
 missed = 0
 return
 end
+near = false
 if answer then
 fails, missed = 0, 0
+local n = there and (tonumber(Config.HopNpcNear) or 0) + 1 or 0
+if n ~= Config.HopNpcNear then
+Config.HopNpcNear = n
+SaveConfig()
+end
 elseif answer == false then
 fails = fails + 1
 due = os.clock() + 60 * fails
@@ -9252,6 +8551,26 @@ end
 end
 return false
 end
+if goal and BEAST_EVENTS[goal] then
+task.spawn(function() -- cho người chơi biết con đó còn ở đây không
+while os.clock() - bootAt < 60 do
+task.wait(0.5)
+local sure = Chat.npcAt or UzexFilter.SacredESP.Bosses()[goal] or os.clock() - bootAt > 25
+if sure and not UzexFilter.Asking and not Chat.peeking then
+local ok, present, island = pcall(EventPresent, goal)
+if ok and present then
+if not Chat.heard[goal] and not Chat.heard[ANY] then -- NPC báo thì đã có thông báo rồi
+Notify(goal, island and L("đang ở ", "is at ") .. island .. "!" or L("đang có trong server này!", "is in this server!"), 8)
+end
+return
+elseif ok and Chat.saidNo then
+Notify(goal, L("ở server này vừa hết rồi, bạn chọn server khác nhé.", "is already gone from this server, please pick another one."), 8)
+return
+end
+end
+end
+end)
+end
 local function FetchList(eventName)
 local data = FeedCall("GET", "/hop/list?place=" .. tostring(game.PlaceId)
 .. "&event=" .. HttpService:UrlEncode(eventName) .. "&job=" .. tostring(game.JobId))
@@ -9267,7 +8586,14 @@ table.insert(out, s)
 end
 end
 end
+local function Doubt(s) return (s.maybe and 2 or 0) + (s.by == "Fishes" and 1 or 0) end
 table.sort(out, function(a, b)
+if BEAST_EVENTS[eventName] then -- thánh thú có thể bị câu bất cứ lúc nào: chắc chắn hơn, mới thấy hơn thì lên đầu
+local da, db = Doubt(a), Doubt(b)
+if da ~= db then return da < db end
+local ta, tb = tonumber(a.age) or 0, tonumber(b.age) or 0
+if ta ~= tb then return ta < tb end
+end
 local pa, pb = tonumber(a.players) or 0, tonumber(b.players) or 0
 if pa ~= pb then return pa < pb end
 return (tonumber(a.age) or 0) < (tonumber(b.age) or 0)
@@ -9305,14 +8631,42 @@ end
 if reason == "IsTeleporting" then return L("Đang chuyển server rồi, chờ chút.", "Already changing server, please wait.") end
 return L("Không vào được server này.", "Could not join this server.")
 end
-local function JoinJob(job)
+local RefreshList
+local joining = false
+local function JoinJob(job, eventName)
 job = tostring(job)
 if job == tostring(game.JobId) then
 Notify("Server Hop", L("Bạn đang ở server này rồi.", "You are already in this server."), 3)
 return
 end
+if joining then
+Notify("Server Hop", HopErrorText("IsTeleporting"), 3)
+return
+end
+joining = true
+if eventName then -- hỏi lại feed ngay trước khi đi, danh sách trên màn hình có thể đã cũ
+Notify("Server Hop", L("Đang kiểm tra server...", "Checking the server..."), 2)
+local servers = FetchList(eventName)
+local still = not servers or #servers >= 50 -- feed chỉ gửi 50 server đầu
+for _, s in ipairs(still and {} or FilterServers(servers, eventName, Config.HopListWeather)) do
+if tostring(s.job) == job then still = true break end
+end
+if not still then
+joining = false
+Notify("Server Hop", eventName .. L(" ở server đó vừa hết, đã làm mới danh sách.", " is gone from that server, the list is refreshed."), 4)
+return RefreshList()
+end
+Config.HopJoin = job .. "|" .. eventName .. "|" .. os.time()
+SaveConfig(true)
+end
 Notify("Server Hop", L("Đang vào server ", "Joining server ") .. string.sub(job, 1, 8) .. "...", 3)
-Notify("Server Hop", HopErrorText(HopTo(job)), 4)
+local reason = HopTo(job)
+joining = false
+if eventName then -- còn chạy tới đây là chưa đi được
+Config.HopJoin = ""
+SaveConfig()
+end
+Notify("Server Hop", HopErrorText(reason), 4)
 end
 local function NextServer(eventName, target, skipIds)
 local seen, skip = { [tostring(game.JobId)] = true }, {}
@@ -9354,7 +8708,7 @@ tried = true
 table.insert(visited.ids, pick)
 SaveVisited(visited)
 Config.HopWeatherResumeAt = os.time()
-SaveConfig()
+SaveConfig(true)
 QueueAutoExecute(false, true)
 Notify("Server Hop", L("Đang vào server ", "Joining server ") .. string.sub(pick, 1, 8) .. "...", 3)
 local reason = HopTo(pick)
@@ -9370,7 +8724,7 @@ return tried, false
 end
 local listStatus, serverList
 local refreshing, lastRefresh, listed = false, -1e9, 0
-local function RefreshList(byHand)
+function RefreshList(byHand)
 if refreshing then return end
 refreshing, lastRefresh = true, os.clock()
 task.spawn(function()
@@ -9395,12 +8749,15 @@ local found = FilterServers(servers, eventName, target)
 local items = {}
 for _, s in ipairs(found) do
 local job = tostring(s.job)
-local label = (eventName == "Weather") and ("Weather: " .. tostring(s.detail or target)) or eventName .. (s.maybe and "?" or "")
+local label = (eventName == "Weather") and ("Weather: " .. tostring(s.detail or target))
+or tostring(BEAST_EVENTS[eventName] and s.island or eventName) .. (s.maybe and "?" or "")
+.. (s.by == "Fishes" and L(" (đang có người câu)", " (being fished)") or "")
 table.insert(items, {
+Key = job,
 Text = string.format("%s | %d/%d | %s%ds | %s", label, tonumber(s.players) or 0,
 tonumber(s.max) or 0, s.confirms and ("✓" .. tostring(s.confirms) .. " | ") or "",
 tonumber(s.age) or 0, string.sub(job, 1, 8)),
-Callback = function() JoinJob(job) end,
+Callback = function() JoinJob(job, eventName) end,
 })
 end
 listStatus:Set(string.format(L("Trạng thái: %d server | %s", "Status: %d server(s) | %s"), #found, eventName))
@@ -9415,8 +8772,6 @@ Flag = "HopListEventDropdown",
 Name = "Loại sự kiện",
 Options = LIST_EVENTS,
 CurrentOption = Config.HopListEvent,
-MultipleOptions = false,
-AllowNone = false,
 Callback = function(Value)
 if type(Value) == "table" then Value = Value[1] end
 if not IsListEvent(Value) or Value == Config.HopListEvent then return end
@@ -9430,8 +8785,6 @@ Flag = "HopListWeatherDropdown",
 Name = "Mục tiêu thời tiết",
 Options = weatherNames,
 CurrentOption = tostring(Config.HopListWeather or "Thunderstorm"),
-MultipleOptions = false,
-AllowNone = false,
 Callback = function(Value)
 if type(Value) == "table" then Value = Value[1] end
 if not Value or Value == Config.HopListWeather then return end
@@ -9448,16 +8801,6 @@ CurrentValue = Config.AutoHopConfirmed,
 Callback = function(Value)
 Config.AutoHopConfirmed = Value
 if not Value then Config.HopWeatherResumeAt = 0 end
-SaveConfig()
-end
-})
-Tabs.Hop:CreateToggle({
-Flag = "HopAskNpcToggle",
-Name = "Hỏi NPC tìm thánh thú",
-Description = "Nhảy tới Chu Tianjiao chừng 1 giây để hỏi rồi về chỗ cũ",
-CurrentValue = Config.HopAskNpc ~= false,
-Callback = function(Value)
-Config.HopAskNpc = Value
 SaveConfig()
 end
 })
@@ -9478,7 +8821,7 @@ local eventName, target = Config.HopListEvent, Config.HopListWeather
 local age = os.clock() - bootAt
 local first = workspace:GetAttribute("Weather") ~= nil and 4 or 8
 local settle = NPC_EVENTS[eventName] and not (BEAST_EVENTS[eventName] and Chat.npcAt) and 20 or 8
-local looking = UzexFilter.Asking or Chat.Waiting()
+local looking = UzexFilter.Asking or Chat.peeking or Chat.Waiting()
 if Config.AutoHopConfirmed and not UzexFilter.HopActive and not looking and age > first
 and LocalPlayer.Character and game:IsLoaded() then
 local function Found(island, maybe)
@@ -9581,16 +8924,17 @@ local ready = dirtyFirst and (now - dirtyAt >= 0.5 or now - dirtyFirst >= 1.5)
 if not ready and now - lastLook < 3 then return end
 lastLook, dirtyFirst = now, nil
 if not CanReport() then return end
-if UzexFilter.Asking then return Touch() end -- đang đi xem là con nào, về rồi báo một lần cho đúng
+if UzexFilter.Asking or Chat.peeking then return Touch() end -- đang xem là con nào, về rồi báo một lần cho đúng
 local events = CurrentEvents()
 local sign, gap = SignOf(events), now - lastSend
 if gap > 15 then minGap = 1.5 end
 if sign ~= lastSign or Chat.none then
 if gap < minGap then return Touch() end -- vừa gửi xong: lát nữa xem lại
 minGap = math.min(minGap * 1.5, 6) -- đổi liên tục thì gửi thưa dần
-elseif gap < 45 then
+elseif gap < (Chat.beat and 2 or 45) then
 return
 end
+Chat.beat = nil
 lastSign, lastSend = sign, now
 if #events == 0 and not reported and #Chat.lines == 0 and not Chat.none then return end
 local report = BuildReport(events)
@@ -9631,8 +8975,7 @@ local targetJobId = ""
 Tabs.Hop:CreateInput({
 Flag = "JobIdInput",
 Name = "Job ID",
-Placeholder = "Nhập Job ID...",
-Finished = false,
+PlaceholderText = "Nhập Job ID...",
 Callback = function(Value)
 targetJobId = (tostring(Value or ""):gsub("%s+", ""))
 end
@@ -9668,32 +9011,44 @@ Notify("Job ID", (copied and "Đã sao chép: " or "Job ID: ") .. jobId, 4)
 end
 })
 end)
-Tabs.Settings:CreateSection("Language / Ngôn ngữ")
-local LanguageDropdownObj
-LanguageDropdownObj = Tabs.Settings:CreateDropdown({
+Tabs.Settings:CreateSection("Giao diện")
+Tabs.Settings:CreateDropdown({
 Flag = "LanguageDropdown",
 Name = "Language / Ngôn ngữ",
 Options = {"Tiếng Việt", "English"},
 CurrentOption = Library.Language,
-MultipleOptions = false,
-AllowNone = false,
 Callback = function(Value)
-if type(Value) == "table" then Value = Value[1] end
 Library:SetLanguage(Value)
 Config.Language = Library.Language
 SaveConfig()
-task.defer(function()
-if LanguageDropdownObj then
-LanguageDropdownObj:Set(Library.Language, true)
 end
-end)
+})
+Tabs.Settings:CreateSlider({
+Flag = "UITransparency",
+Name = "Độ trong suốt giao diện",
+Range = {0, 90},
+Increment = 5,
+CurrentValue = Config.UITransparency,
+Suffix = "%",
+Callback = function(Value)
+Config.UITransparency = Value
+SaveConfig()
+Window:SetTransparency(Value / 100)
+end
+})
+Tabs.Settings:CreateKeybind({
+Name = "Phím thu nhỏ giao diện",
+CurrentKeybind = Window.Key,
+OnChanged = function(Key)
+Window.Key = Key
+Config.UIKey = Key.Name
+SaveConfig()
 end
 })
 Tabs.Main:CreateSection("Nhiệm vụ hàng ngày")
 Tabs.Main:CreateToggle({
 Flag = "AutoDailyQuestToggle",
 Name = "Tự nhận nhiệm vụ hàng ngày",
-Description = "Tự tương tác với NPC nhiệm vụ hàng ngày và nhận thưởng",
 CurrentValue = Config.AutoDailyQuest,
 Callback = function(Value)
 Config.AutoDailyQuest = Value
@@ -9715,8 +9070,6 @@ Flag = "TicketQuestModeDropdown",
 Name = "Chế độ nhiệm vụ",
 Options = {"Hard", "Easy"},
 CurrentOption = Config.TicketQuestMode or "Hard",
-MultipleOptions = false,
-AllowNone = false,
 Callback = function(Value)
 Config.TicketQuestMode = Value or "Hard"
 SaveConfig()
@@ -9858,12 +9211,11 @@ end
 local function InteractWithDumpGuy()
 local choose = Events:FindFirstChild("ChooseDialogueOption")
 if not choose then
-Notify("Remote ChooseDialogueOption not found!", 3)
 return false
 end
 local npc = FindDumbGuy()
 if not npc then
-Notify("Dumb guy not found in workspace!", 3)
+Notify("Không tìm thấy Dump Guy.", 3)
 return false
 end
 if pcall(function() choose:FireServer(DUMB_GUY, 1, "GiveFish", { npc }) end) then
@@ -9882,12 +9234,12 @@ local slotText = tostring(slot)
 local state = SlotState(slot)
 if state and state.Weight and MAX_LIMIT <= state.Weight then
 if not SelectSlot(slotText) then
-return false, "Could not equip fish from hotbar slot " .. slotText
+return false, "Không cầm được cá ở ô " .. slotText
 end
 task.wait(0.3)
-if not HoldingFish() then return false, "Not holding a fish!" end
-if not TeleportToDumpGuy() then return false, "Could not reach Dump Guy." end
-if not InteractWithDumpGuy() then return false, "Could not interact with Dump Guy." end
+if not HoldingFish() then return false, "Tay chưa cầm cá!" end
+if not TeleportToDumpGuy() then return false, "Không tới được chỗ Dump Guy." end
+if not InteractWithDumpGuy() then return false, "Không nói chuyện được với Dump Guy." end
 return true, state.Name ~= "" and state.Name or "Fish"
 end
 if state and state.Name ~= "" and state.Name ~= "Inventory" then
@@ -9896,20 +9248,20 @@ task.wait(0.3)
 end
 local list = FishOverWeight(MAX_LIMIT - 1)
 if #list == 0 then
-return false, "No fish at least 2,000,000 kg found."
+return false, "Không có con cá nào từ 2,000,000 kg."
 end
 local fish = list[1]
 if not MoveFishToHotbar(fish.Name, slotText) then
-return false, "Could not move " .. fish.Name .. " to hotbar"
+return false, "Không chuyển được " .. fish.Name .. " lên hotbar"
 end
 task.wait(0.3)
 if not SelectSlot(slotText, fish.Name) then
-return false, "Could not equip " .. fish.Name
+return false, "Không cầm được " .. fish.Name
 end
 task.wait(0.3)
-if not HoldingFish() then return false, "Not holding a fish!" end
-if not TeleportToDumpGuy() then return false, "Could not reach Dump Guy." end
-if not InteractWithDumpGuy() then return false, "Could not interact with Dump Guy." end
+if not HoldingFish() then return false, "Tay chưa cầm cá!" end
+if not TeleportToDumpGuy() then return false, "Không tới được chỗ Dump Guy." end
+if not InteractWithDumpGuy() then return false, "Không nói chuyện được với Dump Guy." end
 return true, fish.Name
 end
 task.spawn(function()
@@ -9919,7 +9271,7 @@ if Config.AutoGiveFish and not UzexFilter.Asking then
 local ok, success, message = pcall(GiveFish)
 if ok and success then
 task.wait(1)
-elseif ok and message and not string.find(message, "No fish at least", 1, true) then
+elseif ok and message and not string.find(message, "Không có con cá", 1, true) then
 Warn(message)
 end
 end
@@ -9929,12 +9281,12 @@ end
 end)
 Tabs.Main:CreateSection("Dump Guy")
 Tabs.Main:CreateParagraph({
-Title = "Give fish at least 2,000,000 kg",
-Content = "Uses an eligible fish already in the selected slot, or moves a fish of at least 2M kg from the inventory. Default: slot 4."
+Title = "Đưa cá từ 2,000,000 kg trở lên",
+Content = "Dùng con cá đủ nặng đang ở ô đã chọn, không có thì lấy một con từ 2M kg trong túi đồ ra. Mặc định: ô 4."
 })
 Tabs.Main:CreateSlider({
 Flag = "DumpGuyHotbarSlotSlider",
-Name = "Hotbar slot for fish",
+Name = "Ô để cá trên hotbar",
 CurrentValue = GetSlot(),
 Range = {1, 10},
 Increment = 1,
@@ -9944,29 +9296,29 @@ SaveConfig()
 end
 })
 Tabs.Main:CreateButton({
-Name = "Give 1 Fish >= 2M kg",
+Name = "Đưa 1 con cá >= 2M kg",
 Callback = function()
 task.spawn(function()
 local ok, success, message = pcall(GiveFish)
 if ok and success then
-Notify("Fish removed from hotbar: " .. tostring(message), 4)
+Notify("Đã đưa cá: " .. tostring(message), 4)
 else
-Notify(tostring(ok and message or "Could not give fish."), 4)
+Notify(tostring(ok and message or "Không đưa được cá."), 4)
 end
 end)
 end
 })
 Tabs.Main:CreateButton({
-Name = "Teleport to Dump Guy",
+Name = "Dịch chuyển đến Dump Guy",
 Callback = function()
 task.spawn(function()
-Notify(TeleportToDumpGuy() and "Teleported to Dump Guy." or "Dump Guy NPC was not found.", 3)
+Notify(TeleportToDumpGuy() and "Đã tới chỗ Dump Guy." or "Không tìm thấy Dump Guy.", 3)
 end)
 end
 })
 Tabs.Main:CreateToggle({
 Flag = "AutoGiveFishToggle",
-Name = "Auto Give Fish >= 2M kg",
+Name = "Tự động đưa cá >= 2M kg",
 CurrentValue = Config.AutoGiveFish,
 Callback = function(Value)
 Config.AutoGiveFish = Value
@@ -10371,7 +9723,6 @@ end
 end
 end
 if not given then
-print("[Uzex] Noro Derasu: GiveFish did not remove the fish. NPC =", noro:GetFullName(), "| slot =", slot)
 Notify("Gửi cá cho Noro Derasu chưa thành công (" .. noro:GetFullName() .. ").")
 end
 restore()
@@ -10411,9 +9762,6 @@ Name = "Chọn cá boss",
 Options = bossListItems,
 Multi = true,
 Current = table.clone(Config.AutoGiveEventFishTarget),
-GetSelected = function()
-return Config.AutoGiveEventFishTarget
-end,
 SetSelected = function(list)
 Config.AutoGiveEventFishTarget = ExtractSelected(list)
 SaveConfig()
@@ -10508,8 +9856,6 @@ Flag = "SelectIslandDropdown",
 Name = "Chọn đảo",
 Options = islandList,
 CurrentOption = Config.SelectedIsland ~= "" and Config.SelectedIsland or islandList[1],
-MultipleOptions = false,
-AllowNone = false,
 Callback = function(Value)
 Config.SelectedIsland = Value or ""
 SaveConfig()
@@ -10533,8 +9879,6 @@ Flag = "SelectNPCDropdown",
 Name = "Chọn NPC",
 Options = npcList,
 CurrentOption = Config.SelectedNPC ~= "" and Config.SelectedNPC or npcList[1],
-MultipleOptions = false,
-AllowNone = false,
 Callback = function(Value)
 Config.SelectedNPC = Value or ""
 SaveConfig()
@@ -10562,8 +9906,6 @@ Flag = "SelectPlayerDropdown",
 Name = "Chọn người chơi",
 Options = playerList,
 CurrentOption = Config.SelectedPlayer ~= "" and Config.SelectedPlayer or playerList[1],
-MultipleOptions = false,
-AllowNone = false,
 Callback = function(Value)
 Config.SelectedPlayer = Value or ""
 SaveConfig()
@@ -10601,15 +9943,14 @@ end
 end
 Tabs.Shop:CreateSection("Index")
 Tabs.Shop:CreateButton({
-Name = "Unlock all fish (Risk)",
-Description = "Sets every fish in your Index data to unlocked",
+Name = "Mở khóa tất cả cá (rủi ro)",
 Callback = function()
 local index = PlayerData and PlayerData:FindFirstChild("Index")
 if not index then
 pcall(function()
 Library:Notify({
 Title = "Index",
-Content = "Index folder not found!",
+Content = "Không tìm thấy dữ liệu Index!",
 Type = "warning",
 Duration = 2,
 })
@@ -10629,7 +9970,7 @@ end
 pcall(function()
 Library:Notify({
 Title = "Index",
-Content = "Unlocked " .. counter .. " fish!",
+Content = "Đã mở khóa " .. counter .. " con cá!",
 Type = "success",
 Duration = 3,
 })
@@ -10647,8 +9988,6 @@ Flag = "SelectBuyBaitDropdown",
 Name = "Chọn mồi",
 Options = buyBaitList,
 CurrentOption = Config.SelectedBuyBait ~= "" and Config.SelectedBuyBait or buyBaitList[1],
-MultipleOptions = false,
-AllowNone = false,
 Callback = function(Value)
 Config.SelectedBuyBait = Value or ""
 SaveConfig()
@@ -10660,8 +9999,7 @@ Flag = "BuyBaitAmountInput",
 Name = "Số lượng mua",
 CurrentValue = tostring(Config.BuyBaitAmount or 1),
 Numeric = true,
-Finished = false,
-Placeholder = "1",
+PlaceholderText = "1",
 Callback = function(Value)
 Config.BuyBaitAmount = math.max(1, math.floor(tonumber(Value) or 1))
 SaveConfig()
@@ -10672,8 +10010,7 @@ Flag = "BuyBaitDelayInput",
 Name = "Độ trễ mua (phút)",
 CurrentValue = tostring(Config.BuyBaitDelay or 1),
 Numeric = true,
-Finished = false,
-Placeholder = "1",
+PlaceholderText = "1",
 Callback = function(Value)
 Config.BuyBaitDelay = math.max(1, math.floor(tonumber(Value) or 1))
 SaveConfig()
@@ -10708,8 +10045,6 @@ Flag = "SelectBaitDropdown",
 Name = "Chọn mồi",
 Options = baitList,
 CurrentOption = Config.SelectedBait ~= "" and Config.SelectedBait or baitList[1],
-MultipleOptions = false,
-AllowNone = false,
 Callback = function(Value)
 Config.SelectedBait = Value or ""
 SaveConfig()
@@ -10721,8 +10056,7 @@ Flag = "BaitAmountInput",
 Name = "Số lượng chế tạo",
 CurrentValue = tostring(Config.BaitAmount or 1),
 Numeric = true,
-Finished = false,
-Placeholder = "1",
+PlaceholderText = "1",
 Callback = function(Value)
 Config.BaitAmount = math.max(1, math.floor(tonumber(Value) or 1))
 SaveConfig()
@@ -10763,8 +10097,6 @@ Flag = "KaitunBaitDropdown",
 Name = "Mồi cần farm",
 Options = opts,
 CurrentOption = Config.KaitunBaitName or "Tất cả",
-MultipleOptions = false,
-AllowNone = false,
 Callback = function(Value)
 Config.KaitunBaitName = Value or "Tất cả"
 SaveConfig()
@@ -10801,8 +10133,6 @@ Flag = "SelectRodDropdown",
 Name = "Chọn cần câu",
 Options = rodList,
 CurrentOption = Config.SelectedRod ~= "" and Config.SelectedRod or rodList[1],
-MultipleOptions = false,
-AllowNone = false,
 Callback = function(Value)
 Config.SelectedRod = Value or ""
 SaveConfig()
@@ -10916,7 +10246,12 @@ slot.Size = UDim2.new(0, 36, 0, 36)
 end
 end
 gui.Parent = head
-return gui
+local slots = {}
+for _, k in ipairs(KEYS) do
+local slot = grid:FindFirstChild("Slot" .. k, true)
+slots[k] = { image = slot, label = slot.Txt, ring = slot.Ring }
+end
+return { gui = gui, head = head, title = title, slots = slots, readAt = -1, skills = {}, cooldowns = {} }
 end
 local function getSkills(userId)
 local data = ReplicatedStorage:FindFirstChild("Data")
@@ -11058,7 +10393,7 @@ end
 for k, v in pairs(IconIndex) do idx[k] = v end
 IconIndex = idx
 end
-task.spawn(function() pcall(buildIconIndex) end)
+local indexed = false -- quét tìm icon khá nặng: bật ESP skill mới quét, một lần
 local iconCache = {}
 local function skillIcon(name)
 if not name or name == "" then return nil end
@@ -11072,8 +10407,12 @@ task.spawn(function()
 while task.wait(2) do
 pcall(function()
 local frame = SkillBtnFrame
+if not Config.PvpCardESP or not frame then return end
+if not indexed then
+indexed = true
+buildIconIndex()
+end
 local mine = getSkills(LocalPlayer.UserId)
-if not frame then return end
 for key, name in pairs(mine) do
 if name ~= "" then
 local btn = frame:FindFirstChild(key)
@@ -11093,73 +10432,67 @@ end
 end)
 end
 end)
-local function getCooldowns(char)
-local cds = {}
-local folder = char and char:FindFirstChild("Skills")
-if not folder then return cds end
-for _, sv in ipairs(folder:GetChildren()) do
-if sv:IsA("NumberValue") then
-local k = tostring(sv:GetAttribute("Key") or sv.Name):upper()
-if KEY_COLORS[k] and cds[k] == nil then cds[k] = sv.Value end
+local function setSlot(s, key, name, cd)
+local has = name ~= nil and name ~= ""
+local cooling = has and cd ~= nil and cd > 0
+local icon = has and skillIcon(name) or ""
+local text = cooling and (cd >= 10 and tostring(math.ceil(cd)) or string.format("%.1f", cd)) or icon ~= "" and "" or has and name or key
+local look = cooling and "cooling" or has and "ready" or "empty"
+if s.icon ~= icon then s.icon, s.image.Image = icon, icon end
+if s.text ~= text then s.text, s.label.Text = text, text end
+if s.look ~= look then
+s.look = look
+s.image.ImageTransparency = cooling and 0.65 or 0
+s.label.TextTransparency = has and 0 or 0.5
+s.label.TextStrokeTransparency = 0.2
+s.ring.Color = look == "ready" and WHITE or Color3.fromRGB(110, 110, 110)
 end
 end
-return cds
+local cards = {} -- người chơi -> thẻ kỹ năng trên đầu
+local function dropCard(player)
+pcall(function() cards[player].gui:Destroy() end)
+cards[player] = nil
 end
-local function fillSlot(slot, key, name, cd)
-local has = name and name ~= ""
-local onCd = has and cd and cd > 0
-local icon = has and skillIcon(name) or nil
-slot.Image = icon or ""
-slot.ImageTransparency = onCd and 0.65 or 0
-if onCd then
-slot.Txt.Text = (cd >= 10) and tostring(math.ceil(cd)) or string.format("%.1f", cd)
-elseif icon then
-slot.Txt.Text = ""
-else
-slot.Txt.Text = has and name or key
+local function stepCard(player, eye)
+local char = player.Character
+local head = char and (char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart"))
+local card = cards[player]
+if card and card.head ~= head then
+dropCard(player)
+card = nil
 end
-slot.Txt.TextStrokeTransparency = 0.2
-slot.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-slot.Txt.TextTransparency = has and 0 or 0.5
-slot.Ring.Color = (has and not onCd) and WHITE or Color3.fromRGB(110, 110, 110)
+if not head or (head.Position - eye).Magnitude > CARD_DISTANCE then return end
+if not card then
+card = buildCard(head)
+cards[player] = card
 end
-local function refreshCard(gui, player, char)
-local card = gui:FindFirstChild("Card")
-if not card then return end
-card.Title.Text = player.DisplayName
-local skills = getSkills(player.UserId)
-local cds = getCooldowns(char)
+local now = os.clock()
+if now - card.readAt > 1 then -- kỹ năng ít đổi: mỗi giây đọc lại một lần
+card.readAt, card.skills = now, getSkills(player.UserId)
+card.title.Text = player.DisplayName
+table.clear(card.cooldowns)
+local folder = char:FindFirstChild("Skills")
+for _, v in ipairs(folder and folder:GetChildren() or {}) do
+local key = v:IsA("NumberValue") and tostring(v:GetAttribute("Key") or v.Name):upper()
+if key and KEY_COLORS[key] and not card.cooldowns[key] then card.cooldowns[key] = v end
+end
+end
 for _, k in ipairs(KEYS) do
-local slot = card.Grid:FindFirstChild("Slot" .. k, true)
-if slot then fillSlot(slot, k, skills[k], cds[k]) end
-end
-end
-local function clearPvpCards()
-for _, p in ipairs(Players:GetPlayers()) do
-local ch = p.Character
-local head = ch and ch:FindFirstChild("Head")
-local g = head and head:FindFirstChild(CARD_NAME)
-if g then g:Destroy() end
+local cd = card.cooldowns[k]
+setSlot(card.slots[k], k, card.skills[k], cd and cd.Value)
 end
 end
 task.spawn(function()
 while task.wait(0.1) do
-pcall(function()
 if Config.PvpCardESP then
+local cam = workspace.CurrentCamera
 for _, p in ipairs(Players:GetPlayers()) do
-if p ~= LocalPlayer then
-pcall(function()
-local ch = p.Character
-local head = ch and (ch:FindFirstChild("Head") or ch:FindFirstChild("HumanoidRootPart"))
-if not head then return end
-local g = head:FindFirstChild(CARD_NAME)
-if not g then g = buildCard(head) end
-refreshCard(g, p, ch)
-end)
+if p ~= LocalPlayer and cam then pcall(stepCard, p, cam.CFrame.Position) end
 end
 end
+for p in pairs(cards) do
+if not Config.PvpCardESP or not p.Parent then dropCard(p) end
 end
-end)
 end
 end)
 Tabs.PVP:CreateSection("ESP")
@@ -11170,7 +10503,6 @@ CurrentValue = Config.PvpCardESP,
 Callback = function(v)
 Config.PvpCardESP = v
 SaveConfig()
-if not v then clearPvpCards() end
 end
 })
 end
@@ -11209,7 +10541,7 @@ local val1, val2 = GetResource(option1), GetResource(option2)
 if val1 >= need1 and val2 >= need2 then
 return true, "Enough"
 end
-return false, string.format("Not enough: %s (%s/%s) | %s (%s/%s)",
+return false, string.format("Không đủ: %s (%s/%s) | %s (%s/%s)",
 option1, tostring(val1), tostring(need1), option2, tostring(val2), tostring(need2))
 end
 local function RestorePosition()
@@ -11328,8 +10660,6 @@ Flag = "UpgradeMethodDropdown",
 Name = "Phương thức nâng cấp",
 Options = { "Instant", "Teleport" },
 CurrentOption = (Config.UpgradeMethod == "Teleport") and "Teleport" or "Instant",
-MultipleOptions = false,
-AllowNone = false,
 Callback = function(Value)
 if type(Value) == "table" then Value = Value[1] end
 Config.UpgradeMethod = (Value == "Teleport") and "Teleport" or "Instant"
@@ -11391,7 +10721,6 @@ end
 Tabs.Misc:CreateToggle({
 Flag = "AntiStaffToggle",
 Name = "Chống quản trị viên",
-Description = "Leaves the server when a staff member is in it",
 CurrentValue = Config.AntiStaff,
 Callback = function(Value)
 Config.AntiStaff = Value
@@ -11627,12 +10956,13 @@ task.wait(1.5)
 local after = measureFps(2)
 if savedPerf ~= mine then return end
 local content
+local was, now = math.floor(before + 0.5), math.floor(after + 0.5)
 if before >= 58 then
-content = string.format("%d objects optimized. FPS is at the cap (%d), so only GPU load and heat drop.", optimized, math.floor(after + 0.5))
+content = string.format("Đã tối ưu %d vật thể. FPS đã chạm trần (%d), máy chỉ mát hơn.", optimized, now)
 elseif after > before + 1 then
-content = string.format("FPS %d -> %d (%d objects optimized)", math.floor(before + 0.5), math.floor(after + 0.5), optimized)
+content = string.format("FPS %d -> %d (%d vật thể)", was, now, optimized)
 else
-content = string.format("%d objects optimized. FPS stayed near %d, the limit is elsewhere (CPU or network).", optimized, math.floor(after + 0.5))
+content = string.format("Đã tối ưu %d vật thể. FPS vẫn quanh mức %d, nghẽn ở CPU hoặc mạng.", optimized, now)
 end
 pcall(function()
 Library:Notify({ Title = "Chế độ hiệu năng", Content = content, Type = "success", Duration = 5 })
@@ -11716,7 +11046,6 @@ end
 Tabs.Misc:CreateToggle({
 Flag = "PerformanceModeToggle",
 Name = "Chế độ hiệu năng",
-Description = "Fast Mode: quality level 8, FPS cap 120, flat materials, no shadows/effects/lights/textures",
 CurrentValue = Config.PerformanceMode,
 Callback = function(Value)
 Config.PerformanceMode = Value
@@ -11728,7 +11057,6 @@ end
 Tabs.Misc:CreateToggle({
 Flag = "EnableNotificationsToggle",
 Name = "Bật thông báo",
-Description = "Show or hide the pop-up notifications",
 CurrentValue = Config.NotificationsEnabled,
 Callback = function(Value)
 Config.NotificationsEnabled = Value
@@ -11747,6 +11075,10 @@ end
 end
 })
 Tabs.Fishing:CreateSection("Câu cá")
+function UzexFilter.CastOff()
+Config.AutoCast = false
+Library.Flags.AutoCastToggle:Set(false, true)
+end
 Tabs.Fishing:CreateToggle({
 Flag = "AutoReelToggle",
 Name = "Khóa thanh bắt cá",
@@ -11771,7 +11103,7 @@ Name = "Tự động câu cá Boss",
 CurrentValue = Config.FilterBossFish,
 Callback = function(Value)
 Config.FilterBossFish = Value
-if Value then Config.AutoCast = false end
+if Value then UzexFilter.CastOff() end
 SaveConfig()
 end
 })
@@ -11781,9 +11113,7 @@ Name = "Tự động câu cá Secret Boss",
 CurrentValue = Config.AutoFarmSecretBoss,
 Callback = function(Value)
 Config.AutoFarmSecretBoss = Value
-if Value then
-Config.AutoCast = false
-end
+if Value then UzexFilter.CastOff() end
 SaveConfig()
 end
 })
@@ -11792,8 +11122,6 @@ Flag = "AutoCastMethodDropdown",
 Name = "Cách thả câu",
 Options = {"Instant", "Delay"},
 CurrentOption = Config.AutoCastMethod or "Instant",
-MultipleOptions = false,
-AllowNone = false,
 Callback = function(Value)
 Config.AutoCastMethod = Value or "Instant"
 SaveConfig()
@@ -11828,7 +11156,7 @@ do
 local lastRodEquip = 0
 local function EquipRodNow()
 lastRodEquip = os.clock()
-task.spawn(UzexFilter.EquipRod, false, "Tự trang bị cần câu")
+task.spawn(UzexFilter.EquipRod)
 end
 task.spawn(function()
 while task.wait(0.5) do
@@ -11934,8 +11262,6 @@ Flag = "AutoSellMethodDropdown",
 Name = "Cách bán cá #1",
 Options = {"Spam", "When full", "x2 Spam", "x2 When full"},
 CurrentOption = Config.AutoSellMethod or "Spam",
-MultipleOptions = false,
-AllowNone = false,
 Callback = function(Value)
 Config.AutoSellMethod = Value or "Spam"
 SaveConfig()
@@ -11952,8 +11278,6 @@ Flag = "SelectBossModeDropdown",
 Name = "Chọn chế độ Boss",
 Options = bossModes,
 CurrentOption = Config.BossMode,
-MultipleOptions = false,
-AllowNone = false,
 Callback = function(Value)
 Config.BossMode = Value or "Normal"
 SaveConfig()
@@ -12066,13 +11390,9 @@ Tab = Tabs.Fishing,
 Flag = "FavoriteFishDropdown",
 Name = "Chọn cá",
 Options = favNames,
-Pinned = { "No Selection" },
+Pinned = "No Selection",
 Multi = false,
 Current = (type(Config.FavoriteFish) == "string" and Config.FavoriteFish ~= "") and Config.FavoriteFish or "No Selection",
-GetSelected = function()
-local cur = (type(Config.FavoriteFish) == "string" and Config.FavoriteFish ~= "") and Config.FavoriteFish or "No Selection"
-return { cur }
-end,
 SetSelected = function(list)
 local v = list[1]
 Config.FavoriteFish = (v == nil or v == "No Selection") and "" or v
@@ -12097,9 +11417,6 @@ Name = "Cá cần bỏ qua",
 Options = UzexFilter.FishNames(),
 Multi = true,
 Current = table.clone(type(Config.SkipFishList) == "table" and Config.SkipFishList or {}),
-GetSelected = function()
-return type(Config.SkipFishList) == "table" and Config.SkipFishList or {}
-end,
 SetSelected = function(list)
 Config.SkipFishList = list
 SaveConfig()
@@ -12122,11 +11439,7 @@ CurrentValue = Config.SacredBeastESP,
 Callback = function(Value)
 Config.SacredBeastESP = Value
 SaveConfig()
-local m = UzexFilter.SacredESP
-if m then
-if Value then pcall(m.Check) end
-m.Refresh()
-end
+task.spawn(UzexFilter.SacredESP.Check)
 end
 })
 Tabs.Fishing:CreateSection("Vị trí")
@@ -12182,50 +11495,18 @@ RedeemAllCodes()
 end
 })
 Tabs.Misc:CreateSection("Menu tiện ích")
+for _, b in ipairs({
+{ "Mở nâng cấp kỹ năng", "SkillUpgrade", "Skill Upgrade" }, { "Mở học kỹ năng", "LearnSkill", "Learn Skill" },
+{ "Mở giao diện trao đổi", "Exchange", "Item Exchange" }, { "Mở đặc tính", "Trait", "Trait" },
+}) do
 Tabs.Misc:CreateButton({
-Name = "Mở nâng cấp kỹ năng",
+Name = b[1],
 Callback = function()
-local state = OpenMenuFrameRemotely("SkillUpgrade")
-Library:Notify({
-Title = "Giao diện tiện ích",
-Content = state and "Opened Skill Upgrade" or "Closed Skill Upgrade",
-Duration = 2
-})
+local open = OpenMenuFrameRemotely(b[2]) -- nil: game không có bảng này
+Library:Notify({ Title = "Giao diện tiện ích", Content = (open and "Đã mở " or open == nil and "Không tìm thấy " or "Đã đóng ") .. b[3], Duration = 2 })
 end
 })
-Tabs.Misc:CreateButton({
-Name = "Mở học kỹ năng",
-Callback = function()
-local state = OpenMenuFrameRemotely("LearnSkill")
-Library:Notify({
-Title = "Giao diện tiện ích",
-Content = state and "Opened Learn Skill" or "Closed Learn Skill",
-Duration = 2
-})
 end
-})
-Tabs.Misc:CreateButton({
-Name = "Mở giao diện trao đổi",
-Callback = function()
-local state = OpenMenuFrameRemotely("Exchange")
-Library:Notify({
-Title = "Giao diện tiện ích",
-Content = state and "Opened Item Exchange" or "Closed Item Exchange",
-Duration = 2
-})
-end
-})
-Tabs.Misc:CreateButton({
-Name = "Mở đặc tính",
-Callback = function()
-local state = OpenMenuFrameRemotely("Trait")
-Library:Notify({
-Title = "Giao diện tiện ích",
-Content = state and "Opened Trait" or "Closed Trait",
-Duration = 2
-})
-end
-})
 do
 local FakeSkin = { Saved = nil, Busy = false, Input = tostring(Config.FakeSkinName or "") }
 local CLOTHING = { Shirt = true, Pants = true, ShirtGraphic = true, BodyColors = true, CharacterMesh = true }
@@ -12376,27 +11657,21 @@ end
 end
 return snap
 end
-local function matchPart(char, part, src)
-if not (src and src:IsA("BasePart")) then return "không có nguồn", false end
+local function matchPart(char, part, src) -- true: đã giống, false: chưa khớp, nil: không có bộ phận mẫu
+if not (src and src:IsA("BasePart")) then return nil end
 pcall(function() part.Color = src.Color end)
 if part:IsA("MeshPart") and src:IsA("MeshPart") then
-if sameMesh(part.MeshId, src.MeshId) then
-pcall(function() part.TextureID = src.TextureID end)
-return "đã giống sẵn", true
-end
+if not sameMesh(part.MeshId, src.MeshId) then
 pcall(function() part.MeshId = src.MeshId end)
+end
 if not sameMesh(part.MeshId, src.MeshId) and part.ApplyMesh then
 pcall(function() part:ApplyMesh(src) end)
 end
 if sameMesh(part.MeshId, src.MeshId) then
 pcall(function() part.TextureID = src.TextureID end)
-return "đã ghi mesh", true
+return true
 end
-if LIMBS[part.Name] then
-if swapPart(char, part, src) then return "đã thay part", true end
-return "thay part lỗi", false
-end
-return "executor không cho ghi MeshId", false
+return LIMBS[part.Name] == true and swapPart(char, part, src)
 end
 local sm = part:FindFirstChildOfClass("SpecialMesh")
 local ssm = src:FindFirstChildOfClass("SpecialMesh")
@@ -12405,13 +11680,11 @@ local good = true
 for _, k in ipairs(SPECIAL_PROPS) do
 if not pcall(function() sm[k] = ssm[k] end) then good = false end
 end
-return good and "đã ghi SpecialMesh" or "ghi SpecialMesh lỗi", good
+return good
 elseif ssm and part.Name == "Head" then
-local ok = pcall(function() ssm:Clone().Parent = part end)
-return ok and "đã thêm SpecialMesh" or "thêm SpecialMesh lỗi", ok
+return (pcall(function() ssm:Clone().Parent = part end))
 end
-if part:IsA("MeshPart") ~= src:IsA("MeshPart") then return "khác loại part", false end
-return "chỉ đổi màu", true
+return part:IsA("MeshPart") == src:IsA("MeshPart")
 end
 local function restoreBody(char, snap)
 for name, e in pairs(snap or {}) do
@@ -12502,17 +11775,13 @@ local ok, err = pcall(function()
 local appearance = Players:GetCharacterAppearanceAsync(userId)
 if not appearance then error("GetCharacterAppearanceAsync returned nothing") end
 if not FakeSkin.Saved then FakeSkin.Saved = snapshot(char) end
-local desc, rig, rigHow
+local desc, rig
 pcall(function() desc = Players:GetHumanoidDescriptionFromUserId(userId) end)
 if desc then
-local r = pcall(function()
-rig = Players:CreateHumanoidModelFromDescription(desc, hum.RigType)
-end)
-if r and rig then rigHow = "CreateHumanoidModelFromDescription" end
+pcall(function() rig = Players:CreateHumanoidModelFromDescription(desc, hum.RigType) end)
 end
 if not rig then
-local r = pcall(function() rig = Players:CreateHumanoidModelFromUserId(userId) end)
-if r and rig then rigHow = "CreateHumanoidModelFromUserId" end
+pcall(function() rig = Players:CreateHumanoidModelFromUserId(userId) end)
 end
 local items, face = {}, nil
 local hasMesh, hasColors = false, false
@@ -12542,17 +11811,13 @@ if src then return src end
 if bundle == nil then bundle = loadBundleParts(desc) end
 return bundle[name]
 end
-print("[Uzex] FakeSkin: nguồn nhân vật mẫu = " .. tostring(rigHow or "không có (dùng appearance / bundle)")
-.. ", rig = " .. tostring(hum.RigType))
 for _, part in ipairs(char:GetChildren()) do
 if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
-local name = part.Name
-local status, good = matchPart(char, part, getSource(name))
-if status ~= "không có nguồn" then
+local good = matchPart(char, part, getSource(part.Name))
+if good ~= nil then
 total = total + 1
 if good then matched = matched + 1 end
 end
-print(string.format("[Uzex] FakeSkin  %-16s %s", name, status))
 end
 end
 pcall(function() appearance:Destroy() end)
@@ -12599,9 +11864,7 @@ Tabs.Misc:CreateInput({
 Flag = "FakeSkinNameInput",
 Name = "Tên hoặc ID người chơi",
 CurrentValue = tostring(Config.FakeSkinName or ""),
-Numeric = false,
-Finished = false,
-Placeholder = "Roblox / 1",
+PlaceholderText = "Roblox / 1",
 Callback = function(Value)
 FakeSkin.Input = tostring(Value or "")
 end
@@ -12629,7 +11892,7 @@ SaveConfig()
 if (matched or 0) >= (total or 0) then
 notify("Đã đổi skin: " .. tostring(text))
 else
-notify("Đã đổi skin (một số bộ phận chưa khớp, xem console)")
+notify("Đã đổi skin (một số bộ phận chưa khớp)")
 end
 end
 end)
@@ -12668,26 +11931,6 @@ task.spawn(reapply, 1.5)
 end)
 task.spawn(reapply, 3)
 end
-Tabs.Settings:CreateKeybind({
-Flag = "ToggleUIKeybind",
-Name = "Phím thu nhỏ giao diện",
-CurrentKeybind = "LeftControl",
-OnChanged = function(NewKey)
-local keyCode = typeof(NewKey) == "EnumItem" and NewKey or Enum.KeyCode[tostring(NewKey)] or Enum.KeyCode.LeftControl
-Window:SetKeybind(keyCode)
-end
-})
-Tabs.Settings:CreateSlider({
-Flag = "UITransparency",
-Name = "Độ trong suốt giao diện",
-Range = { 0, 90 },
-Increment = 5,
-CurrentValue = 30,
-Suffix = "%",
-Callback = function(Value)
-Window:SetTransparency(Value / 100)
-end
-})
 do
 local function HopLowServer()
 task.spawn(function()
@@ -12712,10 +11955,8 @@ url = url .. "&cursor=" .. cursor
 end
 local raw = nil
 if requestFn then
-local res = requestFn({ Url = url, Method = "GET" })
-if res and res.Body then
-raw = res.Body
-end
+local ok, res = pcall(requestFn, { Url = url, Method = "GET" })
+raw = ok and type(res) == "table" and res.Body or nil
 else
 local ok, res = pcall(game.HttpGet, game, url)
 if ok then raw = res end
@@ -12790,7 +12031,7 @@ Name = "Vào lại máy chủ",
 Callback = function()
 pcall(function()
 Library:Notify({
-Title = "Rejoin",
+Title = "Vào lại máy chủ",
 Content = "Đang vào lại máy chủ hiện tại...",
 Duration = 3
 })
@@ -12914,9 +12155,6 @@ local fields = {
 { name = "Player", value = LocalPlayer.DisplayName .. " (@" .. LocalPlayer.Name .. ")", inline = true },
 { name = "Uptime", value = uptime(), inline = true },
 }
-if Library.Tier then
-table.insert(fields, 2, { name = "Tier", value = tostring(Library.Tier), inline = true })
-end
 pcall(function()
 fields[#fields + 1] = { name = "Money", value = readCurrency("cash", { "cash", "money", "balance", "coins", "gold" }), inline = true }
 fields[#fields + 1] = { name = "Tickets", value = readCurrency("ticket", { "tickets", "ticket" }, "quest"), inline = true }
@@ -13187,7 +12425,6 @@ Tabs.Settings:CreateSection("Tự vào lại")
 Tabs.Settings:CreateToggle({
 Flag = "AutoRejoinToggle",
 Name = "Tự vào lại khi mất kết nối",
-Description = "Rejoins and restarts the hub after a disconnect or kick",
 CurrentValue = Config.AutoRejoin,
 Callback = function(Value)
 Config.AutoRejoin = Value
@@ -13237,7 +12474,6 @@ end
 Tabs.Settings:CreateToggle({
 Flag = "WebhookOnCatchToggle",
 Name = "Thông báo mỗi lần câu được cá",
-Description = "Sends a message for each fish caught",
 CurrentValue = Config.WebhookOnCatch,
 Callback = function(Value)
 Config.WebhookOnCatch = Value
@@ -13251,7 +12487,7 @@ task.spawn(function()
 local ok, info = sendWebhook("Test message", "Your webhook is working.", COLOR_GOOD, nil, true)
 Library:Notify({
 Title = "Webhook",
-Content = ok and "Test message sent." or (info == "invalid" and "Set a valid webhook URL first." or "Could not send the message."),
+Content = ok and "Đã gửi tin nhắn thử." or (info == "invalid" and "Hãy nhập đường dẫn Webhook trước." or "Không gửi được tin nhắn."),
 Type = ok and "success" or "error",
 Duration = 4,
 })
@@ -13362,7 +12598,7 @@ tracked[label] = nil
 end
 end
 local function isOurs(inst)
-return inst:FindFirstAncestor("UZEXHubUI") ~= nil or inst:FindFirstAncestor("UzexKeyPrompt") ~= nil
+return inst:FindFirstAncestor("UZEX Hub") ~= nil
 end
 local function watch(inst)
 if watched[inst] or not (inst:IsA("TextLabel") or inst:IsA("TextButton")) or isOurs(inst) then
@@ -13397,44 +12633,35 @@ humanoid.DisplayName = Config.FakeNameEnabled and fakeName() or realDisplay
 end)
 end
 end
-local function applyAll()
-for label in pairs(watched) do
-if label.Parent then
-refresh(label)
-end
-end
-applyDisplay(LocalPlayer.Character)
-end
-pcall(function()
-watchRoot(LocalPlayer:WaitForChild("PlayerGui"))
-end)
-task.spawn(function()
-pcall(function()
-watchRoot(CoreGui:WaitForChild("PlayerList", 60))
-end)
-end)
-task.spawn(function()
-pcall(function()
-watchRoot(CoreGui:WaitForChild("ExperienceChat", 60))
-end)
-end)
 local function onCharacter(char)
 watchRoot(char)
 task.wait(0.5)
 applyDisplay(char)
 end
-LocalPlayer.CharacterAdded:Connect(function(char)
-task.spawn(onCharacter, char)
+local started = false
+local function applyAll()
+if not started then
+if not (Config.HideId or Config.FakeIdEnabled or Config.FakeNameEnabled) then return end
+started = true
+task.spawn(function() watchRoot(LocalPlayer:WaitForChild("PlayerGui")) end)
+for _, name in ipairs({ "PlayerList", "ExperienceChat" }) do
+task.spawn(function()
+pcall(function() watchRoot(CoreGui:WaitForChild(name, 60)) end)
 end)
-if LocalPlayer.Character then
-task.spawn(onCharacter, LocalPlayer.Character)
+end
+LocalPlayer.CharacterAdded:Connect(onCharacter)
+if LocalPlayer.Character then task.spawn(onCharacter, LocalPlayer.Character) end
+end
+for label in pairs(watched) do
+if label.Parent then refresh(label) end
+end
+applyDisplay(LocalPlayer.Character)
 end
 Tabs.Misc:CreateSection("Quyền riêng tư")
 applyAll()
 Tabs.Misc:CreateToggle({
 Flag = "HideIdToggle",
 Name = "Ẩn ID",
-Description = "Hides any text that shows your ID",
 CurrentValue = Config.HideId,
 Callback = function(Value)
 Config.HideId = Value
@@ -13445,7 +12672,6 @@ end
 Tabs.Misc:CreateToggle({
 Flag = "FakeIdToggle",
 Name = "ID giả",
-Description = "Shows another number instead of your ID",
 CurrentValue = Config.FakeIdEnabled,
 Callback = function(Value)
 Config.FakeIdEnabled = Value
@@ -13471,7 +12697,6 @@ end
 Tabs.Misc:CreateToggle({
 Flag = "HideNameToggle",
 Name = "Ẩn tên",
-Description = "Hides your name tag above your character",
 CurrentValue = Config.HideName,
 Callback = function(Value)
 Config.HideName = Value
@@ -13482,7 +12707,6 @@ end
 Tabs.Misc:CreateToggle({
 Flag = "FakeNameToggle",
 Name = "Tên giả",
-Description = "Shows another name for you on your own screen",
 CurrentValue = Config.FakeNameEnabled,
 Callback = function(Value)
 Config.FakeNameEnabled = Value
@@ -13505,7 +12729,7 @@ end
 end
 do
 local sessionStart = os.time()
-local values = {}
+local values, found = {}, {}
 local lastScan = -1e9
 local function norm(name)
 return (string.lower(tostring(name)):gsub("[%s_%-]", ""))
@@ -13529,8 +12753,9 @@ table.sort(list, function(a, b)
 return a.depth < b.depth
 end)
 values = list
+table.clear(found)
 end
-local function resolve(keys, exclude)
+local function search(keys, exclude)
 for _, key in ipairs(keys) do
 for _, v in ipairs(values) do
 if v.name == key and v.inst.Parent then
@@ -13547,6 +12772,14 @@ end
 end
 end
 return nil
+end
+local function resolve(def) -- nhớ chỗ đã tìm, khỏi dò lại cả kho dữ liệu mỗi giây
+local hit = found[def.key]
+if hit == nil or (hit and not hit.Parent) then
+hit = search(def.keys, def.exclude) or false
+found[def.key] = hit
+end
+return hit or nil
 end
 local function fmtNumber(n)
 n = tonumber(n)
@@ -13597,16 +12830,13 @@ end
 return "None"
 end
 local function update()
-local stats = Window.Stats
-if not stats then
-return
-end
+local stats = HomeStats
 if os.clock() - lastScan > 20 then
 scan()
 end
 stats:Set("Session", fmtTime(os.time() - sessionStart))
 for _, def in ipairs(STATS) do
-local inst = resolve(def.keys, def.exclude)
+local inst = resolve(def)
 local shown = "-"
 if inst then
 shown = fmtNumber(inst.Value) or tostring(inst.Value)
@@ -13614,10 +12844,10 @@ end
 stats:Set(def.key, shown)
 end
 local session = Library.Session
-if session and session.fish and not resolve(STATS[7].keys) then
+if session and session.fish and not resolve(STATS[7]) then
 stats:Set("FishCaught", fmtNumber(session.fish))
 end
-if not resolve(STATS[9].keys) then
+if not resolve(STATS[9]) then
 local char = LocalPlayer.Character
 local humanoid = char and char:FindFirstChildOfClass("Humanoid")
 if humanoid then
@@ -13630,8 +12860,11 @@ stats:Set("Bait", readBait())
 end
 task.spawn(function()
 while true do
+if Tabs.Home.Shown() then
 pcall(update)
-task.wait(1)
+task.wait(0.7)
+end
+task.wait(0.3)
 end
 end)
 end
@@ -13656,14 +12889,14 @@ local folder = ReplicatedStorage:FindFirstChild("Model")
 if not folder or name == "" then return nil end
 return folder:FindFirstChild(name) or folder:FindFirstChild(name, true)
 end
-local missingModels = {}
+local missing = 0 -- số cần không có mô hình để hiện
 local function rodList()
 local list, seen = {}, {}
-table.clear(missingModels)
+missing = 0
 local function add(name)
 if seen[name] then return end
 seen[name] = true
-if modelOf(name) then list[#list + 1] = name else missingModels[#missingModels + 1] = name end
+if modelOf(name) then list[#list + 1] = name else missing = missing + 1 end
 end
 local inv = Info:FindFirstChild("Inventory")
 for _, m in ipairs(inv and inv:GetChildren() or {}) do
@@ -13681,7 +12914,6 @@ for _, d in ipairs(models and models:GetDescendants() or {}) do
 if d:FindFirstChild("Stick") then add(d.Name) end
 end
 table.sort(list)
-table.sort(missingModels)
 return list
 end
 local function titleList()
@@ -13722,11 +12954,10 @@ end
 local rodConns, watchedRod = {}, nil
 local lineClones = setmetatable({}, { __mode = "k" })
 local lineWatched = setmetatable({}, { __mode = "k" })
-local lineStyle = setmetatable({}, { __mode = "k" })
 local rodVFXHook
 local vfxAnchor, vfxDone
 local tintHook
-local rodVFXHook_scanAt, dumpedRod = 0, setmetatable({}, { __mode = "k" })
+local rodVFXHook_scanAt, vfxFails = 0, 0
 local function mapTree(orig, copy, map)
 map[orig] = copy
 local a, b = orig:GetDescendants(), copy:GetDescendants()
@@ -13874,27 +13105,18 @@ local function onAnimation(animator, track)
 if not Config.FakeRodEnabled then return end
 local all = ReplicatedStorage:FindFirstChild("Animations")
 local id = track.Animation and track.Animation.AnimationId
+local fakeSet, matched, own = animationsOf(Config.FakeRodName), nil, false
 for _, a in ipairs(id and all and all:GetDescendants() or {}) do
 if a:IsA("Animation") and a.AnimationId == id then
-if has(a.Name, "throw") then
-lastThrow = os.clock()
-end
-break
-end
-end
-local fakeSet = animationsOf(Config.FakeRodName)
-if not (fakeSet and track.Animation) then return end
-local trackId = track.Animation.AnimationId
-local matched
-for _, a in ipairs(all and all:GetDescendants() or {}) do
-if a:IsA("Animation") and a.AnimationId == trackId then
-if a:IsDescendantOf(fakeSet) then return end
+if not matched and has(a.Name, "throw") then lastThrow = os.clock() end
 matched = matched or a
+own = own or (fakeSet ~= nil and a:IsDescendantOf(fakeSet))
 end
 end
+if not fakeSet or own then return end
 if not matched or matched.Name == "Idle" then return end
 local other = fakeSet:FindFirstChild(matched.Name, true)
-if other and other:IsA("Animation") and other.AnimationId ~= trackId then
+if other and other:IsA("Animation") and other.AnimationId ~= id then
 local new = animator:LoadAnimation(other)
 new.Priority, new.Looped = track.Priority, track.Looped
 new:Play()
@@ -13949,10 +13171,6 @@ end
 local fakeSet = animationsOf(Config.FakeRodName)
 local idle = fakeSet and fakeSet:FindFirstChild("Idle", true)
 if not (idle and idle:IsA("Animation")) then
-if not warned[Config.FakeRodName] then
-warned[Config.FakeRodName] = true
-print("[Uzex] no Idle animation for " .. Config.FakeRodName)
-end
 stopStance()
 return
 end
@@ -14113,15 +13331,16 @@ holder.Parent = char
 rodClone, rodSource, rodFake = holder, real, Config.FakeRodName
 vfxAnchor, vfxDone = anchor, false
 do
-local e, en, b, t, l = 0, 0, 0, 0, 0
+local emitters, alive = 0, 0
 for _, d in ipairs(holder:GetDescendants()) do
-if d:IsA("ParticleEmitter") then e = e + 1 if d.Enabled then en = en + 1 end
-elseif d:IsA("Beam") then b = b + 1
-elseif d:IsA("Trail") then t = t + 1
-elseif d:IsA("Light") then l = l + 1 end
+if d:IsA("ParticleEmitter") then
+emitters = emitters + 1
+if d.Enabled then alive = alive + 1 end
+elseif d:IsA("Beam") or d:IsA("Trail") then
+alive = alive + 1
 end
-print(string.format("[Uzex] fake rod %s clone fx: emitters=%d (enabled=%d) beams=%d trails=%d lights=%d", Config.FakeRodName, e, en, b, t, l))
-if e > 0 and en == 0 and b == 0 and t == 0 then
+end
+if emitters > 0 and alive == 0 then
 local SKIPN = { Slash = true, Break = true, Buoy = true, Hit = true }
 for _, d in ipairs(holder:GetDescendants()) do
 if d:IsA("ParticleEmitter") and not d.Enabled and not d:GetAttribute("EmitCount") then
@@ -14362,14 +13581,14 @@ d:GetPropertyChangedSignal("Enabled"):Connect(function()
 if d.Enabled then d.Enabled = false end
 end)
 end
-local castCache, castMissAt, castPrinted = {}, {}, {}
+local castCache, castMiss = {}, {}
 local function castTemplate(name)
 local key = Config.FakeRodName .. "/" .. name
 local hit = castCache[key]
 if hit then
 if hit.Parent then return hit end
 castCache[key] = nil
-elseif castMissAt[key] and os.clock() - castMissAt[key] < 3 then
+elseif castMiss[key] and os.clock() < castMiss[key].till then
 return nil
 end
 local result, bestScore = false, -1
@@ -14396,14 +13615,10 @@ end
 end
 end
 if result then
-castCache[key], castMissAt[key] = result, nil
-else
-castMissAt[key] = os.clock()
-end
-local shown = result and result:GetFullName() or "none"
-if castPrinted[key] ~= shown then
-castPrinted[key] = shown
-print("[Uzex] cast VFX " .. key .. " = " .. shown)
+castCache[key], castMiss[key] = result, nil
+else -- không có thì tìm thưa dần, vì mỗi lần tìm là quét cả ReplicatedStorage
+local gap = math.min((castMiss[key] and castMiss[key].gap or 1.5) * 2, 60)
+castMiss[key] = { gap = gap, till = os.clock() + gap }
 end
 return result or nil
 end
@@ -14498,7 +13713,6 @@ rodVFXHook = function(anchor)
 local template = castTemplate("RodVFX")
 if template then
 transplant(template, anchor)
-print("[Uzex] RodVFX applied from " .. template:GetFullName() .. " (fx=" .. countFx(template) .. ")")
 return true
 end
 local folder = ReplicatedStorage:FindFirstChild("VFX")
@@ -14509,7 +13723,6 @@ for _, c in ipairs(temp:GetChildren()) do
 if CAST_EFFECTS[c.Name] or string.sub(c.Name, 1, 5) == "Skill" then c:Destroy() end
 end
 transplant(temp, anchor)
-print("[Uzex] RodVFX applied from VFX/" .. Config.FakeRodName .. " (fx=" .. countFx(temp) .. ")")
 temp:Destroy()
 return true
 end
@@ -14517,46 +13730,30 @@ if os.clock() - (rodVFXHook_scanAt or 0) < 3 then return false end
 rodVFXHook_scanAt = os.clock()
 local modelFolder = ReplicatedStorage:FindFirstChild("Model")
 local temp = Instance.new("Folder")
-local used = {}
 for _, r in ipairs(ReplicatedStorage:GetDescendants()) do
 if r.Name == Config.FakeRodName and not r:IsDescendantOf(DataFolder)
 and not (modelFolder and r:IsDescendantOf(modelFolder))
 and not (r.Parent and has(r.Parent.Name, "aura"))
 and not string.find(r:GetFullName(), "NPC", 1, true)
 and (r:IsA("Folder") or r:IsA("Model") or r:IsA("BasePart") or r:IsA("Configuration")) then
-if not dumpedRod[r] then
-dumpedRod[r] = true
-local names = {}
-for i, c in ipairs(r:GetChildren()) do
-if i > 40 then names[#names + 1] = "..." break end
-local n = countFx(c)
-names[#names + 1] = c.Name .. "(" .. c.ClassName .. (n > 0 and (",fx=" .. n) or "") .. ")"
-end
-print("[Uzex] " .. r:GetFullName() .. " -> " .. table.concat(names, ", "))
-end
 for _, c in ipairs(r:GetChildren()) do
 local skip = CAST_EFFECTS[c.Name] or string.sub(c.Name, 1, 5) == "Skill" or c.Name == "Stick"
 or c.Name == "RopeJoint" or c:IsA("JointInstance") or c:IsA("Constraint")
 or c:IsA("Animation") or c:IsA("LuaSourceContainer") or c:IsA("ValueBase")
 if not skip and (c:IsA("Attachment") or isEffect(c) or countFx(c) > 0) then
 c:Clone().Parent = temp
-used[#used + 1] = c:GetFullName()
 end
 end
 end
 end
-if #used == 0 then
+if #temp:GetChildren() == 0 then
 temp:Destroy()
-dumpedRod.fails = (dumpedRod.fails or 0) + 1
-if dumpedRod.fails >= 4 then
-dumpedRod.fails = 0
-print("[Uzex] RodVFX: no extra effects found for " .. Config.FakeRodName)
+vfxFails = vfxFails + 1
+if vfxFails < 4 then return false end
+vfxFails = 0
 return true
 end
-return false
-end
 transplant(temp, anchor)
-print("[Uzex] RodVFX fallback applied: " .. table.concat(used, "; ") .. " (fx=" .. countFx(temp) .. ")")
 temp:Destroy()
 return true
 end
@@ -14602,10 +13799,12 @@ end
 task.delay(5, function() copy:Destroy() end)
 end
 local castConn, ownBuoy
+local linesNew = true -- vừa có dây câu mới, cần quét lại
 local function hookCast(character)
 if castConn then castConn:Disconnect() end
 castConn = character.DescendantAdded:Connect(function(d)
 if not fakeActive() then return end
+if d:IsA("Beam") then linesNew = true end
 local top, p = nil, d
 while p and p ~= character do
 if p.Name == "Tool" or p.Name == "UzexFakeVisual" then return end
@@ -14682,13 +13881,6 @@ local function setAura(show)
 if not (auraModel and rodClone and rodClone.Parent) then return end
 local shown = auraModel.Parent ~= nil
 if show == shown then return end
-do
-local c = LocalPlayer.Character
-local bar = MainGui and MainGui:FindFirstChild("Fishing")
-print(string.format("[Uzex] aura %s fishing=%s bar=%s hook=%s sinceBite=%.1f sinceThrow=%.1f always=%s",
-show and "ON" or "OFF", tostring(c and c:GetAttribute("Fishing")), tostring(bar and bar.Visible),
-tostring(auraHook.on), os.clock() - (auraHook.since or 0), os.clock() - lastThrow, tostring(Config.FakeAuraAlways)))
-end
 if show then
 if not (auraAnchor and auraAnchor.Parent) then return end
 local all = auraModel:GetDescendants()
@@ -14716,13 +13908,7 @@ if a:IsA("Animation") and has(a.Name, word) then pickAnim = a break end
 end
 if pickAnim then break end
 end
-if not pickAnim then
-if not warned.bite then
-warned.bite = true
-print("[Uzex] no bite animation for " .. Config.FakeRodName)
-end
-return
-end
+if not pickAnim then return end
 if biteTrack then biteTrack:Stop(0.1) end
 biteTrack = hookedAnimator:LoadAnimation(pickAnim)
 biteTrack.Priority = Enum.AnimationPriority.Action
@@ -14732,6 +13918,7 @@ end
 task.spawn(function()
 while task.wait(0.1) do
 pcall(function()
+if not Config.FakeRodEnabled then return end
 local character = LocalPlayer.Character
 local skills = character and character:FindFirstChild("Skills")
 local usingSkill = false
@@ -14739,7 +13926,7 @@ for _, v in ipairs(skills and skills:GetChildren() or {}) do
 if v:IsA("NumberValue") and (v:GetAttribute("UsingSkill") or 0) > 0 then usingSkill = true break end
 end
 if usingSkill then auraHook.since = os.clock() end
-setAura(Config.FakeRodEnabled and not usingSkill and (Config.FakeAuraAlways or isFishing()))
+setAura(not usingSkill and (Config.FakeAuraAlways or isFishing()))
 end)
 end
 end)
@@ -14783,6 +13970,7 @@ local fishes = workspace:WaitForChild("Fishes", 30)
 if not fishes then return end
 fishes.DescendantAdded:Connect(function(d)
 if not fakeActive() then return end
+if d:IsA("Beam") then linesNew = true end
 if d.Name == "Model" and d:IsA("Model") and d.Parent and d.Parent.Parent == fishes then
 task.defer(function()
 local mine = d.Parent:FindFirstChild("Buoy")
@@ -14799,23 +13987,10 @@ for _, inner in ipairs(d:GetDescendants()) do pcall(mute, inner) end
 dressBuoy(buoy)
 end)
 end)
-local USE_SKIN_ATTACHMENT = false
-local function mapRodAttachment(realAtt, styleAtt)
-if not USE_SKIN_ATTACHMENT and realAtt then
-if realAtt:FindFirstAncestor("Buoy") then return realAtt end
-return realAtt
-end
-if not (rodClone and rodClone.Parent) then return realAtt end
-if (realAtt and realAtt:FindFirstAncestor("Buoy")) or (styleAtt and styleAtt:FindFirstAncestor("Buoy")) then
-return realAtt
-end
-for _, att in ipairs({ styleAtt or false, realAtt or false }) do
-if att then
-local m = rodClone:FindFirstChild(att.Name, true)
-if m and m:IsA("Attachment") and m ~= att then return m end
-end
-end
-return realAtt
+local function lineEnd(realAtt, styleAtt) -- dây thật chưa gắn vào đâu thì lấy tạm điểm cùng tên trên cần giả
+if realAtt or not styleAtt or not (rodClone and rodClone.Parent) or styleAtt:FindFirstAncestor("Buoy") then return realAtt end
+local m = rodClone:FindFirstChild(styleAtt.Name, true)
+return m and m:IsA("Attachment") and m or nil
 end
 local function styleLine(line, template, name)
 local style = template:FindFirstChild(name, true)
@@ -14833,11 +14008,9 @@ fake.Name = "UzexFakeLine"
 fake:SetAttribute("UzexFake", true)
 fake.Parent = line.Parent
 lineClones[line] = fake
-lineStyle[fake] = style
 if tintHook then tintHook({ fake }) end
 end
-fake.Attachment0 = mapRodAttachment(line.Attachment0, style.Attachment0)
-fake.Attachment1 = mapRodAttachment(line.Attachment1, style.Attachment1)
+fake.Attachment0, fake.Attachment1 = lineEnd(line.Attachment0, style.Attachment0), lineEnd(line.Attachment1, style.Attachment1)
 fake.Enabled = true
 set(line, "Enabled", false)
 hiddenParts[line] = true
@@ -14848,6 +14021,7 @@ if line.Enabled and lineClones[line] and fakeActive() then line.Enabled = false 
 end)
 end
 end
+local lines, linesAt = {}, 0 -- lines: dây câu của mình -> tên kiểu dây
 local function updateLines()
 local character = LocalPlayer.Character
 local template = fakeActive() and character and castTemplate("Buoy")
@@ -14857,6 +14031,7 @@ fake:Destroy()
 pcall(restore, real)
 lineClones[real] = nil
 end
+linesNew = true
 return
 end
 local mine = "PlayerBeam_" .. LocalPlayer.UserId .. "_"
@@ -14864,19 +14039,24 @@ local function scan(container, inBuoy)
 for _, d in ipairs(container and container:GetDescendants() or {}) do
 if d:IsA("Beam") and not d:GetAttribute("UzexFake") then
 if string.sub(d.Name, 1, #mine) == mine then
-styleLine(d, template, string.sub(d.Name, #mine + 1))
+lines[d] = string.sub(d.Name, #mine + 1)
 elseif inBuoy then
 local buoy = d:FindFirstAncestor("Buoy")
 if buoy and (container == character or (buoy:IsA("BasePart") and isMyBuoy(buoy))) then
-styleLine(d, template, d.Name)
+lines[d] = d.Name
 end
 end
 end
 end
 end
+if linesNew or os.clock() - linesAt > 2 then
+linesNew, linesAt = false, os.clock()
+table.clear(lines)
 scan(character, true)
 scan(workspace:FindFirstChild("Fishes"), true)
 scan(workspace:FindFirstChild("Trash"), false)
+end
+for line, name in pairs(lines) do styleLine(line, template, name) end
 end
 task.spawn(function()
 local warned = false
@@ -14950,18 +14130,6 @@ local color = Color3.fromRGB(Config.FakeColorR or 255, Config.FakeColorG or 255,
 for _, d in ipairs(list) do pcall(tint, d, color) end
 end
 task.spawn(function()
-while task.wait(0.1) do
-pcall(function()
-if Config.FakeRodEnabled and Config.FakeColorEnabled then
-local color = Color3.fromRGB(Config.FakeColorR or 255, Config.FakeColorG or 255, Config.FakeColorB or 255)
-tintTree(rodClone, color)
-tintTree(auraModel, color)
-for _, fake in pairs(lineClones) do tint(fake, color) end
-end
-end)
-end
-end)
-task.spawn(function()
 while task.wait(0.5) do
 pcall(function()
 if Config.FakeRodEnabled and Config.FakeColorEnabled then
@@ -15013,12 +14181,11 @@ local rodDropdown = dropdown("FakeRodSelect", "FakeRodName", "Chọn cần giả
 Tabs.Misc:CreateButton({ Name = "Làm mới danh sách cần", Callback = function()
 local list = rodList()
 rodDropdown:Refresh(list, true)
-print("[Uzex] skin/rod without model: " .. table.concat(missingModels, ", "))
-Library:Notify({ Title = "Fake Rod", Content = #list .. " rods/skins, " .. #missingModels .. " without model (F9)", Duration = 5 })
+Library:Notify({ Title = "Cần giả", Content = #list .. " cần / skin, " .. missing .. " không có mô hình", Duration = 5 })
 end })
 toggle("FakeRodToggle", "FakeRodEnabled", "Cần giả")
 toggle("FakeAuraToggle", "FakeAuraAlways", "Aura cần giả luôn hiện")
-toggle("FakeColorToggle", "FakeColorEnabled", "Immortal Rod ss1 Color")
+toggle("FakeColorToggle", "FakeColorEnabled", "Màu Immortal Rod ss1")
 for _, ch in ipairs({ { "R", "Đỏ (R)" }, { "G", "Xanh lá (G)" }, { "B", "Xanh dương (B)" } }) do
 local key = "FakeColor" .. ch[1]
 Tabs.Misc:CreateSlider({ Flag = key .. "Slider", Name = ch[2], CurrentValue = Config[key],
@@ -15029,24 +14196,16 @@ local titleDropdown = dropdown("FakeTitleSelect", "FakeTitleName", "Chọn danh 
 Tabs.Misc:CreateButton({ Name = "Làm mới danh sách danh hiệu", Callback = function()
 local list = titleList()
 titleDropdown:Refresh(list, true)
-Library:Notify({ Title = "Fake Title", Content = #list .. " titles (Info.Player_Title)", Duration = 4 })
+Library:Notify({ Title = "Danh hiệu giả", Content = #list .. " danh hiệu", Duration = 4 })
 end })
 Tabs.Misc:CreateToggle({ Flag = "FakeTitleToggle", Name = "Danh hiệu giả", CurrentValue = Config.FakeTitleEnabled,
 Callback = function(v)
 Config.FakeTitleEnabled = v
 SaveConfig()
 apply()
-if not v then return end
-local root = char and char:FindFirstChild("HumanoidRootPart")
-local status = "OK: " .. Config.FakeTitleName
-if not titles[Config.FakeTitleName] then
-status = "No title data: " .. tostring(Config.FakeTitleName)
-elseif not (root and root:FindFirstChild("EquippedTitle")) then
-status = "EquippedTitle not found"
-elseif not fakeObject then
-status = "Error, check console (F9)"
+if v and not titles[Config.FakeTitleName] then
+Library:Notify({ Title = "Danh hiệu giả", Content = "Không có dữ liệu danh hiệu: " .. tostring(Config.FakeTitleName), Type = "warning", Duration = 5 })
 end
-Library:Notify({ Title = "Fake Title", Content = status, Duration = 5 })
 end })
 toggle("HideGuildToggle", "HideGuild", "Ẩn guild")
 task.spawn(function()
@@ -15057,4 +14216,7 @@ end)
 end
 end)
 end)()
-Window:SelectTab(Tabs.Main)
+Tabs.Main.Select()
+if #lostRemotes > 0 then
+Library:Notify({ Title = "UZEX Hub", Content = "Game vừa đổi, mấy chức năng này tạm nghỉ: " .. table.concat(lostRemotes, ", "), Type = "warning", Duration = 10 })
+end
