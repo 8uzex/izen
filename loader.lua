@@ -162,6 +162,7 @@ local EXTRA_EN_TRANSLATIONS = {
 ["Mục tiêu thời tiết"] = "Weather Target",
 ["Tự động hop server sự kiện đã xác nhận"] = "Auto Hop Confirmed Events",
 ["Làm mới danh sách server"] = "Refresh Server List",
+["Hỏi NPC tìm Vermilion Birdblood"] = "Ask NPC for Vermilion Birdblood",
 ["Chia sẻ sự kiện server của bạn"] = "Share Your Server Events",
 ["Đường dẫn Feed"] = "Feed URL",
 ["Dán đường dẫn Feed..."] = "Paste Feed URL...",
@@ -1953,6 +1954,7 @@ HopListWeather = "Thunderstorm",
 AutoHopConfirmed = false,
 HopFeedReport = true,
 HopFeedUrl = "",
+HopAskNpc = true,
 CastDelay = 0.3,
 AutoReel = false,
 AutoMiniGame = false,
@@ -2456,8 +2458,9 @@ if IsAntiConfuseActive() then
 ApplyAntiConfuse(char)
 end
 end
+local UzexFilter -- khai báo ở đây để hàm dưới dùng được
 local function StepAutoTPPos(char)
-if not Config.AutoTPPos then return end
+if not Config.AutoTPPos or (UzexFilter and UzexFilter.Asking) then return end
 if UzexFilter and UzexFilter.InTrial and UzexFilter.InTrial() then return end
 if Config.AutoBoss or Config.AutoSecretBoss then return end
 local targetCF = GetSavedCFrame()
@@ -2498,7 +2501,7 @@ bossPhase2SetupUntil = os.clock() + 5
 end)
 end
 end
-local IsGameAllowingSkill, IsSkillSlotAvailable, IsSkillOnCooldown, IsSkillKeyReady, UzexFilter, TriggerGuiButton
+local IsGameAllowingSkill, IsSkillSlotAvailable, IsSkillOnCooldown, IsSkillKeyReady, TriggerGuiButton
 do
 local function FindSkillNumberValue(char, key)
 local skillsFolder = cachedSkillsFolder or (char and char:FindFirstChild("Skills"))
@@ -2669,6 +2672,7 @@ local isLockingBar = false
 local barPosConn = nil
 local boundBar = nil
 UzexFilter = { Skip = false, Cache = {}, LastNotify = 0, AntiChecked = {} }
+if Config.AutoHopConfirmed and Config.HopAskNpc ~= false then UzexFilter.HoldCast = os.clock() + 12 end -- vừa hop tới: hỏi NPC xong mới thả câu
 UzexFilter.SecretFarmAllowed = function() return false end
 UzexFilter.SecretFarmShouldLock = function() return false end
 UzexFilter.ResolveBar = function()
@@ -3679,41 +3683,38 @@ end
 return v
 end
 end
-local beastOfName = UzexFilter.ByName(BeastOf)
-local function IsBeast(d, beast)
-if beastOfName(d.Name) ~= beast then return false end
-if not (d:IsA("Model") or d:IsA("BasePart")) or d:FindFirstAncestorOfClass("Tool") then return false end
-for _, plr in ipairs(Players:GetPlayers()) do
-if plr.Character and (d == plr.Character or d:IsDescendantOf(plr.Character)) then return false end
+-- Vermilion Birdblood và Black Tortoise Bloodline là boss nằm trong workspace.WorldBoss (hoặc các thư mục boss khác),
+-- tên ghi ở Name, ở thuộc tính FishName hoặc ở StringValue FishName bên trong
+local bossOfName = UzexFilter.ByName(function(name)
+local n = string.gsub(string.lower(tostring(name)), "%A", "")
+return string.find(n, "blacktortoisebloodline", 1, true) and "Black Tortoise Bloodline"
+or string.find(n, "vermill?ionbirdblood") and "Vermilion Birdblood" or nil
+end)
+function SBE.BossOf(d)
+if d.Name == "FishName" and d:IsA("StringValue") then return bossOfName(d.Value), d.Parent end
+local fish = d:GetAttribute("FishName")
+return bossOfName(d.Name) or (fish ~= nil and bossOfName(fish)), d
 end
-return true
+local bosses, scanAt = {}, -1e9
+function SBE.Rescan() scanAt = -1e9 end
+function SBE.Bosses() -- tên boss -> vật thể đang có trong server
+for name, inst in pairs(bosses) do
+if not inst:IsDescendantOf(workspace) then bosses[name], scanAt = nil, -1e9 end
 end
-local lastFound
-function SBE.Cached(beast)
-if lastFound and lastFound:IsDescendantOf(workspace) and beastOfName(lastFound.Name) == beast then return lastFound end
-return nil
+if os.clock() - scanAt < 10 then return bosses end
+scanAt = os.clock()
+local list = workspace:GetChildren()
+for _, place in ipairs({ { workspace, "WorldBoss" }, { workspace, "Boss" }, { workspace:FindFirstChild("Ocean"), "Boss" },
+{ workspace:FindFirstChild("NPC"), "Boss" }, { workspace, "Fishes" } }) do
+local folder = place[1] and place[1]:FindFirstChild(place[2])
+for _, d in ipairs(folder and (place[2] == "Fishes" and folder:GetChildren() or folder:GetDescendants()) or {}) do table.insert(list, d) end
 end
-function SBE.Find(beast)
-if SBE.Cached(beast) then return lastFound end
-lastFound = nil
-local n = 0
-local function Look(list)
-for _, d in ipairs(list) do
-if IsBeast(d, beast) then
-lastFound = d
-return d
+for i, d in ipairs(list) do
+local name, inst = SBE.BossOf(d)
+if name and not bosses[name] and not Players:FindFirstChild(d.Name) then bosses[name] = inst end
+if i % 1500 == 0 then task.wait() end
 end
-n = n + 1
-if n % 3000 == 0 then task.wait() end
-end
-return nil
-end
-local near = workspace:GetChildren()
-for _, name in ipairs({ "NPC", "Boss", "BossSetUp", "God" }) do
-local folder = workspace:FindFirstChild(name)
-for _, d in ipairs(folder and folder:GetDescendants() or {}) do table.insert(near, d) end
-end
-return Look(near) or Look(workspace:GetDescendants())
+return bosses
 end
 UzexFilter.SacredESP = SBE
 task.spawn(function()
@@ -3754,6 +3755,7 @@ if BossFightBar and BossFightBar.Visible then return true end
 if RhythmGui and RhythmGui.Visible then return true end
 if char and char:GetAttribute("Phase2") == true then return true end
 if UzexFilter.InTrial and UzexFilter.InTrial() then return true end
+if UzexFilter.Asking then return true end
 local wt = UzexFilter.WhiteTiger
 if wt and wt.invoking then return true end
 return false
@@ -3891,6 +3893,7 @@ end
 end)
 end)
 local function BusyWithBoss(char)
+if UzexFilter.Asking then return true end
 if FishingGui and FishingGui.Visible then return true end
 if BossFightBar and BossFightBar.Visible then return true end
 if RhythmGui and RhythmGui.Visible then return true end
@@ -5219,7 +5222,7 @@ SecretFarm.HasHooked = false
 SecretFarm.PendingCancel = false
 end
 local function SecretFarmCast()
-if not SecretFarmAllowed() or os.clock() - SecretFarm.LastCast < 0.35 then
+if not SecretFarmAllowed() or os.clock() - SecretFarm.LastCast < 0.35 or os.clock() < (UzexFilter.HoldCast or 0) then
 return false
 end
 local char = LocalPlayer.Character
@@ -5941,7 +5944,7 @@ if not isMinigame then
 StepAutoTPPos(cachedChar)
 end
 if activeCast and not isMinigame and not UzexFilter.SkippingFish
-and now >= (UzexFilter.NextCastAt or 0) then
+and now >= math.max(UzexFilter.NextCastAt or 0, UzexFilter.HoldCast or 0) then
 local minCastInterval = (Config.AutoCastMethod == "Instant") and 0.05 or math.clamp(tonumber(Config.CastDelay) or 1, 0, 10)
 if (now - lastMinigameEndTick >= minCastInterval) and (now - lastCastTry >= math.max(minCastInterval, 0.5)) then
 local char = cachedChar
@@ -8172,14 +8175,14 @@ why = tostring(why or ""):gsub("^.-:%d+: ", "")
 feedWhy = why ~= "" and string.sub(why, 1, 160) or "request"
 return nil
 end
-local NPC_EVENTS = { Taoist = true, Maoshan = true, Spirit = true }
+local NPC_EVENTS = { Taoist = true, Maoshan = true, Spirit = true, ["Vermilion Birdblood"] = true, ["Black Tortoise Bloodline"] = true } -- đứng ở một chỗ
 local BEAST_EVENTS = { ["Vermilion Birdblood"] = "vermilion", ["Black Tortoise Bloodline"] = "tortoise" }
 local dirtyAt, dirtyFirst
-local urgent = false -- true: gửi luôn, không chờ khoảng cách tối thiểu giữa hai lần báo
 local function Touch()
 dirtyAt = os.clock()
 dirtyFirst = dirtyFirst or dirtyAt
 end
+local BIRD, TURTLE = "Vermilion Birdblood", "Black Tortoise Bloodline"
 local known = {} -- NPC đã báo lên feed: tên -> { pos, dist, at }
 local streaming = true
 pcall(function() streaming = workspace.StreamingEnabled end)
@@ -8189,7 +8192,7 @@ local hrp = char and char:FindFirstChild("HumanoidRootPart")
 return hrp and pos and (hrp.Position - pos).Magnitude or nil
 end
 local function SureGone(k)
-if streaming == false or os.clock() - k.at > 600 then return true end
+if streaming == false or k.bare or os.clock() - k.at > 600 then return true end
 local dist = DistanceTo(k.pos)
 return dist ~= nil and dist < math.max(200, (k.dist or 0) + 50)
 end
@@ -8247,9 +8250,9 @@ if string.find(t, " " .. string.lower(c) .. " ", 1, true) then table.insert(got.
 end
 local timed = string.find(t, " in %d") ~= nil -- "leaves in 10 minutes": còn đó, "spawns in 5 minutes": chưa ra
 if HasAny(t, LEFT) then
-got.kind = "stop"
+got.kind, got.clear = "stop", true
 elseif came then
-got.kind = "start"
+got.kind, got.clear = "start", true
 elseif HasAny(t, GENERAL) then
 got.kind = nil
 elseif HasAny(t, GONE) then
@@ -8271,17 +8274,21 @@ local function Cut(text)
 local stop = utf8.offset(text, 121)
 return stop and string.sub(text, 1, stop - 1) or text
 end
-local function Hear(line)
-local got = Chat.Read(line)
-if not got then return end
+local SAID = { start = "có ", stop = "hết ", none = "chưa có " }
+local function Note(line, got) -- mỗi kiểu câu gửi feed một lần, để biết game nói thế nào
 local key = string.lower(line):gsub("%d+", "#")
 if got.island then key = key:gsub((string.lower(got.island):gsub(" isle$", "")), "@") end
 for _, c in ipairs(got.colors) do key = key:gsub(string.lower(c), "$") end
 if not Chat.sent[key] and #Chat.lines < 3 and Chat.total < 30 then
 Chat.sent[key], Chat.total = true, Chat.total + 1
-table.insert(Chat.lines, { text = Cut(line), key = Cut(key), read = got.kind and (got.kind == "start" and "có " or "hết ")
+table.insert(Chat.lines, { text = Cut(line), key = Cut(key), read = got.kind and SAID[got.kind]
 .. (#got.colors > 0 and table.concat(got.colors, "+") .. " " or "") .. got.event .. (got.island and " @ " .. got.island or "") or nil })
 end
+end
+local function Hear(line, onScreen)
+local got = Chat.Read(line)
+if not got or (onScreen and not got.clear) then return end -- chữ trên màn hình có cả nhiệm vụ, mẹo: chỉ nhận câu nói rõ
+Note(line, got)
 if not got.kind then return end
 for _, color in ipairs(#got.colors > 0 and got.colors or { false }) do
 local name = got.event .. (color and ":" .. color or "")
@@ -8297,12 +8304,71 @@ end
 end
 Touch()
 end
+local function HearAll(text, onScreen)
+for line in string.gmatch((text:gsub("<br%s*/?>", "\n"):gsub("<[^>]->", "")), "[^\r\n]+") do Hear(line, onScreen) end
+end
 pcall(function()
 game:GetService("TextChatService").MessageReceived:Connect(function(msg)
-if msg.TextSource ~= nil then return end
-pcall(function()
-for line in string.gmatch((msg.Text:gsub("<br%s*/?>", "\n"):gsub("<[^>]->", "")), "[^\r\n]+") do Hear(line) end
+if msg.TextSource == nil then pcall(HearAll, msg.Text) end
 end)
+end)
+pcall(function()
+Events:FindFirstChild("Notification").OnClientEvent:Connect(function(text)
+if type(text) == "string" then pcall(HearAll, text, true) end
+end)
+end)
+-- NPC Chu Tianjiao biết chim đã ra chưa và ở đảo nào, dù nó ở quá xa nên máy chưa tải hình
+local NOTYET = { " i can feel it ", " approaching ", " don t have any quests ", " maybe you ll find " }
+function Chat.Npc(text)
+text = tostring(text):gsub("<[^>]->", ""):gsub("%s+", " ")
+local t = Words(text)
+local got = { colors = {}, island = UzexFilter.SacredESP.IslandIn(t) }
+local hurry = string.find(t, " hurry ", 1, true) ~= nil
+if hurry and string.find(t, " appeared ", 1, true) then
+got.kind = "start"
+elseif HasAny(t, NOTYET) then
+got.kind = "none"
+elseif hurry and got.island then
+got.kind = "start"
+end
+local turtle = got.kind == "start" and string.find(t, " tortoise", 1, true) ~= nil
+got.event = turtle and TURTLE or BIRD
+if not AboutPlayer(text, t) then Note("Chu Tianjiao: " .. text, got) end
+if got.kind == "start" then
+local h = Chat.heard[got.event]
+if not h and not UzexFilter.SacredESP.Bosses()[got.event] and not Config.AutoHopConfirmed then
+Notify(got.event, "Chu Tianjiao: " .. (got.island and L("đang ở ", "it is at ") .. got.island .. "!"
+or L("đã xuất hiện trong server này!", "it has appeared in this server!")), 8)
+end
+Chat.heard[got.event] = { event = got.event, island = got.island or h and h.island or nil, at = os.clock(), by = "NPC",
+guess = not turtle and not HasAny(t, { " vermilion", " birdblood" }) and not (h and not h.guess) } -- guess: câu không nói tên con nào
+known[got.event] = nil
+elseif got.kind == "none" then
+for _, h in pairs(table.clone(Chat.heard)) do
+if h.by == "NPC" or h.event == BIRD then Forget(h.event, h.color) end
+end
+if not UzexFilter.SacredESP.Bosses()[BIRD] then known[BIRD], Chat.none = nil, true end
+end
+if got.kind then Touch() end
+return got.kind
+end
+function Chat.IsChu(who)
+local name = typeof(who) == "Instance" and tostring(who:GetAttribute("Name") or "") .. " " .. who.Name or tostring(who or "")
+return string.find(Norm(name), "chu tianjiao", 1, true) ~= nil
+end
+local function Strings(v, out, depth)
+if type(v) == "string" then
+table.insert(out, v)
+elseif type(v) == "table" and depth < 3 then
+for _, x in pairs(v) do Strings(x, out, depth + 1) end
+end
+return out
+end
+pcall(function()
+Events:FindFirstChild("StartDialogue").OnClientEvent:Connect(function(name, npc, data)
+if not (Chat.IsChu(name) or Chat.IsChu(npc)) then return end
+Chat.npcAt = os.clock()
+pcall(Chat.Npc, table.concat(Strings(data, {}, 0), " "))
 end)
 end)
 function Chat.IslandOf(name)
@@ -8310,9 +8376,10 @@ local h = Chat.heard[name]
 return h and os.clock() - h.at < STAY and h.island or nil
 end
 function Chat.Add(events)
-local here, spirits = {}, nil
+local here, spirits, turtle = {}, nil, nil
 for _, e in ipairs(events) do
 here[e.event] = true
+if e.event == TURTLE then turtle = e end
 e.island = e.island or Chat.IslandOf(e.event)
 for _, g in ipairs(e.spirits or {}) do
 here["Spirit:" .. tostring(g.color)] = true
@@ -8323,11 +8390,12 @@ end
 for name, h in pairs(Chat.heard) do
 if NPC_EVENTS[h.event] then
 local k = known[name]
-if os.clock() - h.at >= STAY or (not here[name] and k and k.pos and SureGone(k)) then
-Forget(h.event, h.color) -- hết giờ, hoặc đã thấy tận mắt mà giờ đứng gần đó không còn
+if os.clock() - h.at >= STAY or (not here[name] and k and (k.pos or k.bare) and SureGone(k))
+or (h.guess and turtle and not here[name] and (not h.island or not turtle.island or h.island == turtle.island)) then
+Forget(h.event, h.color) -- hết giờ, đã thấy tận mắt mà giờ đứng gần đó không còn, hoặc hóa ra NPC nói con rùa
 elseif not here[name] then
 if h.event ~= "Spirit" then
-table.insert(events, { event = h.event, island = h.island, heard = math.floor(os.clock() - h.at) })
+table.insert(events, { event = h.event, island = h.island, heard = math.floor(os.clock() - h.at), by = h.by })
 else
 if not spirits then
 spirits = {}
@@ -8380,23 +8448,6 @@ end
 table.sort(list, function(a, b) return tostring(a.color) < tostring(b.color) end)
 return list
 end
-local beastAt = -1e9
-local function FindBeast(eventName)
-local sbe = UzexFilter.SacredESP
-local hit = sbe.Cached(eventName)
-if not hit and os.clock() - beastAt > 45 then
-beastAt = os.clock()
-task.spawn(function()
-local ok, found = pcall(sbe.Find, eventName)
-if ok and found then
-urgent = true
-Touch()
-end
-end)
-hit = sbe.Cached(eventName) -- tìm ra ngay thì kèm luôn tên đảo
-end
-return hit
-end
 local function WeatherNow()
 local agreed
 for _, src in ipairs(ReadWeatherSources()) do
@@ -8408,6 +8459,7 @@ end
 end
 return agreed
 end
+local isleOf = setmetatable({}, { __mode = "k" }) -- boss đi ra ngoài tầm tải thì vẫn nhớ nó ở đảo nào
 local function CurrentEvents()
 local events = {}
 for _, name in ipairs({ "Taoist", "Maoshan" }) do
@@ -8419,6 +8471,15 @@ end
 end
 local okS, spirits = pcall(SpiritList)
 if okS and #spirits > 0 then table.insert(events, { event = "Spirit", spirits = spirits }) end
+local boss = {}
+for name, inst in pairs(UzexFilter.SacredESP.Bosses()) do
+local part = inst:IsA("BasePart") and inst or inst:FindFirstChildWhichIsA("BasePart", true)
+local pos, island
+if part then pos, island = Where(inst:IsA("PVInstance") and inst or part) end
+isleOf[inst] = island or isleOf[inst]
+boss[name] = true
+table.insert(events, { event = name, pos = pos, island = isleOf[inst], bare = not part }) -- bare: ở xa nên chưa tải hình
+end
 local key = WeatherNow()
 if key then
 local beast
@@ -8426,8 +8487,7 @@ for name, word in pairs(BEAST_EVENTS) do
 if string.find(key, word, 1, true) then beast = name end
 end
 if beast then
-local _, island = Where(FindBeast(beast))
-table.insert(events, { event = beast, island = island })
+if not boss[beast] then table.insert(events, { event = beast, sky = true }) end
 elseif key ~= "clear" and #key >= 3 then
 table.insert(events, { event = "Weather", detail = weatherPretty[key] or key })
 end
@@ -8438,14 +8498,14 @@ local function SignOf(events)
 local parts = {}
 for _, e in ipairs(events) do
 for _, g in ipairs(e.spirits or { e }) do
-table.insert(parts, e.event .. ":" .. tostring(e.detail or g.color or "") .. (g.island and "@" or "") .. (g.heard and "?" or ""))
+table.insert(parts, e.event .. ":" .. tostring(e.detail or g.color or "") .. (g.island and "@" or "") .. (g.heard and "?" .. tostring(g.island) or ""))
 end
 end
 table.sort(parts)
 return table.concat(parts, "|")
 end
 local hooks = {}
-local function Hook(key, inst, signals)
+local function Hook(key, inst, signals, fn)
 local old = hooks[key]
 if old and old.inst == inst then return end
 if old then
@@ -8454,8 +8514,9 @@ hooks[key] = nil
 end
 if not inst then return end
 local conns = {}
-for _, signal in ipairs(signals(inst)) do table.insert(conns, signal:Connect(Touch)) end
+for _, signal in ipairs(signals(inst)) do table.insert(conns, signal:Connect(fn or Touch)) end
 hooks[key] = { inst = inst, conns = conns }
+if fn then fn() end
 end
 local function HookAll()
 local children = function(f) return { f.ChildAdded, f.ChildRemoved } end
@@ -8465,6 +8526,18 @@ pcall(Hook, "npc", npc, children)
 pcall(Hook, "npcGod", npc and npc:FindFirstChild("God"), children)
 pcall(Hook, "npcFunction", npc and npc:FindFirstChild("Function"), children)
 pcall(Hook, "weather", workspace, function(w) return { w:GetAttributeChangedSignal("Weather") } end)
+local boss, ocean = UzexFilter.SacredESP, workspace:FindFirstChild("Ocean")
+local function BossCame(d)
+if not d or boss.BossOf(d) then
+boss.Rescan()
+Touch()
+end
+end
+local added = function(f) return { f.DescendantAdded } end
+pcall(Hook, "worldBoss", workspace:FindFirstChild("WorldBoss"), added, BossCame)
+pcall(Hook, "boss", workspace:FindFirstChild("Boss"), added, BossCame)
+pcall(Hook, "oceanBoss", ocean and ocean:FindFirstChild("Boss"), added, BossCame)
+pcall(Hook, "fishes", workspace:FindFirstChild("Fishes"), function(f) return { f.ChildAdded } end, BossCame)
 local okL, label = pcall(WeatherLabel)
 pcall(Hook, "weatherLabel", okL and label or nil, function(v)
 return { v:IsA("ValueBase") and v.Changed or v:GetPropertyChangedSignal("Text") }
@@ -8487,6 +8560,203 @@ end)
 local function PingMs()
 local ok, ms = pcall(function() return math.floor(LocalPlayer:GetNetworkPing() * 1000 + 0.5) end)
 return ok and ms or nil
+end
+local AskNpc
+do -- nhảy tới chỗ Chu Tianjiao, hỏi, rồi về đúng chỗ cũ. Mất khoảng 1 giây, camera đứng yên
+local SPOT = CFrame.new(-2569.92, 15.74, -1405.49) -- chỗ ông ấy đứng, ở Mystic Reef Isle
+local EVERY = 480
+local due, fails, missed, freeAt, heldAt = bootAt + 20, 0, 0, nil, nil
+local function Prompt()
+local npc = workspace:FindFirstChild("NPC")
+local chu = FindAtPath({ "NPC", "Function", "Chu Tianjiao" })
+local prompt = chu and chu:FindFirstChildWhichIsA("ProximityPrompt", true)
+for _, d in ipairs(not prompt and npc and npc:GetDescendants() or {}) do
+if d:IsA("ProximityPrompt") and (Chat.IsChu(d.ObjectText) or Chat.IsChu(d:FindFirstAncestorOfClass("Model"))) then return d end
+end
+return prompt
+end
+local function Beside(prompt)
+local model = prompt:FindFirstAncestorOfClass("Model")
+local part = model and model:FindFirstChild("HumanoidRootPart") or prompt.Parent
+return part and part:IsA("BasePart") and part.CFrame * CFrame.new(0, 0, -5) or SPOT
+end
+local function Talk()
+local menu = MainGui:FindFirstChild("Menu")
+return menu and menu:FindFirstChild("Dialogue"), menu
+end
+local function Floor(char, cf)
+local params = RaycastParams.new()
+params.FilterDescendantsInstances = { char }
+return workspace:Raycast(cf.Position, Vector3.new(0, -12, 0), params) ~= nil
+end
+local function Blocked() -- nil: đang rảnh, "fishing": chỉ vướng con cá đang câu, "busy": đang làm việc khác
+local char = LocalPlayer.Character
+local hrp = char and char:FindFirstChild("HumanoidRootPart")
+local hum = char and char:FindFirstChildOfClass("Humanoid")
+if not hrp or not hum or hum.Health <= 0 or UzexFilter.Busy or UzexFilter.HopActive or UzexFilter.InTrial()
+or (UzexFilter.WhiteTiger and UzexFilter.WhiteTiger.invoking) or char:GetAttribute("Phase2") == true
+or Config.AutoBoss or Config.AutoSecretBoss or Config.FlyEnabled
+or (UzexFilter.HasPendingEventFish and UzexFilter.HasPendingEventFish()) then return "busy" end
+if char:GetAttribute("Fishing") == true or FishingGui.Visible or UzexFilter.SkippingFish then return "fishing" end
+local talk, v = Talk(), hrp.AssemblyLinearVelocity
+if hum.SeatPart or hrp.Anchored or hum.MoveDirection.Magnitude > 0.05 or math.abs(v.X) + math.abs(v.Z) > 3
+or math.abs(v.Y) > 10 or (talk and talk.Visible) then return "busy" end
+return nil
+end
+local function CloseTalk(done) -- bấm nút Close của game để nó tự dọn, một lần thôi
+local talk = Talk()
+done.opened = done.opened or (talk ~= nil and talk.Visible)
+if not done.opened then return end
+local frame = talk:FindFirstChild("ButtonFrame")
+for _, b in ipairs(not done.closed and frame and frame:GetChildren() or {}) do
+if b:IsA("GuiButton") and b.Name ~= "Template" then
+local title = b:FindFirstChild("Title")
+local text = title and title:IsA("TextLabel") and title.Text or b:IsA("TextButton") and b.Text or ""
+if string.find(string.lower(text), "close", 1, true) then
+done.closed = true
+done.pressed = type(firesignal) == "function" and pcall(firesignal, b.MouseButton1Click)
+break
+end
+end
+end
+talk.Visible = false
+end
+local function ReadTalk()
+local talk, out = Talk(), {}
+for _, d in ipairs(talk and talk.Visible and talk:GetDescendants() or {}) do
+if d:IsA("TextLabel") and d.Visible then table.insert(out, d.Text) end
+end
+return table.concat(out, " ")
+end
+local function Go() -- true: đã nghe trả lời, false: không hỏi được, nil: đang bận, để lát nữa
+local prompt = Prompt()
+if not prompt then
+if streaming == false then return false end
+pcall(function() LocalPlayer:RequestStreamAroundAsync(SPOT.Position, 3) end)
+prompt = Prompt()
+end
+if Blocked() or (prompt and not prompt.Enabled) then return nil end
+local char, cam = LocalPlayer.Character, workspace.CurrentCamera
+local hrp, hum = char:FindFirstChild("HumanoidRootPart"), char:FindFirstChildOfClass("Humanoid")
+local home, view, kind, speed = hrp.CFrame, cam.CFrame, cam.CameraType, hum.WalkSpeed
+local freeze = kind ~= Enum.CameraType.Scriptable -- game đang tự lái camera thì để yên cho nó
+local okF, stood = pcall(Floor, char, home)
+local done, t0 = {}, os.clock()
+local talk, menu = Talk()
+local function Shown(root) -- những khung đang mở
+local list = {}
+for _, g in ipairs(root and root:GetChildren() or {}) do
+if g:IsA("GuiObject") and g.Visible and g ~= talk and g.Name ~= "Black" and g.Name ~= "Info" then table.insert(list, g) end
+end
+return list
+end
+local function ShowAgain(list)
+for _, g in ipairs(list) do
+if g.Parent and not g.Visible then g.Visible = true end
+end
+end
+local windows, hud = Shown(menu), Shown(MainGui)
+local place = prompt and Beside(prompt) or SPOT
+UzexFilter.Asking, UzexFilter.HoldCast = true, t0 + 8
+local hold = RunService.Heartbeat:Connect(function()
+if not hrp.Parent or hum.Health <= 0 or UzexFilter.InTrial() then place = nil end
+if not place then return end
+hrp.CFrame = place
+hrp.AssemblyLinearVelocity, hrp.AssemblyAngularVelocity = Vector3.zero, Vector3.zero
+if freeze then cam.CFrame = view end
+end)
+local function Answered() return Chat.npcAt ~= nil and Chat.npcAt >= t0 end
+pcall(function()
+if freeze then cam.CameraType = Enum.CameraType.Scriptable end
+repeat
+task.wait(0.2) -- cho máy chủ kịp thấy mình đã tới
+prompt = prompt or Prompt()
+local at = prompt and Beside(prompt)
+if at and place and (at.Position - place.Position).Magnitude > 8 then
+place = at
+elseif at and place then
+pcall(function()
+local press = prompt.HoldDuration
+prompt.HoldDuration = 0
+pcall(fireproximityprompt, prompt)
+prompt.HoldDuration = press
+end)
+local t1, last = os.clock(), ""
+repeat
+task.wait(0.05)
+if not Answered() and os.clock() - t1 > 0.5 then -- không nhận được qua remote thì đọc chữ trên hộp thoại
+local text = ReadTalk()
+if #text > 10 and text == last and Chat.Npc(text) then Chat.npcAt = os.clock() end
+last = text
+end
+until Answered() or not place or os.clock() - t1 > 0.9
+end
+until Answered() or not place or os.clock() - t0 > 3.5
+end)
+pcall(CloseTalk, done)
+if place then
+place = home
+local t2 = os.clock()
+repeat
+task.wait(0.05)
+pcall(CloseTalk, done)
+local okN, now = pcall(Floor, char, home)
+until not place or os.clock() - t2 > 3 or (os.clock() - t2 > 0.3 and (not okF or not stood or not okN or now)) -- đợi mặt đất tải lại
+end
+hold:Disconnect()
+pcall(function()
+if freeze then
+cam.CameraType = kind
+cam.CFrame = view
+end
+ShowAgain(windows)
+end)
+UzexFilter.Asking, UzexFilter.HoldCast = false, os.clock() + 0.3
+task.spawn(function()
+for _ = 1, 20 do -- hộp thoại mở trễ thì vẫn đóng nốt
+task.wait(0.05)
+pcall(CloseTalk, done)
+end
+if done.pressed then return end -- game đã tự dọn
+pcall(ShowAgain, hud)
+if hum.WalkSpeed == 0 and speed > 0 then hum.WalkSpeed = speed end
+end)
+return Answered()
+end
+function AskNpc()
+local now = os.clock()
+local hunting = Config.AutoHopConfirmed
+if Config.HopAskNpc == false or fails >= 3 or serverType == "Private"
+or not (LocalPlayer.Character and game:IsLoaded()) then return end
+if Chat.npcAt then -- hỏi lại chỉ khi đang treo máy câu cá, hoặc để xem con chim đã báo còn không
+if now - Chat.npcAt < EVERY then return end
+if not (hunting or Config.AutoCast or UzexFilter.SecretFarmAllowed() or Chat.heard[BIRD]) then return end
+elseif hunting then -- đang tự hop, không ở lại lâu: hỏi sớm, khoan thả câu
+due = math.min(due, bootAt + 5)
+if now - bootAt < 25 then UzexFilter.HoldCast = now + 0.6 end
+end
+if now < due or UzexFilter.SacredESP.Bosses()[BIRD] then return end
+local why = Blocked()
+freeAt = not why and (freeAt or now) or nil
+if heldAt and (why == "fishing" or now - heldAt > 4) then -- cứ rảnh rồi lại bận: để người ta câu tiếp, lát nữa thử lại
+missed = math.min(missed + 1, 8)
+due, freeAt, heldAt = now + 60 * missed, nil, nil
+return
+end
+heldAt = heldAt or freeAt
+if why ~= "busy" then UzexFilter.HoldCast = now + 0.6 end -- câu xong con này thì khoan thả tiếp
+if why or now - freeAt < 1 then return end -- vừa câu xong thì chờ 1 giây cho game dọn màn hình
+freeAt, heldAt = nil, nil
+local answer = Go()
+if answer then
+fails, missed = 0, 0
+elseif answer == false then
+fails = fails + 1
+due = os.clock() + 60 * fails
+else
+due = os.clock() + 60
+end
+end
 end
 local function EventPresent(eventName, weatherTarget)
 for _, e in ipairs(CurrentEvents()) do
@@ -8696,6 +8966,15 @@ if not Value then Config.HopWeatherResumeAt = 0 end
 SaveConfig()
 end
 })
+Tabs.Hop:CreateToggle({
+Flag = "HopAskNpcToggle",
+Name = "Hỏi NPC tìm Vermilion Birdblood",
+CurrentValue = Config.HopAskNpc ~= false,
+Callback = function(Value)
+Config.HopAskNpc = Value
+SaveConfig()
+end
+})
 Tabs.Hop:CreateButton({
 Name = "Làm mới danh sách server",
 Callback = function() RefreshList(true) end
@@ -8712,8 +8991,8 @@ if os.clock() - lastRefresh > 15 and serverList:Shown() then RefreshList() end
 local eventName, target = Config.HopListEvent, Config.HopListWeather
 local age = os.clock() - bootAt
 local first = workspace:GetAttribute("Weather") ~= nil and 4 or 8
-local settle = NPC_EVENTS[eventName] and 20 or 8
-if Config.AutoHopConfirmed and not UzexFilter.HopActive and age > first
+local settle = NPC_EVENTS[eventName] and not (eventName == BIRD and Chat.npcAt) and 20 or 8
+if Config.AutoHopConfirmed and not UzexFilter.HopActive and not UzexFilter.Asking and age > first
 and LocalPlayer.Character and game:IsLoaded() then
 local function Found(island)
 Config.AutoHopConfirmed = false
@@ -8752,12 +9031,13 @@ end)
 local run = string.format("%04x%04x", math.random(0, 65535), math.random(0, 65535))
 local function BuildReport(events)
 local list, here, unsure = {}, {}, {}
-local function Seen(key, pos)
+local function Seen(key, pos, bare)
 here[key] = true
 if pos or not known[key] then known[key] = { pos = pos, dist = DistanceTo(pos), at = os.clock() } end
+if bare then known[key].bare = true end -- thấy được từ xa, nên mất là hết thật
 end
 for _, e in ipairs(events) do
-local item = { event = e.event, detail = e.detail, island = e.island, heard = e.heard }
+local item = { event = e.event, detail = e.detail, island = e.island, heard = e.heard, by = e.by }
 for _, g in ipairs(e.spirits or {}) do
 if g.color then
 item.spirits = item.spirits or {}
@@ -8767,7 +9047,7 @@ item.island, item.heard = g.island, g.heard
 end
 Seen(g.color and "Spirit:" .. g.color or "Spirit", g.pos)
 end
-if e.event == "Taoist" or e.event == "Maoshan" then Seen(e.event, e.pos) end
+if NPC_EVENTS[e.event] and e.event ~= "Spirit" and not e.sky then Seen(e.event, e.pos, e.bare) end
 table.insert(list, item)
 end
 for key, k in pairs(known) do
@@ -8781,6 +9061,7 @@ place = tostring(game.PlaceId),
 job = tostring(game.JobId),
 events = list,
 unsure = #unsure > 0 and unsure or nil,
+none = Chat.none and { BIRD } or nil, -- NPC vừa nói là chưa có
 players = #Players:GetPlayers(),
 max = Players.MaxPlayers,
 ping = PingMs(),
@@ -8808,16 +9089,17 @@ if not CanReport() then return end
 local events = CurrentEvents()
 local sign, gap = SignOf(events), now - lastSend
 if gap > 15 then minGap = 1.5 end
-if sign ~= lastSign then
-if gap < minGap and not urgent then return Touch() end -- vừa gửi xong: lát nữa xem lại
+if sign ~= lastSign or Chat.none then
+if gap < minGap then return Touch() end -- vừa gửi xong: lát nữa xem lại
 minGap = math.min(minGap * 1.5, 6) -- đổi liên tục thì gửi thưa dần
 elseif gap < 45 then
 return
 end
-lastSign, lastSend, urgent = sign, now, false
-if #events == 0 and not reported and #Chat.lines == 0 then return end
+lastSign, lastSend = sign, now
+if #events == 0 and not reported and #Chat.lines == 0 and not Chat.none then return end
 local report = BuildReport(events)
 table.clear(Chat.lines)
+Chat.none = nil
 if FeedCall("POST", "/hop/report", report) then
 reported = #events > 0 or next(known) ~= nil
 else
@@ -8840,6 +9122,12 @@ while not Ready() and os.clock() - started < 8 do task.wait(0.25) end
 while true do
 pcall(ReportStep)
 task.wait(0.25)
+end
+end)
+task.spawn(function()
+while true do
+task.wait(0.25)
+pcall(AskNpc)
 end
 end)
 Tabs.Hop:CreateSection("Job ID")
@@ -9131,7 +9419,7 @@ end
 task.spawn(function()
 while true do
 pcall(function()
-if Config.AutoGiveFish then
+if Config.AutoGiveFish and not UzexFilter.Asking then
 local ok, success, message = pcall(GiveFish)
 if ok and success then
 task.wait(1)
@@ -9470,7 +9758,7 @@ return pendingCache
 end
 local lastGiveTick, stuckKey, stuckCount = 0, nil, 0
 local function StepAutoGiveEventFish()
-if not Config.AutoGiveEventFish then return end
+if not Config.AutoGiveEventFish or UzexFilter.Asking then return end
 local now = os.clock()
 if now < blockedUntil or now - lastGiveTick < 1.5 then return end
 local targets, hasAny = GetTargetSet()
