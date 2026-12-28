@@ -30,7 +30,7 @@ end
 end
 end
 end)
-print("[Uzex] UZEX Hub 2026-12-28.3 | " .. tostring(type(identifyexecutor) == "function" and identifyexecutor() or "?")
+print("[Uzex] UZEX Hub 2026-12-28.4 | " .. tostring(type(identifyexecutor) == "function" and identifyexecutor() or "?")
 .. " | file=" .. tostring(type(writefile) == "function") .. " | getconnections=" .. tostring(type(getconnections) == "function"))
 -- Chạy lại script hoặc đóng hub thì bản đang chạy phải dừng hẳn,
 -- nếu không hai bản cùng thả câu, cùng bán cá và máy nặng gấp đôi
@@ -232,6 +232,7 @@ end
 local function Stroke(o, transparency, thickness)
 return New("UIStroke", o, { Color = WHITE, Transparency = transparency, Thickness = thickness or 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
 end
+UI.New, UI.Corner, UI.Stroke = New, Corner, Stroke -- thẻ ESP skill vẽ bằng cùng đồ nghề
 local function Label(parent, props) -- raw: chữ không cần dịch (số, tên...)
 local raw = props.raw
 props.raw = nil
@@ -10295,88 +10296,41 @@ end
 end
 })
 do
-local CARD_NAME = "UZEXPvpCard"
 local CARD_DISTANCE = 1000
-local PURPLE = Color3.fromRGB(255, 255, 255)
 local KEYS = { "Z", "X", "C", "V", "R", "T" }
-local WHITE = Color3.fromRGB(255, 255, 255)
-local KEY_COLORS = { Z = WHITE, X = WHITE, C = WHITE, V = WHITE, R = WHITE, T = WHITE }
-local ROWS = { { "Z", "X", "C", "V" }, { "R", "T" } }
-local function makeSlot(parent, order, color)
-local slot = Instance.new("ImageLabel")
-slot.Name = "Slot" .. order
-slot.LayoutOrder = order
-slot.Size = UDim2.new(0, 34, 0, 34)
-slot.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-slot.BackgroundTransparency = 0.1
-slot.BorderSizePixel = 0
-slot.ScaleType = Enum.ScaleType.Fit
-slot.Image = ""
-slot.Parent = parent
-local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(1, 0); c.Parent = slot
-local s = Instance.new("UIStroke"); s.Name = "Ring"; s.Thickness = 2; s.Color = color; s.Parent = slot
-local t = Instance.new("TextLabel")
-t.Name = "Txt"; t.Size = UDim2.new(0.84, 0, 0.5, 0); t.Position = UDim2.new(0.08, 0, 0.25, 0)
-t.BackgroundTransparency = 1
-t.Font = Enum.Font.GothamBold; t.TextSize = 14; t.TextColor3 = Color3.new(1, 1, 1)
-t.TextScaled = true; t.Text = ""; t.Parent = slot
-local tc = Instance.new("UITextSizeConstraint"); tc.MaxTextSize = 14; tc.MinTextSize = 5; tc.Parent = t
-return slot
+local WHITE, BLACK = Color3.new(1, 1, 1), Color3.new()
+local New, Corner, Stroke = Library.New, Library.Corner, Library.Stroke
+local function Text(parent, size, stroke, props)
+props.BackgroundTransparency, props.Font, props.TextSize = 1, Enum.Font.GothamBold, size
+props.TextColor3, props.TextStrokeTransparency = WHITE, stroke
+return New("TextLabel", parent, props)
 end
-local function buildCard(head)
-local gui = Instance.new("BillboardGui")
-gui.Name = CARD_NAME
-gui.Adornee = head
-gui.Size = UDim2.new(0, 190, 0, 126)
-gui.StudsOffset = Vector3.new(0, 4.2, 0)
-gui.AlwaysOnTop = true
-gui.MaxDistance = CARD_DISTANCE
-local frame = Instance.new("Frame")
-frame.Name = "Card"; frame.Size = UDim2.new(1, 0, 1, 0)
-frame.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-frame.BackgroundTransparency = 0.3
-frame.BorderSizePixel = 0; frame.Parent = gui
-local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 12); c.Parent = frame
-local st = Instance.new("UIStroke"); st.Thickness = 1.6; st.Color = PURPLE; st.Parent = frame
-local title = Instance.new("TextLabel")
-title.Name = "Title"; title.BackgroundTransparency = 1
-title.Position = UDim2.new(0, 0, 0, 6); title.Size = UDim2.new(1, 0, 0, 20)
-title.Font = Enum.Font.GothamBold; title.TextSize = 15
-title.TextColor3 = Color3.new(1, 1, 1); title.Text = ""; title.Parent = frame
-local grid = Instance.new("Frame")
-grid.Name = "Grid"; grid.BackgroundTransparency = 1
-grid.Position = UDim2.new(0, 0, 0, 32); grid.Size = UDim2.new(1, 0, 1, -36)
-grid.Parent = frame
-local gl = Instance.new("UIListLayout")
-gl.FillDirection = Enum.FillDirection.Vertical
-gl.HorizontalAlignment = Enum.HorizontalAlignment.Center
-gl.VerticalAlignment = Enum.VerticalAlignment.Top
-gl.Padding = UDim.new(0, 8); gl.Parent = grid
-for r, keys in ipairs(ROWS) do
-local row = Instance.new("Frame")
-row.Name = "Row" .. r; row.LayoutOrder = r
-row.BackgroundTransparency = 1
-row.Size = UDim2.new(1, 0, 0, 36)
-row.Parent = grid
-local rl = Instance.new("UIListLayout")
-rl.FillDirection = Enum.FillDirection.Horizontal
-rl.HorizontalAlignment = Enum.HorizontalAlignment.Center
-rl.VerticalAlignment = Enum.VerticalAlignment.Center
-rl.Padding = UDim.new(0, 10); rl.SortOrder = Enum.SortOrder.LayoutOrder
-rl.Parent = row
-for i, k in ipairs(keys) do
-local slot = makeSlot(row, i, KEY_COLORS[k])
-slot.Name = "Slot" .. k
-slot.Size = UDim2.new(0, 36, 0, 36)
-end
+local function buildCard(head) -- tên ở trên, sáu kỹ năng xếp một hàng ở dưới; thẻ nằm ở nửa trên của khung nên xa gần gì cũng không che đầu
+local gui = New("BillboardGui", nil, {
+Name = "UZEXPvpCard", Adornee = head, Size = UDim2.fromOffset(170, 96), AlwaysOnTop = true, MaxDistance = CARD_DISTANCE,
+})
+local box = New("Frame", gui, {
+Name = "Card", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = BLACK, BackgroundTransparency = 0.55,
+})
+Corner(box, 12)
+Stroke(box, 0.82)
+local title = Text(box, 10, 0.75, {
+Position = UDim2.fromOffset(8, 4), Size = UDim2.new(1, -16, 0, 11), TextTransparency = 0.1, TextTruncate = Enum.TextTruncate.AtEnd,
+})
+local slots = {}
+for i, key in ipairs(KEYS) do
+local image = New("ImageLabel", box, {
+Name = "Slot" .. key, Position = UDim2.fromOffset(8 + (i - 1) * 25 + (i > 4 and 6 or 0), 18), Size = UDim2.fromOffset(21, 21),
+BackgroundColor3 = BLACK, BackgroundTransparency = 0.5, ScaleType = Enum.ScaleType.Crop, Image = "",
+})
+Corner(image)
+slots[key] = {
+image = image, ring = Stroke(image, 0.5), label = Text(image, 10, 0.4, { Name = "Txt", Text = "", Size = UDim2.fromScale(1, 1) }),
+key = Text(image, 8, 0, { Text = key, Position = UDim2.new(0, 0, 1, -5), Size = UDim2.new(1, 0, 0, 8) }),
+}
 end
 gui.Parent = head
-local slots = {}
-for _, k in ipairs(KEYS) do
-local slot = grid:FindFirstChild("Slot" .. k, true)
-slots[k] = { image = slot, label = slot.Txt, ring = slot.Ring }
-end
-return { gui = gui, head = head, title = title, slots = slots, readAt = -1, skills = {}, cooldowns = {} }
+return { gui = gui, head = head, box = box, scale = New("UIScale", box), title = title, slots = slots, readAt = -1, skills = {}, cooldowns = {} }
 end
 local function getSkills(userId)
 local data = ReplicatedStorage:FindFirstChild("Data")
@@ -10557,21 +10511,34 @@ end
 end)
 end
 end)
-local function setSlot(s, key, name, cd)
+local function Short(name) -- chưa tìm được hình kỹ năng thì viết tắt: "Dragon Slash" -> "DS"
+local a, b = string.match(name, "(%w)%w*%W+(%w)")
+return a and string.upper(a .. b) or string.sub(name, 1, 3)
+end
+local function setSlot(s, name, cd)
 local has = name ~= nil and name ~= ""
 local cooling = has and cd ~= nil and cd > 0
 local icon = has and skillIcon(name) or ""
-local text = cooling and (cd >= 10 and tostring(math.ceil(cd)) or string.format("%.1f", cd)) or icon ~= "" and "" or has and name or key
+local text = cooling and (cd >= 3 and tostring(math.ceil(cd)) or string.format("%.1f", cd)) or has and icon == "" and Short(name) or ""
 local look = cooling and "cooling" or has and "ready" or "empty"
 if s.icon ~= icon then s.icon, s.image.Image = icon, icon end
 if s.text ~= text then s.text, s.label.Text = text, text end
 if s.look ~= look then
 s.look = look
-s.image.ImageTransparency = cooling and 0.65 or 0
-s.label.TextTransparency = has and 0 or 0.5
-s.label.TextStrokeTransparency = 0.2
-s.ring.Color = look == "ready" and WHITE or Color3.fromRGB(110, 110, 110)
+s.image.ImageTransparency = cooling and 0.65 or 0.08
+s.ring.Transparency = look == "ready" and 0.45 or 0.82
+s.key.TextTransparency = has and 0.1 or 0.6
+s.key.TextStrokeTransparency = has and 0.2 or 0.8
 end
+end
+local function TagTop(char) -- thẻ nằm ngay trên tên của game, ai có danh hiệu hay guild thì nhấc lên thêm (stud)
+local root = char:FindFirstChild("HumanoidRootPart")
+local tag, top = root and root:FindFirstChild("EquippedTitle"), 2.6
+for name, height in pairs({ GuildFrame = 1.4, Frame = 0.9 }) do
+local f = tag and tag:FindFirstChild(name)
+if f and f:IsA("GuiObject") and f.Visible then top = top + height end
+end
+return top
 end
 local cards = {} -- người chơi -> thẻ kỹ năng trên đầu
 local function dropCard(player)
@@ -10586,11 +10553,14 @@ if card and card.head ~= head then
 dropCard(player)
 card = nil
 end
-if not head or (head.Position - eye).Magnitude > CARD_DISTANCE then return end
+local dist = head and (head.Position - eye).Magnitude or math.huge
+if dist > CARD_DISTANCE then return end
 if not card then
 card = buildCard(head)
 cards[player] = card
 end
+local size = math.clamp(math.floor((1.1 - dist / 400) * 20) / 20, 0.7, 1) -- người ở xa thì thẻ nhỏ bớt cho đỡ rối
+if card.size ~= size then card.size, card.scale.Scale = size, size end
 local now = os.clock()
 if now - card.readAt > 1 then -- kỹ năng ít đổi: mỗi giây đọc lại một lần
 card.readAt, card.skills = now, getSkills(player.UserId)
@@ -10599,12 +10569,20 @@ table.clear(card.cooldowns)
 local folder = char:FindFirstChild("Skills")
 for _, v in ipairs(folder and folder:GetChildren() or {}) do
 local key = v:IsA("NumberValue") and tostring(v:GetAttribute("Key") or v.Name):upper()
-if key and KEY_COLORS[key] and not card.cooldowns[key] then card.cooldowns[key] = v end
+if key and card.slots[key] and not card.cooldowns[key] then card.cooldowns[key] = v end
 end
+local more = (card.skills.R or "") ~= "" or (card.skills.T or "") ~= "" -- không có kỹ năng hỗ trợ thì thẻ ngắn lại
+if card.more ~= more then
+card.more = more
+card.box.Size = UDim2.fromOffset(more and 168 or 112, 46)
+card.slots.R.image.Visible, card.slots.T.image.Visible = more, more
+end
+local top = TagTop(char)
+if card.top ~= top then card.top, card.gui.StudsOffset = top, Vector3.new(0, top, 0) end
 end
 for _, k in ipairs(KEYS) do
 local cd = card.cooldowns[k]
-setSlot(card.slots[k], k, card.skills[k], cd and cd.Value)
+setSlot(card.slots[k], card.skills[k], cd and cd.Value)
 end
 end
 task.spawn(function()
