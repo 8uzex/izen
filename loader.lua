@@ -30,7 +30,7 @@ end
 end
 end
 end)
-print("[Uzex] UZEX Hub 2026-12-25 | " .. tostring(type(identifyexecutor) == "function" and identifyexecutor() or "?")
+print("[Uzex] UZEX Hub 2026-12-28.3 | " .. tostring(type(identifyexecutor) == "function" and identifyexecutor() or "?")
 .. " | file=" .. tostring(type(writefile) == "function") .. " | getconnections=" .. tostring(type(getconnections) == "function"))
 -- Chạy lại script hoặc đóng hub thì bản đang chạy phải dừng hẳn,
 -- nếu không hai bản cùng thả câu, cùng bán cá và máy nặng gấp đôi
@@ -135,7 +135,7 @@ local EN = {
 ["Mua mồi"] = "Buy Bait", ["Chọn mồi"] = "Select Bait", ["Số lượng mua"] = "Purchase Amount", ["Độ trễ mua (phút)"] = "Purchase Delay (minutes)",
 ["Tự động mua mồi"] = "Auto Buy Bait", ["Chế tạo mồi"] = "Craft Bait", ["Số lượng chế tạo"] = "Craft Amount", ["Tự động chế tạo mồi"] = "Auto Craft Bait",
 ["Tự động chế tạo tất cả mồi"] = "Auto Craft All Bait", ["Mồi cần farm"] = "Bait to farm", ["Tất cả"] = "All",
-["Kaitun mồi (tự farm nguyên liệu + chế)"] = "Bait Kaitun (farm materials + craft)", ["Chọn cần câu"] = "Select Rod", ["Tự động chế tạo cần câu"] = "Auto Craft Rod",
+["Kaitun mồi (tự farm nguyên liệu + chế)"] = "Bait Kaitun (farm materials + craft)", ["Tự hop server tìm nguyên liệu"] = "Auto Hop Server for Materials", ["Chọn cần câu"] = "Select Rod", ["Tự động chế tạo cần câu"] = "Auto Craft Rod",
 -- nâng cấp
 ["Chọn 2 mục nâng cấp"] = "Select 2 Upgrade Stats", ["Phương thức nâng cấp"] = "Upgrade Method", ["Tự động tái sinh"] = "Auto Rebirth",
 ["Kiểm tra tài nguyên"] = "Check Resources", ["Tài nguyên"] = "Resources", ["Chỉ được chọn tối đa 2 mục!"] = "You can only select 2 options!",
@@ -172,7 +172,8 @@ local PARTS = {
 { "Trạng thái: Tắt", "Status: Off" }, { "Trạng thái: ", "Status: " }, { "Tạm dừng: ", "Paused: " }, { "Chờ thời tiết: ", "Waiting for weather: " },
 { "đang bật Auto Boss Enzo/Long Điếu Hải", "Auto Boss Enzo/Long DiaoHai is on" }, { "đang trong Trial", "in a Trial" },
 { "đang hỏi NPC / chuyển server", "asking the NPC / changing server" }, { "đang đánh boss", "fighting a boss" },
-{ "Không đọc được công thức mồi", "Could not read the bait recipe" }, { "chỗ đang đứng", "current spot" }, { " ở ", " at " },
+{ "Không đọc được công thức mồi", "Could not read the bait recipe" }, { "Đang tìm server có ", "Looking for a server with " }, { "Đang sang server có ", "Joining a server with " },
+{ "Chưa ai báo server có ", "Nobody reported a server with " }, { ", đang thử server khác", ", trying another server" }, { ", chờ server có ", ", waiting for a server with " }, { "chỗ đang đứng", "current spot" }, { " ở ", " at " },
 { "Đang chế ", "Crafting " }, { "Đã chế ", "Crafted " }, { ": chưa đủ nguyên liệu, farm thêm (cần mỗi loại ", ": not enough materials, farming more (each needs " }, { " con)", ")" },
 { "Đang farm Nguyên liệu: ", "Farming material: " }, { "Đang farm ", "Farming " }, { "Đang bỏ qua: ", "Skipping: " },
 { "Đã trả nhiệm vụ. Chờ 10:00 rồi tự nhận ", "Quest turned in. Waiting 10:00 before taking " }, { "Chưa nhận được, thử lại sau ", "Not accepted, trying again in " },
@@ -190,13 +191,12 @@ local PARTS = {
 { "Đã mở ", "Opened " }, { "Đã đóng ", "Closed " }, { "Không tìm thấy ", "Could not find " }, { "Không có dữ liệu danh hiệu: ", "No title data: " }, { "Game vừa đổi, mấy chức năng này tạm nghỉ: ", "The game changed, these features are off for now: " },
 { " cần / skin, ", " rods / skins, " }, { " không có mô hình", " without a model" }, { " danh hiệu", " titles" },
 }
-local VI = { ["No Selection"] = "Chưa chọn", ["None"] = "Không có", ["All"] = "Tất cả" } -- chữ gốc trong code là tiếng Việt, trừ mấy lựa chọn này
 table.sort(PARTS, function(a, b) return #a[1] > #b[1] end)
 for _, p in ipairs(PARTS) do
 p[1], p[2] = p[1]:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0"), p[2]:gsub("%%", "%%%%")
 end
 local function Translate(text)
-if UI.Language ~= "English" then return VI[text] or text end
+if UI.Language ~= "English" then return text == "None" and "Không có" or text end -- chữ gốc trong code là tiếng Việt, trừ mỗi "None"
 if EN[text] then return EN[text] end
 if string.find(text, "[\128-\255]") then -- có dấu tiếng Việt: câu ghép
 for _, p in ipairs(PARTS) do text = string.gsub(text, p[1], p[2]) end
@@ -380,6 +380,13 @@ end
 function UI:Notify(o)
 if self.Current and self.NotificationsEnabled then self.Current:Notify(o) end
 end
+function UI.Covers(p) -- menu hoặc viên thuốc có đang che điểm này không
+for _, o in ipairs(Gui and Gui:GetChildren() or {}) do
+local a, s = o.AbsolutePosition, o.AbsoluteSize
+if o.Visible and (o.Active or o:IsA("GuiButton")) and o ~= UI.Blank and p.X >= a.X and p.Y >= a.Y and p.X <= a.X + s.X and p.Y <= a.Y + s.Y then return true end
+end
+return false
+end
 -- ===== Cửa sổ =====
 function UI:CreateWindow(opts)
 Opacity = math.clamp(1 - opts.Transparency, 0.05, 1)
@@ -389,6 +396,7 @@ if old then old:Destroy() end
 Gui = New("ScreenGui", parent, {
 Name = opts.Name, ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, IgnoreGuiInset = true,
 })
+UI.Blank = Button(Gui, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromOffset(4, 4), BackgroundTransparency = 1 }) -- chỗ trống ở góc để chống AFK chạm vào
 local Main = New("Frame", Gui, {
 Name = "Main", AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = WHITE, ClipsDescendants = true, Active = true,
 })
@@ -473,9 +481,12 @@ table.insert(fits, fn)
 fn()
 end
 -- ===== Thông báo =====
-local Notes = New("Frame", Gui, {
-AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -14, 1, -14), Size = UDim2.fromOffset(260, 300), BackgroundTransparency = 1,
-})
+local touch = UserInputService.TouchEnabled
+local Notes = New("Frame", Gui, { AnchorPoint = Vector2.new(1, 1), Size = UDim2.fromOffset(260, 300), BackgroundTransparency = 1 })
+Fit(function() -- điện thoại thì nằm phía trên nút nhảy, không che nó
+local v = View()
+Notes.Position = UDim2.new(1, -14, 1, not touch and -14 or math.min(v.X, v.Y) <= 500 and -100 or -220)
+end)
 New("UIListLayout", Notes, {
 Padding = UDim.new(0, 6), VerticalAlignment = Enum.VerticalAlignment.Bottom, HorizontalAlignment = Enum.HorizontalAlignment.Right,
 SortOrder = Enum.SortOrder.LayoutOrder,
@@ -515,7 +526,7 @@ end
 Fading(true)
 local note = { key = key, till = os.clock() + hold }
 table.insert(notes, note)
-if #notes > 4 then notes[1].till = 0 end -- nhiều quá thì bỏ cái cũ nhất
+if #notes > (touch and 3 or 4) then notes[1].till = 0 end -- nhiều quá thì bỏ cái cũ nhất
 task.spawn(function()
 while os.clock() < note.till do task.wait(0.1) end
 local at = table.find(notes, note)
@@ -636,17 +647,20 @@ end
 -- ===== Bảng chọn, dùng chung cho mọi ô chọn =====
 local OpenList
 do
-local LINE, STEP, PANEL_W = 30, 33, 200
+local LINE, STEP, PANEL_W = 30, 34, 200
 local list, back, panel, size, scroll, search, filling
 local lines = {}
-local function Mark(l)
+local function Mark(l) -- mục đang chọn có vạch trắng nhỏ ở mép trái
 local on = list.has(l.value)
-l.button.Font, l.button.TextColor3 = on and BOLD or MEDIUM, on and Theme.Dark or Theme.Text
-l.button.BackgroundTransparency = on and 0.05 or 0.94
+if on and not l.bar then
+l.bar = New("Frame", l.button, { Position = UDim2.new(0, -16, 0.5, -8), Size = UDim2.fromOffset(3, 16), BackgroundColor3 = WHITE })
+Corner(l.bar, 2)
+end
+if l.bar then l.bar.Visible = on end
 end
 local function Matches(v)
 local word = string.lower((search.Text:gsub("^%s+", ""):gsub("%s+$", "")))
-return word == "" or v == list.pinned or string.find(string.lower(tostring(v)), word, 1, true) ~= nil
+return word == "" or string.find(string.lower(tostring(v)), word, 1, true) ~= nil
 end
 local function Fill() -- mấy trăm con cá thì mỗi khung hình vẽ một ít, mở ra không bị khựng
 local options, mine = list.options(), {}
@@ -655,22 +669,23 @@ for i, v in ipairs(options) do
 local l = lines[i]
 if not l then
 l = { button = New("TextButton", scroll, {
-Size = UDim2.new(1, -5, 0, LINE), BackgroundColor3 = WHITE, AutoButtonColor = false, LayoutOrder = i, TextSize = 13,
-TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
+Size = UDim2.new(1, -5, 0, LINE), BackgroundColor3 = WHITE, AutoButtonColor = false, LayoutOrder = i,
+Font = MEDIUM, TextSize = 13, TextColor3 = Theme.Text, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
 }) }
 Corner(l.button, 8)
+New("UIPadding", l.button, { PaddingLeft = UDim.new(0, 16), PaddingRight = UDim.new(0, 8) })
+Hover(l.button, l.button, "BackgroundTransparency", 0.89, 0.94)
 l.button.MouseButton1Click:Connect(function()
 local now = list
 if not now then return end
 if not now.multi then Window.CloseList() end
 now.pick(l.value)
-for _, x in ipairs(list and lines or {}) do
-if x.value ~= nil then Mark(x) end
-end
+if list == now then Mark(l) end
 end)
 lines[i] = l
 end
-l.value, l.button.Text, l.button.Visible = v, "   " .. Translate(tostring(v)), Matches(v)
+l.value, l.button.Text, l.button.Visible = v, Translate(tostring(v)), Matches(v)
+l.button.BackgroundTransparency = 0.94
 Mark(l)
 if i % 40 == 0 then
 task.wait()
@@ -715,7 +730,7 @@ end
 scroll.CanvasPosition = Vector2.zero
 end)
 end
-function OpenList(l) -- l = { box, arrow, options, has, pick, multi, search, pinned }
+function OpenList(l) -- l = { box, arrow, options, has, pick, multi, search }
 if not back then Build() end
 Window.CloseList()
 search.Text = ""
@@ -726,7 +741,7 @@ local bottom = (l.box.AbsolutePosition.Y + l.box.AbsoluteSize.Y - Main.AbsoluteP
 local top = (l.box.AbsolutePosition.Y - Main.AbsolutePosition.Y) / sc
 local right = (l.box.AbsolutePosition.X + l.box.AbsoluteSize.X - Main.AbsolutePosition.X) / sc
 local below, above = H - bottom - 12, top - 12
-local want = math.max(1, math.min(#l.options(), 6)) * STEP + 9 + head
+local want = math.max(1, math.min(#l.options(), 6)) * STEP + 8 + head
 local up = want > below and above > below -- bên dưới không đủ chỗ thì mở lên trên
 panel.AnchorPoint = Vector2.new(1, up and 1 or 0)
 panel.Position = UDim2.fromOffset(math.max(right, PANEL_W + 6), up and top - 6 or bottom + 6)
@@ -1031,7 +1046,7 @@ current = v
 end
 end
 list = {
-box = box, arrow = Chevron(box, -14, Color3.fromRGB(190, 190, 196)), multi = multi, search = o.Search, pinned = o.Pinned,
+box = box, arrow = Chevron(box, -14, Color3.fromRGB(190, 190, 196)), multi = multi, search = o.Search,
 options = function() return options end,
 has = function(v)
 if multi then return chosen[v] == true end
@@ -1178,6 +1193,75 @@ local TeleportService = game:GetService("TeleportService")
 local Lighting = game:GetService("Lighting")
 local VirtualInputManager = game:GetService("VirtualInputManager")
 local VirtualUser = game:GetService("VirtualUser")
+-- Phím và chuột giả làm Roblox tưởng đang cắm bàn phím, nó giấu luôn cần di chuyển và nút nhảy.
+-- Nên trên điện thoại thì chạm bằng ngón tay giả, hết cách mới dùng phím hay chuột
+local Finger = { keys = UserInputService.KeyboardEnabled, id = 0, missed = 0, fake = -1e9, last = os.clock() } -- keys: đang đi bằng bàn phím thật
+Finger.phone = UserInputService.TouchEnabled and not Finger.keys
+pcall(function()
+local platform = UserInputService:GetPlatform()
+Finger.phone = platform == Enum.Platform.Android or platform == Enum.Platform.IOS
+end)
+local WALK = { [Enum.KeyCode.W] = true, [Enum.KeyCode.A] = true, [Enum.KeyCode.S] = true, [Enum.KeyCode.D] = true }
+UserInputService.InputBegan:Connect(function(input, used)
+Finger.last = os.clock()
+if WALK[input.KeyCode] and Finger.last - Finger.fake > 0.5 and not UserInputService:GetFocusedTextBox() then
+if Finger.OnTouch() and Finger.UseKeys then Finger.UseKeys() end -- chơi bằng giả lập trên máy tính: để yên cho Roblox
+Finger.keys = true
+elseif input.UserInputType == Enum.UserInputType.Touch and not used then
+local screen = workspace.CurrentCamera.ViewportSize
+if input.Position.X < screen.X * 0.4 and input.Position.Y > screen.Y / 3 then Finger.keys = false end -- chạm vào chỗ cần di chuyển
+end
+end)
+function Finger.OnTouch()
+return Finger.phone and not Finger.keys
+end
+function Finger.Shown(gui)
+while gui and gui:IsA("GuiObject") do
+if not gui.Visible then return false end
+gui = gui.Parent
+end
+return gui ~= nil and gui:IsA("LayerCollector") and gui.Enabled
+end
+function Finger.At(gui) -- tâm của nút trên cả màn hình, nil nếu nút đang ẩn hoặc bị menu của hub che
+if not gui or not Finger.Shown(gui) then return nil end
+local at, service = gui.AbsolutePosition + gui.AbsoluteSize / 2, game:GetService("GuiService")
+if Library.Covers(at) then return nil end
+local ok, screen = pcall(function() return service:GetInsetArea(Enum.ScreenInsets.None) end) -- AbsolutePosition chưa tính thanh trên cùng và tai thỏ
+return ok and at - screen.Min or at + (service:GetGuiInset())
+end
+function Finger.Tap(gui) -- false: máy tính, không tới được nút, hoặc executor không chạm được
+local at = Finger.phone and Finger.At(gui)
+if not at then return false end
+Finger.id = Finger.id % 9 + 1
+local id = 700 + Finger.id
+if not pcall(function() VirtualInputManager:SendTouchEvent(id, 0, at.X, at.Y) end) then return false end
+task.delay(0.03, function() VirtualInputManager:SendTouchEvent(id, 2, at.X, at.Y) end)
+return true
+end
+function Finger.Click(at)
+Finger.fake = os.clock()
+pcall(function()
+VirtualInputManager:SendMouseMoveEvent(at.X, at.Y, game)
+VirtualInputManager:SendMouseButtonEvent(at.X, at.Y, 0, true, game, 0)
+task.delay(0.02, function() VirtualInputManager:SendMouseButtonEvent(at.X, at.Y, 0, false, game, 0) end)
+end)
+end
+function Finger.Key(key)
+Finger.fake = os.clock()
+pcall(function()
+VirtualInputManager:SendKeyEvent(true, key, false, game)
+task.delay(0.02, function() VirtualInputManager:SendKeyEvent(false, key, false, game) end)
+end)
+end
+function Finger.Note(note, button, key) -- nốt nhạc: chạm nút của làn, chạm hai lần mà nốt vẫn trôi thì quay về bấm phím
+local y = note.Position.Y.Scale
+if Finger.missed >= 2 or not Finger.Tap(button) then Finger.Key(key) return end
+task.delay(0.07, function()
+local slipped = note.Parent and note.Position.Y.Scale > y + 0.02
+Finger.missed = slipped and Finger.missed + 1 or math.max(0, Finger.missed - 0.25)
+if slipped then Finger.Key(key) end
+end)
+end
 local LocalPlayer = Players.LocalPlayer
 local Events = ReplicatedStorage:WaitForChild("Events")
 local Info = ReplicatedStorage:WaitForChild("Info")
@@ -1228,7 +1312,7 @@ UpgradeMethod = "Instant",
 AutoRebirth = false,
 FilterBossFish = false,
 AutoFarmSecretBoss = false,
-FavoriteFish = "",
+FavoriteFish = {},
 AutoFavoriteFish = false,
 SkipFishList = {},
 AutoSkipFish = false,
@@ -1272,6 +1356,7 @@ AutoCraftBait = false,
 AutoCraftAllBait = false,
 KaitunBait = false,
 KaitunBaitName = "Tất cả",
+KaitunHop = false,
 SelectedRod = "",
 AutoCraftRod = false,
 SelectedIsland = "",
@@ -1356,6 +1441,9 @@ Config.AntiAFK = true
 do -- vừa tự hop tới server này thì giữ mốc giờ, lâu rồi thì bỏ
 local age = os.time() - (tonumber(Config.HopWeatherResumeAt) or 0)
 if age < 0 or age >= 120 then Config.HopWeatherResumeAt = 0 end
+end
+if type(Config.FavoriteFish) ~= "table" then -- bản trước chỉ lưu được một con
+Config.FavoriteFish = Config.FavoriteFish ~= "" and { Config.FavoriteFish } or {}
 end
 if type(Config.AutoGiveEventFishTarget) == "string" then
 Config.AutoGiveEventFishTarget = Config.AutoGiveEventFishTarget ~= "" and { Config.AutoGiveEventFishTarget } or {}
@@ -1492,12 +1580,18 @@ end
 end
 end)
 end
-local lastAfkTick = os.clock()
+local tapped = -1e9
 local function AntiAfkPulse()
+if os.clock() - tapped > 100 and Finger.Tap(Library.Blank) then -- chạm rồi mà vẫn bị tính là đứng yên thì lần sau dùng chuột
+tapped = os.clock()
+return
+end
+Finger.fake = os.clock()
 pcall(function()
 VirtualUser:CaptureController()
 VirtualUser:ClickButton2(Vector2.new(0, 0))
 end)
+if Finger.phone then return end
 pcall(function()
 VirtualInputManager:SendMouseMoveEvent(1, 1, game)
 VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.LeftShift, false, game)
@@ -1506,17 +1600,15 @@ VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.LeftShift, false, game)
 end)
 end
 LocalPlayer.Idled:Connect(function()
-if not Config.AntiAFK then return end
-AntiAfkPulse()
+if Config.AntiAFK then AntiAfkPulse() end
 end)
 task.spawn(function()
 while true do
 pcall(function()
 task.wait(1)
 if Config.AntiAFK then
-local now = os.clock()
-if now - lastAfkTick >= 240 then
-lastAfkTick = now
+if os.clock() - Finger.last >= 240 then
+Finger.last = os.clock()
 AntiAfkPulse()
 end
 pcall(function()
@@ -1528,8 +1620,6 @@ afkEvent:FireServer()
 end
 end
 end)
-else
-lastAfkTick = os.clock()
 end
 end)
 end
@@ -2041,18 +2131,18 @@ local function AsButton(btn)
 if not btn or btn:IsA("GuiButton") then return btn end
 return btn:FindFirstChildWhichIsA("GuiButton", true) or (btn.Parent and btn.Parent:IsA("GuiButton") and btn.Parent) or nil
 end
-function TriggerGuiButton(btn, mouse) -- mouse: bấm chuột thật vào giữa nút trước rồi mới bắn tín hiệu
+function TriggerGuiButton(btn, real) -- real: bấm thật vào giữa nút trước, nút còn đó thì mới bắn tín hiệu
 btn = AsButton(btn)
 if not btn then return false end
 local triggered = false
-if mouse then
-pcall(function()
-local pos = btn.AbsolutePosition + btn.AbsoluteSize / 2
-VirtualInputManager:SendMouseButtonEvent(pos.X, pos.Y, 0, true, game, 0)
-task.wait(0.02)
-VirtualInputManager:SendMouseButtonEvent(pos.X, pos.Y, 0, false, game, 0)
+local at = real and Finger.At(btn)
+if at then
+if not Finger.Tap(btn) then Finger.Click(at) end
+for _ = 1, 8 do -- bấm ăn thì nút biến mất, khỏi bấm thêm lần nữa
+task.wait(0.05)
+if not Finger.Shown(btn) then return true end
+end
 triggered = true
-end)
 end
 local names = { "MouseButton1Click", "Activated", "MouseButton1Down", "MouseButton1Up" }
 for _, name in ipairs(getconnections and names or {}) do
@@ -2197,14 +2287,7 @@ clicked = true
 end)
 end
 end
-if not clicked then
-pcall(function()
-VirtualInputManager:SendMouseButtonEvent(0, 0, 0, true, game, 0)
-task.delay(0.01, function()
-VirtualInputManager:SendMouseButtonEvent(0, 0, 0, false, game, 0)
-end)
-end)
-end
+if not clicked and not Finger.Tap(MobileFishingBtn) then Finger.Click(Vector2.zero) end
 end
 end
 local function IsTrapNote(gui)
@@ -2266,17 +2349,7 @@ local btn = laneFrame:FindFirstChild("Button")
 if btn then
 TriggerGuiButton(btn)
 end
-if targetNote.Parent ~= nil then
-local kc = rhythmKeyMap[lane]
-if kc then
-pcall(function()
-VirtualInputManager:SendKeyEvent(true, kc, false, game)
-task.delay(0.02, function()
-VirtualInputManager:SendKeyEvent(false, kc, false, game)
-end)
-end)
-end
-end
+if targetNote.Parent ~= nil then Finger.Note(targetNote, btn, rhythmKeyMap[lane]) end
 if targetNote.Parent ~= nil and bestDist <= 0.1 and RhythmHitEvent then
 pcall(function()
 targetNote:Destroy()
@@ -2288,7 +2361,6 @@ end
 end
 end
 end
-local GuiService = game:GetService("GuiService")
 local UltraMiniGame = MainGui and MainGui:FindFirstChild("UltraMiniGame")
 local getupvals = (debug and debug.getupvalues) or getupvalues
 local getgcFn = getgc or get_gc_objects
@@ -2528,16 +2600,11 @@ if ok then
 return true
 end
 end
-pcall(function()
-VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.Space, false, game)
-task.delay(0.01, function()
-VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.Space, false, game)
-end)
-end)
+Finger.Key(Enum.KeyCode.Space)
 return false
 end
 
-local function FireBlockPress(trialState, inputFn)
+local function FireBlockPress(trialState, inputFn, button)
 if trialState and type(fnTrialDoClick) == "function" then
 local ok = pcall(fnTrialDoClick, trialState)
 if ok then
@@ -2562,12 +2629,7 @@ if ok then
 return true
 end
 end
-pcall(function()
-VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.Space, false, game)
-task.delay(0.01, function()
-VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.Space, false, game)
-end)
-end)
+if not Finger.Tap(button) then Finger.Key(Enum.KeyCode.Space) end
 return false
 end
 
@@ -2580,16 +2642,8 @@ TriggerGuiButton(btn)
 if ring and not ring.Visible then
 return
 end
-pcall(function()
-local insetY = (MainGui and MainGui.IgnoreGuiInset) and 0 or GuiService:GetGuiInset().Y
-local cx = math.floor(btn.AbsolutePosition.X + btn.AbsoluteSize.X * 0.5)
-local cy = math.floor(btn.AbsolutePosition.Y + btn.AbsoluteSize.Y * 0.5 + insetY)
-VirtualInputManager:SendMouseMoveEvent(cx, cy, game)
-VirtualInputManager:SendMouseButtonEvent(cx, cy, 0, true, game, 0)
-task.delay(0.015, function()
-VirtualInputManager:SendMouseButtonEvent(cx, cy, 0, false, game, 0)
-end)
-end)
+local at = Finger.At(btn)
+if at and not Finger.Tap(btn) then Finger.Click(at) end
 end
 
 local function StepUltraMiniGame()
@@ -2743,7 +2797,7 @@ safeCd = cd
 end
 if (now - last) >= safeCd and (now - ultraBlockLastClick) >= math.max(safeCd * 0.8, 0.02) then
 ultraBlockLastClick = now
-FireBlockPress(trialState, trialInputFn)
+FireBlockPress(trialState, trialInputFn, clickBtn)
 end
 end
 else
@@ -2751,7 +2805,7 @@ local chargeLbl = clickBtn:FindFirstChild("Charge")
 local chargeTxt = chargeLbl and tostring(chargeLbl.Text or "") or ""
 if chargeTxt ~= "100%" and (now - ultraBlockLastClick) >= 0.06 then
 ultraBlockLastClick = now
-FireBlockPress(nil, nil)
+FireBlockPress(nil, nil, clickBtn)
 end
 end
 end
@@ -4593,42 +4647,25 @@ Flag = o.Flag,
 Name = o.Name,
 Options = o.Options,
 CurrentOption = o.Current,
-MultipleOptions = o.Multi == true,
+MultipleOptions = true,
 Search = true,
-Pinned = o.Pinned,
-Callback = function(value) o.SetSelected(type(value) == "table" and value or { value }) end
+Callback = o.SetSelected
 })
 end
 local function FavoriteSelectedFish()
-local selected = Config.FavoriteFish
-if type(selected) ~= "string" or selected == "" or selected == "No Selection" then
-return 0
-end
-local inventory = PlayerData:FindFirstChild("Inventory")
-local favoriteItem = Events:FindFirstChild("FavoriteItem")
-if not inventory or not favoriteItem then
-return 0
-end
-local prefix = selected .. " | "
-local count = 0
-for _, entry in ipairs(inventory:GetChildren()) do
-if not Config.AutoFavoriteFish then break end
-if entry.Name:sub(1, #prefix) == prefix and not entry.Name:match(" | Favorite$") then
-favoriteItem:FireServer(entry.Name)
-count = count + 1
+local picked, want = Config.FavoriteFish, {}
+for _, name in ipairs(picked) do want[name] = true end
+for _, entry in ipairs(PlayerData.Inventory:GetChildren()) do
+if not Config.AutoFavoriteFish or Config.FavoriteFish ~= picked then return end -- vừa tắt, hoặc vừa chọn lại cá
+if want[string.match(entry.Name, "^(.-) | ")] and not string.find(entry.Name, " | Favorite$") then
+Events.FavoriteItem:FireServer(entry.Name)
 task.wait(0.12)
 end
 end
-return count
 end
 task.spawn(function()
-while true do
-pcall(function()
-if Config.AutoFavoriteFish then
-pcall(FavoriteSelectedFish)
-end
-task.wait(1)
-end)
+while task.wait(1) do
+if Config.AutoFavoriteFish and #Config.FavoriteFish > 0 then pcall(FavoriteSelectedFish) end
 end
 end)
 local skipRequestId = 0
@@ -4792,7 +4829,6 @@ active = false,
 generation = 0,
 seen = setmetatable({}, { __mode = "k" }),
 lastPress = { A = 0, S = 0, D = 0 },
-pressBusy = { A = false, S = false, D = false },
 connections = {},
 }
 local function IsBlackTortoise(name)
@@ -4801,26 +4837,6 @@ end
 local function IsBadNote(note)
 local c = note.BackgroundColor3
 return c.R > 0.65 and c.G * 1.5 < c.R and c.B * 1.5 < c.R
-end
-local function PressLane(lane)
-if bt.pressBusy[lane] then return false end
-local key = keyMap[lane]
-if not key then return false end
-bt.pressBusy[lane] = true
-local ok = pcall(function()
-VirtualInputManager:SendKeyEvent(true, key, false, game)
-end)
-if not ok then
-bt.pressBusy[lane] = false
-return false
-end
-task.delay(0.025, function()
-pcall(function()
-VirtualInputManager:SendKeyEvent(false, key, false, game)
-end)
-bt.pressBusy[lane] = false
-end)
-return true
 end
 local function ScheduleNote(laneFrame, barFrame, lane, note, generation)
 if not note or note.Name ~= "Note_FX" or not note:IsA("GuiObject") then return end
@@ -4847,8 +4863,9 @@ end
 end
 if best == note and not IsBadNote(best) then
 local now = os.clock()
-if now - (bt.lastPress[lane] or 0) >= 0.12 and PressLane(lane) then
+if now - (bt.lastPress[lane] or 0) >= 0.12 then
 bt.lastPress[lane] = now
+Finger.Note(note, laneFrame:FindFirstChild("Button"), keyMap[lane])
 end
 elseif retries > 0 then
 task.delay(0.04, try, retries - 1)
@@ -4861,7 +4878,6 @@ bt.active = false
 UzexFilter.BTActive = false
 bt.generation = bt.generation + 1
 bt.seen = setmetatable({}, { __mode = "k" })
-bt.pressBusy = { A = false, S = false, D = false }
 for _, conn in ipairs(bt.connections) do
 pcall(function() conn:Disconnect() end)
 end
@@ -5026,147 +5042,165 @@ end
 end)
 end
 end)
-task.spawn(function()
+task.spawn(function() -- canh cần di chuyển và nút nhảy, bị mất hoặc bị khóa thì trả lại
 local GuiService = game:GetService("GuiService")
-local stuckSince, lastFix, gap = nil, 0, 1.5
-local function getParts()
-local pg = LocalPlayer:FindFirstChild("PlayerGui")
-local tg = pg and pg:FindFirstChild("TouchGui")
-local char = LocalPlayer.Character
-local hum = char and char:FindFirstChildOfClass("Humanoid")
-local hrp = char and char:FindFirstChild("HumanoidRootPart")
-return tg, hum, hrp
-end
-local function getControls()
-local ok, controls = pcall(function()
-local ps = LocalPlayer:FindFirstChild("PlayerScripts")
-local pm = ps and ps:FindFirstChild("PlayerModule")
-return pm and require(pm):GetControls()
-end)
-return ok and controls or nil
-end
-local function canJump(hum)
-if not hum then return false end
-local ok, v = pcall(function()
-if hum.UseJumpPower then return hum.JumpPower > 0 end
-return hum.JumpHeight > 0
-end)
-return ok and v == true
-end
-local function isStuck()
-local tg, hum, hrp = getParts()
-local isTouch = pcall(function() return game:GetService("UserInputService").TouchEnabled end)
-and game:GetService("UserInputService").TouchEnabled
-if tg then
-if not tg.Enabled then return true end
-local frame = tg:FindFirstChild("TouchControlFrame")
-if frame then
-if not frame.Visible then return true end
-local th, dyn = frame:FindFirstChild("ThumbstickFrame"), frame:FindFirstChild("DynamicThumbstickFrame")
-local anyStick = (th and th:IsA("GuiObject")) or (dyn and dyn:IsA("GuiObject"))
-if anyStick and not ((th and th.Visible) or (dyn and dyn.Visible)) then return true end
-local jb = frame:FindFirstChild("JumpButton")
-if jb and jb:IsA("GuiObject") and not jb.Visible and canJump(hum) then return true end
-end
-end
-if isTouch then
-local okG, enabled = pcall(function() return GuiService.TouchControlsEnabled end)
-if okG and enabled == false then return true end
-end
-local controls = getControls()
-if controls and controls.controlsEnabled == false then return true end
-if hum then
-local okS, jumpOn = pcall(function() return hum:GetStateEnabled(Enum.HumanoidStateType.Jumping) end)
-if okS and jumpOn == false then return true end
-end
-if not Config.FlyEnabled then
-if hrp and hrp.Anchored then return true end
-if hum and hum.PlatformStand then return true end
-end
-return false
-end
-local restoreControls
-restoreControls = function()
-pcall(function() GuiService.TouchControlsEnabled = true end)
+local module, controls, api -- bộ điều khiển của Roblox
+local normal, last = {}, {} -- tốc độ chạy và sức nhảy lúc bình thường, và lần đo trước
+local stuckSince, frozenSince, shownSince, hooked = nil, nil, nil, nil
+local lastFix, gap = 0, 1.5
+local function Controls()
+if controls then return controls end
 pcall(function()
-local controls = getControls()
-if controls then controls:Enable() end
+local scripts = LocalPlayer:FindFirstChild("PlayerScripts")
+local main = scripts and scripts:FindFirstChild("PlayerModule") or game:GetService("StarterPlayer"):FindFirstChild("PlayerModule")
+module = main and main:FindFirstChild("ControlModule")
+if module then controls, api = require(module), require(main).ControlModule end
 end)
-local tg, hum, hrp = getParts()
+return controls
+end
+function Finger.UseKeys() -- vừa bấm phím đi thật: để Roblox chuyển sang bàn phím
+local c = Controls()
+if c and c.UpdateMovementMode then pcall(c.UpdateMovementMode, c) end
+end
+local function Wrong(c) -- Roblox đã chuyển sang kiểu bàn phím
+local want = c.humanoid and c:SelectTouchModule()
+return want and c.activeControlModule ~= want
+end
+local function BackToTouch(c)
+if c.OnLastInputTypeChanged then -- bản cũ của Roblox
+c:OnLastInputTypeChanged(Enum.UserInputType.Touch)
+return
+end
+local want = c:SelectTouchModule()
+if not want then return end
+if not c.touchGui then c:CreateTouchGuiContainer() end
+c.touchGui.Enabled = GuiService.TouchControlsEnabled
+c:SwitchToController(want)
+c:UpdateActiveControlModuleEnabled()
+local jump = c.touchAbilitiesController or c.touchJumpController
+if not jump then
+local Jump = require(module.TouchJump)
+jump = Jump.new(c.data)
+c.controllers[Jump], c.touchJumpController = jump, jump
+end
+jump:Enable(c.activeController.enabled, c.touchControlFrame)
+end
+local function Parts()
+local char, gui = LocalPlayer.Character, LocalPlayer.PlayerGui:FindFirstChild("TouchGui")
+local frame = gui and gui:FindFirstChild("TouchControlFrame")
+return char and char:FindFirstChildOfClass("Humanoid"), char and char:FindFirstChild("HumanoidRootPart"), gui, frame,
+frame and (frame:FindFirstChild("DynamicThumbstickFrame") or frame:FindFirstChild("ThumbstickFrame")), frame and frame:FindFirstChild("JumpButton")
+end
+local function CanJump(hum)
+return hum ~= nil and (hum.UseJumpPower and hum.JumpPower or not hum.UseJumpPower and hum.JumpHeight or 0) > 0
+end
+local function Unscript(fix) -- game tắt cần di chuyển bằng cách đổi kiểu di chuyển sang Scriptable
+local off = false
+for _, k in ipairs({ "DevTouchMovementMode", "DevComputerMovementMode" }) do
+if LocalPlayer[k].Name ~= "Scriptable" then
+normal[k] = LocalPlayer[k]
+elseif normal[k] then
+off = true
+if fix then LocalPlayer[k] = normal[k] end
+end
+end
+return off
+end
+local function IsStuck()
+if Unscript() then return true end
+local hum, root, gui, frame, stick, jump = Parts()
+local c = Controls()
+if c and (c.controlsEnabled == false or api and api.Enabled == false) then return true end
+if Finger.OnTouch() then
+if not GuiService.TouchControlsEnabled or c and hum and c.activeController and not c.activeController.enabled then return true end
+if gui and not (gui.Enabled and frame and frame.Visible and (not stick or stick.Visible) and (not jump or jump.Visible or not CanJump(hum))) then return true end
+end
+if hum and not hum:GetStateEnabled(Enum.HumanoidStateType.Jumping) then return true end
+return not Config.FlyEnabled and (root and root.Anchored or hum and hum.PlatformStand) or false
+end
+local function Restore()
+lastFix = os.clock()
+local c = Controls()
+GuiService.TouchControlsEnabled = true
+Unscript(true)
 pcall(function()
-if tg then
-tg.Enabled = true
-local frame = tg:FindFirstChild("TouchControlFrame")
-if frame then
-frame.Visible = true
-local th, dyn = frame:FindFirstChild("ThumbstickFrame"), frame:FindFirstChild("DynamicThumbstickFrame")
-if th and dyn and not (th.Visible or dyn.Visible) then
-dyn.Visible = true
-elseif th and not dyn and not th.Visible then
-th.Visible = true
-elseif dyn and not th and not dyn.Visible then
-dyn.Visible = true
-end
-local jb = frame:FindFirstChild("JumpButton")
-if jb and jb:IsA("GuiObject") and not jb.Visible and canJump(hum) then jb.Visible = true end
-end
-end
+if api then api.Enabled = true end
+if c and c.controlsEnabled == false then c:Enable(true) end
+if c and Finger.OnTouch() then BackToTouch(c) end
 end)
-pcall(function()
+local hum, root, gui, frame, stick, jump = Parts()
 if hum then hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, true) end
-end)
-pcall(function()
-if not Config.FlyEnabled then
-if hrp and hrp.Anchored then hrp.Anchored = false end
+if frame and Finger.OnTouch() then
+gui.Enabled, frame.Visible = true, true
+if stick then stick.Visible = true end
+if jump and CanJump(hum) then jump.Visible = true end
+end
+if Config.FlyEnabled then return end
+if root and root.Anchored then root.Anchored = false end
 if hum and hum.PlatformStand then hum.PlatformStand = false end
 end
-end)
-end
-local hookedGui = nil
-local function hookGui()
-local g = FishingGui
-if g and g ~= hookedGui then
-hookedGui = g
-g:GetPropertyChangedSignal("Visible"):Connect(function()
-if g.Visible then return end
-for _, d in ipairs({0.35, 1.2}) do
-task.delay(d, function()
-if not g.Visible and isStuck() then
-lastFix = os.clock()
-restoreControls()
-end
-end)
-end
-end)
+local function Frozen(hum, fix) -- game khóa chân lúc bận rồi quên mở
+local zero = false
+for _, k in ipairs({ "WalkSpeed", "JumpPower", "JumpHeight" }) do
+if hum[k] > 0 then
+if last[k] == hum[k] then normal[k] = hum[k] end -- hai lần đo giống nhau mới tin
+last[k] = hum[k]
+elseif normal[k] then
+zero = true
+if fix then hum[k] = normal[k] end
 end
 end
-local guiVisSince = nil
-local function inMinigame()
-if not (FishingGui and FishingGui.Visible) then guiVisSince = nil return false end
-guiVisSince = guiVisSince or os.clock()
+return zero
+end
+local function Playing()
+if not (FishingGui and FishingGui.Visible) then shownSince = nil return false end
+shownSince = shownSince or os.clock()
 local char = LocalPlayer.Character
-local fishing = (char and char:GetAttribute("Fishing") and true) or LocalPlayer:GetAttribute("FishID") ~= nil
-if fishing then return true end
-return os.clock() - guiVisSince < 4
+return char ~= nil and char:GetAttribute("Fishing") == true or LocalPlayer:GetAttribute("FishID") ~= nil or os.clock() - shownSince < 4
+end
+if Finger.phone then
+UserInputService.LastInputTypeChanged:Connect(function()
+task.wait() -- chờ Roblox giấu xong rồi mới trả lại
+local c = Finger.OnTouch() and Controls()
+if c and Wrong(c) then pcall(BackToTouch, c) end
+end)
 end
 while task.wait(0.5) do
 pcall(function()
-hookGui()
-local inTrial = UzexFilter.InTrial and UzexFilter.InTrial()
-if inMinigame() or inTrial then
-stuckSince = nil
+if FishingGui and FishingGui ~= hooked then
+hooked = FishingGui
+FishingGui:GetPropertyChangedSignal("Visible"):Connect(function() -- vừa xong mini game thì kiểm tra ngay
+for _, t in ipairs(FishingGui.Visible and {} or { 0.35, 1.2 }) do
+task.delay(t, function()
+if not FishingGui.Visible and IsStuck() then Restore() end
+end)
+end
+end)
+end
+local c = Finger.OnTouch() and Controls()
+if c and Wrong(c) then BackToTouch(c) end
+if Playing() or UzexFilter.InTrial and UzexFilter.InTrial() then
+stuckSince, frozenSince = nil, nil
 return
 end
-if not isStuck() then
-stuckSince = nil
-gap = 1.5
+local now, char = os.clock(), LocalPlayer.Character
+local hum = char and char:FindFirstChildOfClass("Humanoid")
+local menu = MainGui:FindFirstChild("Menu")
+local talk = menu and menu:FindFirstChild("Dialogue")
+if hum and hum.Health > 0 and not char:GetAttribute("Fishing") and not (talk and talk.Visible) and Frozen(hum) then
+frozenSince = frozenSince or now
+if now - frozenSince >= 3 then Frozen(hum, true) end
+else
+frozenSince = nil
+end
+if not IsStuck() then
+stuckSince, gap = nil, 1.5
 return
 end
-stuckSince = stuckSince or os.clock()
-if os.clock() - stuckSince >= 1 and os.clock() - lastFix >= gap then
-lastFix = os.clock()
+stuckSince = stuckSince or now
+if now - stuckSince >= 1 and now - lastFix >= gap then
 gap = math.min(gap * 1.5, 3)
-restoreControls()
+Restore()
 end
 end)
 end
@@ -5557,19 +5591,6 @@ end)
 local GetBuyableBaits
 do
 local ChooseDialogueOption = Remote("ChooseDialogueOption")
-local function HideTicketDialogueUI()
-local pg = LocalPlayer:FindFirstChild("PlayerGui")
-local mg = pg and pg:FindFirstChild("MainGui")
-local menu = mg and mg:FindFirstChild("Menu")
-local dialogue = menu and menu:FindFirstChild("Dialogue")
-if dialogue and dialogue.Visible then
-local nameLabel = dialogue:FindFirstChild("Name", true) or dialogue:FindFirstChild("NPCName", true) or dialogue:FindFirstChild("Title", true)
-local dName = nameLabel and tostring(nameLabel.Text) or ""
-if dName == "" or string.find(dName, "Ticket", 1, true) or string.find(dName, "Giver", 1, true) then
-dialogue.Visible = false
-end
-end
-end
 local function GetTicketQuestGiverPart()
 local npcFolder = workspace:FindFirstChild("NPC")
 local funcFolder = npcFolder and npcFolder:FindFirstChild("Function")
@@ -5681,7 +5702,7 @@ local turnInArgs = {
 pcall(function()
 ChooseDialogueOption:FireServer(unpack(turnInArgs))
 end)
-HideTicketDialogueUI()
+UzexFilter.Hush()
 end
 local function AcceptTicketQuest(giver)
 local g = giver or GetTicketQuestGiverPart()
@@ -5700,7 +5721,7 @@ local acceptArgs = {
 pcall(function()
 ChooseDialogueOption:FireServer(unpack(acceptArgs))
 end)
-HideTicketDialogueUI()
+UzexFilter.Hush()
 end
 local function AfterTicketClaim()
 task.spawn(function()
@@ -5772,7 +5793,7 @@ if startDialogueEvent and startDialogueEvent:IsA("RemoteEvent") then
 startDialogueEvent.OnClientEvent:Connect(function(dialogueName, npcModel, dialogueData)
 if not Config.AutoTicketQuest then return end
 if tostring(dialogueName) == "Ticket Quest Giver" or (npcModel and npcModel.Name == "Ticket Quest Giver") then
-HideTicketDialogueUI()
+UzexFilter.Hush()
 if type(dialogueData) == "table" and type(dialogueData[1]) == "string" then
 CheckAndSetCooldown(dialogueData[1])
 end
@@ -6340,7 +6361,8 @@ end)
 end
 -- ===== Kaitun mồi: tự đi farm nguyên liệu (cá) rồi tự chế mồi =====
 do
-local K = { Targets = {}, CastOK = false, Status = "Tắt", NeedMul = {}, Crafting = false, LastTP = 0, LastWaitNotify = 0 }
+local K = { Targets = {}, CastOK = false, Status = "Tắt", NeedMul = {}, Crafting = false, LastTP = 0, LastWaitNotify = 0,
+LineAt = -1e9, LookAt = 0, NextHop = os.clock() + 8 } -- vừa tới server mới thì chờ game tải xong rồi mới tính chuyện đi tiếp
 UzexFilter.Kaitun = K
 local KT_ISLANDS = {
 ["Beginning Isle"] = CFrame.new(-311.57, 8.08, 60.39, -0.11, 0, 0.99, 0, 1, 0, -0.99, 0, -0.11),
@@ -6401,8 +6423,8 @@ local KT_FISH_ISLAND = {
 ["Apollo Swordfish"] = "Mystic Reef Isle", ["Killer Sawshark"] = "Mystic Reef Isle",
 ["Demon Bladefish"] = "Mystic Reef Isle", ["Colossal Bull Shark"] = "Mystic Reef Isle",
 }
--- con nào chỉ cắn câu khi đúng thời tiết
-local KT_WEATHER = {
+local KT_WEATHER = {}
+for name, req in pairs({ -- con nào chỉ cắn câu khi đúng thời tiết
 ["Frost Kingfish"] = { words = { "snow", "frost" }, island = "Frost Isle", label = "Snowy" },
 ["Heavenpiercer Turtle"] = { words = { "fog" }, island = "Coconut Isle", label = "Foggy" },
 ["Crimson Electric Eel"] = { words = { "thunder", "storm" }, island = "Bamboo Isle", label = "Thunderstorm" },
@@ -6412,7 +6434,7 @@ local KT_WEATHER = {
 ["Wind Fish"] = { words = { "wind" }, island = "Weather Isle", label = "Windy" },
 ["Mirage lanternfish"] = { words = { "fog" }, island = "Mistpeak Isle", label = "Foggy" },
 ["Colossal Bull Shark"] = { words = { "thunder", "storm" }, island = "Mystic Reef Isle", label = "Thunderstorm" },
-}
+}) do KT_WEATHER[string.lower(name)] = req end
 local function trim(x) return (tostring(x or ""):gsub("^%s*(.-)%s*$", "%1")) end
 local function num(x)
 if type(x) == "number" then return x end
@@ -6546,15 +6568,16 @@ end)
 end
 return string.lower((txt:gsub("[Ww]eather:%s*", "")))
 end
-local function WeatherOK(w, words)
+function K.WeatherOK(text, words)
+text = string.lower(tostring(text or ""))
 for _, word in ipairs(words) do
-if string.find(w, word, 1, true) then return true end
+if string.find(text, word, 1, true) then return true end
 end
 return false
 end
 local areaMod = nil
 local function IslandFor(name)
-local req = KT_WEATHER[name]
+local req = KT_WEATHER[string.lower(name)]
 if req then return req.island end
 if KT_FISH_ISLAND[name] then return KT_FISH_ISLAND[name] end
 if areaMod == nil then
@@ -6625,6 +6648,11 @@ end
 end)
 K.Crafting = false
 end
+local function Look(wants, idle) -- hỏi xem server nào đang có thời tiết cần, trong lúc đó vẫn câu tiếp
+K.Looking, K.LookAt = true, os.clock()
+local ok, job, label = pcall(UzexFilter.BaitServer, wants, idle)
+K.Found, K.Looking = ok and job and { job = job, label = label, at = os.clock() } or nil, false
+end
 local function Step()
 if not K.On() then
 K.CastOK = false
@@ -6643,8 +6671,11 @@ local c = LocalPlayer.Character
 local hrp = c and c:FindFirstChild("HumanoidRootPart")
 local hum = c and c:FindFirstChildOfClass("Humanoid")
 if not hrp or (hum and hum.Health <= 0) then K.CastOK = false return end
--- đang kéo cá thì để yên
-if FishingGui and FishingGui.Visible then return end
+if K.CastOK then K.LineAt = os.clock() end
+if FishingGui and FishingGui.Visible then -- cá cắn đúng lúc đang đổi chỗ thì vẫn phải kéo hoặc thả nó, không thì đứng im
+K.CastOK = os.clock() - K.LineAt < 15
+return
+end
 local sel = Config.KaitunBaitName or "Tất cả"
 local baits = {}
 if sel == "Tất cả" or sel == "All" then
@@ -6652,18 +6683,19 @@ for i, b in ipairs(K.BaitOptions()) do if i > 1 then table.insert(baits, b) end 
 else
 baits = { sel }
 end
-local snap = Snapshot()
-local weather = WeatherNow()
-local waits, chosen = {}, nil
+local snap, weather = Snapshot(), WeatherNow()
+local chosen, wants, count = nil, {}, {}
 for _, bait in ipairs(baits) do
 local rec = Recipe(bait)
 if rec then
 local mul = K.NeedMul[bait] or 1
 local missing, make = {}, math.huge
 for _, it in ipairs(rec) do
-local have, need = Have(snap, it), it.amt * mul
+local have, need, req = Have(snap, it), it.amt * mul, KT_WEATHER[string.lower(it.name)]
 make = math.min(make, math.floor(have / need))
-if have < need then table.insert(missing, { it = it, have = have, need = need }) end
+if have < need then
+table.insert(missing, { it = it, have = have, need = need, req = req, now = req ~= nil and K.WeatherOK(weather, req.words) })
+end
 end
 if #missing == 0 then
 task.spawn(Craft, bait, rec, mul, math.clamp(make, 1, 50))
@@ -6671,23 +6703,45 @@ return
 end
 table.sort(missing, function(a, b) return a.have / a.need < b.have / b.need end)
 for _, m in ipairs(missing) do
-local req = KT_WEATHER[m.it.name]
-if req and not WeatherOK(weather, req.words) then
-waits[req.label] = true
-elseif chosen == nil then
+if m.req and not m.now then
+local label = m.req.label
+if not count[label] then table.insert(wants, m.req) end
+count[label] = (count[label] or 0) + 1
+elseif not chosen or (m.now and not chosen.m.now) then -- trời đang đúng thì câu con đó trước, kẻo trời đổi
 chosen = { bait = bait, m = m, missing = missing }
 end
 end
-if chosen then break end
 end
+end
+table.sort(wants, function(a, b) return count[a.label] > count[b.label] end)
+local names = {}
+for i, req in ipairs(wants) do names[i] = req.label end
+names = table.concat(names, ", ")
+local hop = Config.KaitunHop and not Config.AutoHopConfirmed and #wants > 0 and not (chosen and chosen.m.now)
+and K.NextHop - os.clock() < 30 -- vừa vào server này vì sự kiện thì ở lại đã
+local go = hop and os.clock() >= K.NextHop
+local found = K.Found
+K.Found = nil
+if go and found and os.clock() - found.at < 15 then
+K.CastOK = false
+Retract()
+if FishingGui and FishingGui.Visible then -- cá vừa cắn đúng lúc này: lo cho nó xong đã
+K.Found = found
+return
+end
+K.Status = found.label and "Đang sang server có " .. found.label or "Chưa ai báo server có " .. names .. ", đang thử server khác"
+UzexFilter.EnterServer(found.job)
+K.NextHop = os.clock() + 3 -- còn chạy tới đây là chưa đi được
+return
+end
+if go and weather ~= "" and os.clock() - K.LookAt >= (K.Looking and 60 or chosen and 20 or 4) then
+task.spawn(Look, wants, not chosen)
 end
 if not chosen then
 K.CastOK = false
 table.clear(K.Targets)
 Retract()
-local labels = {}
-for l in pairs(waits) do table.insert(labels, l) end
-K.Status = #labels > 0 and ("Chờ thời tiết: " .. table.concat(labels, ", ")) or "Không đọc được công thức mồi"
+K.Status = #wants == 0 and "Không đọc được công thức mồi" or (hop and "Đang tìm server có " or "Chờ thời tiết: ") .. names
 if os.clock() - K.LastWaitNotify > 30 then
 K.LastWaitNotify = os.clock()
 Notify(K.Status, 4)
@@ -6698,13 +6752,13 @@ local name = chosen.m.it.name
 local island = IslandFor(name)
 table.clear(K.Targets)
 for _, m in ipairs(chosen.missing) do
-local req = KT_WEATHER[m.it.name]
-if (not req or WeatherOK(weather, req.words)) and IslandFor(m.it.name) == island then
+if (not m.req or m.now) and IslandFor(m.it.name) == island then
 K.Targets[string.lower(m.it.name)] = true
 end
 end
 K.Targets[string.lower(name)] = true
 K.Status = string.format("%s: farm %s ở %s (%d/%d)", chosen.bait, name, island or "chỗ đang đứng", chosen.m.have, chosen.m.need)
+.. (hop and ", chờ server có " .. names or "")
 local spot = SpotFor(name, island)
 if spot and (hrp.Position - spot.Position).Magnitude > 12 then
 K.CastOK = false
@@ -7591,8 +7645,8 @@ return url
 end
 local feedFn -- cách gửi request đã dùng được lần trước
 local feedWhy -- vì sao lần gọi feed gần nhất không được
-local function FeedCall(method, path, body)
-local base = FeedBase()
+local function FeedCall(method, path, body) -- path là link đầy đủ thì gọi thẳng link đó
+local base = string.find(path, "^https://") and "" or FeedBase()
 if not base then return nil end
 local payload = body and HttpService:JSONEncode(body) or nil
 local function Read(text)
@@ -8089,7 +8143,9 @@ local job, event, at = string.match(tostring(Config.HopJoin or ""), "^(.-)|(.-)|
 if job then
 Config.HopJoin = ""
 SaveConfig()
-if string.lower(job) == string.lower(tostring(game.JobId)) and os.time() - tonumber(at) < 180 then goal = event end
+if string.lower(job) == string.lower(tostring(game.JobId)) and os.time() - tonumber(at) < 180 then
+goal, UzexFilter.Kaitun.NextHop = event, os.clock() + 600
+end
 end
 end
 local typeDone = false
@@ -8188,6 +8244,16 @@ end
 end
 end
 talk.Visible = false
+end
+function UzexFilter.Hush() -- vừa tự nói chuyện với NPC: hộp thoại mở ra thì đóng giúp, không thì game giấu nút hoài
+task.spawn(function()
+local done = {}
+for _ = 1, 15 do
+if UzexFilter.Asking then return end
+pcall(CloseTalk, done)
+task.wait(0.1)
+end
+end)
 end
 local function ReadTalk()
 local talk, out = Talk(), {}
@@ -8614,7 +8680,11 @@ end
 end)
 end)
 local ok = pcall(function()
+if job == "" then -- để Roblox tự chọn server
+TeleportService:Teleport(game.PlaceId, LocalPlayer)
+else
 TeleportService:TeleportToPlaceInstance(game.PlaceId, tostring(job), LocalPlayer)
+end
 end)
 local t0 = os.clock()
 while ok and not failed and os.clock() - t0 < 20 do task.wait(0.2) end
@@ -8693,34 +8763,76 @@ end
 return nil, false
 end
 local retryAt = {}
-local function HopToEvent(eventName, target)
-local tried = false
-for _ = 1, 4 do
-if not Config.AutoHopConfirmed or Config.HopListEvent ~= eventName then return true, false end
-local visited = LoadVisited()
-local skipIds = table.clone(visited.ids)
+local function SkipIds() -- server đã ghé trong giờ này, hoặc vừa vào không được
+local ids = LoadVisited().ids
 for job, at in pairs(retryAt) do
-if os.clock() < at then table.insert(skipIds, job) else retryAt[job] = nil end
+if os.clock() < at then table.insert(ids, job) else retryAt[job] = nil end
 end
-local pick, offline, here = NextServer(eventName, target, skipIds)
-if not pick then return tried, offline, here end
-tried = true
-table.insert(visited.ids, pick)
+return ids
+end
+local function Enter(job) -- qua server mới hub tự chạy tiếp, nên chạy được tới cuối hàm này là chưa đi được
+local visited = LoadVisited()
+table.insert(visited.ids, job)
 SaveVisited(visited)
 Config.HopWeatherResumeAt = os.time()
 SaveConfig(true)
 QueueAutoExecute(false, true)
-Notify("Server Hop", L("Đang vào server ", "Joining server ") .. string.sub(pick, 1, 8) .. "...", 3)
-local reason = HopTo(pick)
+Notify("Server Hop", L("Đang vào server ", "Joining server ") .. string.sub(job, 1, 8) .. "...", 3)
+local reason = HopTo(job)
 if reason ~= "GameEnded" and reason ~= "GameNotFound" and reason ~= "Unauthorized" then
 table.remove(visited.ids)
 SaveVisited(visited)
-retryAt[pick] = os.clock() + 60
+retryAt[job] = os.clock() + 60
 end
 Notify("Server Hop", HopErrorText(reason) .. L(" Đang thử server khác...", " Trying another server..."), 3)
 task.wait((reason == "Flooded" or reason == "IsTeleporting") and 10 or 1)
 end
+UzexFilter.EnterServer = Enter
+local function HopToEvent(eventName, target)
+local tried = false
+for _ = 1, 4 do
+if not Config.AutoHopConfirmed or Config.HopListEvent ~= eventName then return true, false end
+local pick, offline, here = NextServer(eventName, target, SkipIds())
+if not pick then return tried, offline, here end
+tried = true
+Enter(pick)
+end
 return tried, false
+end
+function UzexFilter.PublicServers(seen) -- server công khai còn chỗ, ít người xếp trước; rỗng: không lấy được hoặc đã ghé hết
+local cursor = ""
+for _ = 1, 5 do
+local data = FeedCall("GET", "https://games.roblox.com/v1/games/" .. game.PlaceId .. "/servers/Public?sortOrder=Asc&excludeFullGames=true&limit=100" .. cursor)
+local open = {}
+for _, s in ipairs(data and type(data.data) == "table" and data.data or {}) do
+s.playing = tonumber(s.playing) or 0
+if s.id and s.id ~= game.JobId and not seen[s.id] and s.playing > 0 and s.playing < (tonumber(s.maxPlayers) or 1) then table.insert(open, s) end
+end
+table.sort(open, function(a, b) return a.playing < b.playing end)
+if #open > 0 then return open end
+if not data or (data.nextPageCursor or "") == "" then break end
+cursor = "&cursor=" .. data.nextPageCursor
+task.wait(0.5)
+end
+return {}
+end
+-- Kaitun mồi hỏi server đang có một trong các thời tiết này. any: ở đây hết con để câu rồi,
+-- không ai báo thì thử server chưa ghé ("" là để Roblox tự chọn)
+function UzexFilter.BaitServer(wants, any)
+local seen, servers, t0 = {}, nil, os.clock()
+for _, id in ipairs(SkipIds()) do seen[id] = true end
+task.spawn(function() servers = FetchList("Weather") or {} end)
+while not servers and os.clock() - t0 < 6 do task.wait(0.1) end -- feed treo thì khỏi chờ
+for _, want in ipairs(wants) do
+local jobs = {}
+for _, s in ipairs(servers or {}) do
+if s.job and s.job ~= game.JobId and not seen[s.job] and UzexFilter.Kaitun.WeatherOK(s.detail, want.words) then table.insert(jobs, s.job) end
+end
+if #jobs > 0 then return jobs[math.random(math.min(#jobs, 4))], want.label end -- nhiều người cùng tìm thì không dồn hết vào một server
+end
+if not any then return nil end
+local open = UzexFilter.PublicServers(seen)
+return #open > 0 and open[math.random(math.ceil(#open / 2), #open)].id or "" -- server một hai người thường mới mở, chưa kịp có thời tiết
 end
 local listStatus, serverList
 local refreshing, lastRefresh, listed = false, -1e9, 0
@@ -8827,6 +8939,7 @@ and LocalPlayer.Character and game:IsLoaded() then
 local function Found(island, maybe)
 Config.AutoHopConfirmed = false
 Config.HopWeatherResumeAt = 0
+UzexFilter.Kaitun.NextHop = os.clock() + 600 -- tìm được sự kiện rồi thì Kaitun mồi khoan hop đi
 SaveConfig()
 local flag = Library.Flags["AutoHopConfirmedToggle"]
 if flag and flag.Set then
@@ -9218,15 +9331,8 @@ if not npc then
 Notify("Không tìm thấy Dump Guy.", 3)
 return false
 end
-if pcall(function() choose:FireServer(DUMB_GUY, 1, "GiveFish", { npc }) end) then
-return true
-end
-local prompt = npc:FindFirstChild("ProximityPrompt", true)
-if prompt and fireproximityprompt then
-pcall(fireproximityprompt, prompt)
-return true
-end
-return false
+UzexFilter.Hush()
+return (pcall(function() choose:FireServer(DUMB_GUY, 1, "GiveFish", { npc }) end))
 end
 local function GiveFish()
 local slot = GetSlot()
@@ -9698,6 +9804,7 @@ if choose then
 pcall(function()
 choose:FireServer("Noro Derasu", 1, "GiveFish", { noro })
 end)
+UzexFilter.Hush()
 for _ = 1, 8 do
 task.wait(0.1)
 if fishGone() then given = true break end
@@ -9716,6 +9823,7 @@ if not given then
 local prompt = noro:FindFirstChildWhichIsA("ProximityPrompt", true)
 if prompt and fireproximityprompt then
 pcall(fireproximityprompt, prompt)
+UzexFilter.Hush()
 for _ = 1, 10 do
 task.wait(0.1)
 if fishGone() then given = true break end
@@ -9760,7 +9868,6 @@ Tab = Tabs.LimitedEvent,
 Flag = "AutoGiveEventFishDropdown",
 Name = "Chọn cá boss",
 Options = bossListItems,
-Multi = true,
 Current = table.clone(Config.AutoGiveEventFishTarget),
 SetSelected = function(list)
 Config.AutoGiveEventFishTarget = ExtractSelected(list)
@@ -10102,7 +10209,7 @@ Config.KaitunBaitName = Value or "Tất cả"
 SaveConfig()
 end
 })
-Tabs.Shop:CreateToggle({
+local farm = Tabs.Shop:CreateToggle({
 Flag = "KaitunBaitToggle",
 Name = "Kaitun mồi (tự farm nguyên liệu + chế)",
 CurrentValue = Config.KaitunBait,
@@ -10115,9 +10222,27 @@ table.clear(kt.Targets)
 end
 end
 })
+Tabs.Shop:CreateToggle({
+Flag = "KaitunHopToggle",
+Name = "Tự hop server tìm nguyên liệu",
+CurrentValue = Config.KaitunHop,
+Callback = function(Value)
+local pressed = Value and not Config.KaitunHop -- mở hub mà nút đã bật sẵn thì không tính là vừa bấm
+Config.KaitunHop = Value
+SaveConfig()
+if pressed then
+kt.NextHop = 0
+farm:Set(true)
+end
+end
+})
 local status = Tabs.Shop:AddLabel("Trạng thái: Tắt")
 task.spawn(function()
+local opened = false
 while task.wait(1) do
+local shown = Tabs.Shop.Shown()
+if shown and not opened then kt.NextHop = math.max(kt.NextHop, os.clock() + 10) end -- vừa mở mục này: khoan đi, để kịp tắt nút
+opened = shown
 pcall(function() status:Set("Trạng thái: " .. tostring(kt and kt.Status or "")) end)
 end
 end)
@@ -11382,24 +11507,17 @@ SaveConfig()
 end
 })
 Tabs.Fishing:CreateSection("Cá yêu thích")
-do
-local favNames = UzexFilter.FishNames()
-table.insert(favNames, 1, "No Selection")
 UzexFilter.CreateFishSearchDropdown({
 Tab = Tabs.Fishing,
 Flag = "FavoriteFishDropdown",
 Name = "Chọn cá",
-Options = favNames,
-Pinned = "No Selection",
-Multi = false,
-Current = (type(Config.FavoriteFish) == "string" and Config.FavoriteFish ~= "") and Config.FavoriteFish or "No Selection",
+Options = UzexFilter.FishNames(),
+Current = Config.FavoriteFish,
 SetSelected = function(list)
-local v = list[1]
-Config.FavoriteFish = (v == nil or v == "No Selection") and "" or v
+Config.FavoriteFish = list
 SaveConfig()
 end,
 })
-end
 Tabs.Fishing:CreateToggle({
 Flag = "AutoFavoriteFishToggle",
 Name = "Tự động yêu thích cá đã chọn",
@@ -11415,7 +11533,6 @@ Tab = Tabs.Fishing,
 Flag = "SkipFishListDropdown",
 Name = "Cá cần bỏ qua",
 Options = UzexFilter.FishNames(),
-Multi = true,
 Current = table.clone(type(Config.SkipFishList) == "table" and Config.SkipFishList or {}),
 SetSelected = function(list)
 Config.SkipFishList = list
@@ -11933,97 +12050,14 @@ task.spawn(reapply, 3)
 end
 do
 local function HopLowServer()
-task.spawn(function()
-local placeId = game.PlaceId
-local curJobId = game.JobId
-local requestFn = (syn and syn.request) or (http and http.request) or http_request or (fluxus and fluxus.request) or request
-local targetServer = nil
-pcall(function()
-Library:Notify({
-Title = "Đổi máy chủ",
-Content = "Đang tìm máy chủ ít người...",
-Duration = 4
-})
-end)
-local cursor = ""
-local attempts = 0
-while attempts < 5 and not targetServer do
-attempts = attempts + 1
-local url = "https://games.roblox.com/v1/games/" .. tostring(placeId) .. "/servers/Public?sortOrder=Asc&limit=100"
-if cursor ~= "" then
-url = url .. "&cursor=" .. cursor
-end
-local raw = nil
-if requestFn then
-local ok, res = pcall(requestFn, { Url = url, Method = "GET" })
-raw = ok and type(res) == "table" and res.Body or nil
-else
-local ok, res = pcall(game.HttpGet, game, url)
-if ok then raw = res end
-end
-if raw then
-local data = nil
-pcall(function() data = HttpService:JSONDecode(raw) end)
-if data and data.data then
-local servers = {}
-for _, s in ipairs(data.data) do
-if type(s) == "table" and s.id and s.id ~= curJobId then
-local playing = tonumber(s.playing) or 0
-local maxP = tonumber(s.maxPlayers) or 1
-if playing < maxP and playing > 0 then
-table.insert(servers, s)
-end
-end
-end
-table.sort(servers, function(a, b)
-return (tonumber(a.playing) or 0) < (tonumber(b.playing) or 0)
-end)
-if #servers > 0 then
-targetServer = servers[1]
-break
-end
-if data.nextPageCursor and data.nextPageCursor ~= "" then
-cursor = data.nextPageCursor
-else
-break
-end
-else
-break
-end
-else
-break
-end
+local function Tell(text) Library:Notify({ Title = "Đổi máy chủ", Content = text, Duration = 4 }) end
+Tell("Đang tìm máy chủ ít người...")
+local best = UzexFilter.PublicServers({})[1]
+Tell(best and "Đã tìm thấy máy chủ có " .. best.playing .. " người chơi! Đang dịch chuyển..."
+or "Không tìm thấy máy chủ ít người. Đang chuyển đến máy chủ ngẫu nhiên...")
 task.wait(0.5)
-end
-if targetServer and targetServer.id then
-pcall(function()
-Library:Notify({
-Title = "Đổi máy chủ",
-Content = "Đã tìm thấy máy chủ có " .. tostring(targetServer.playing) .. " người chơi! Đang dịch chuyển...",
-Duration = 4
-})
-end)
-task.wait(0.5)
-UzexFilter.HopTo(targetServer.id)
-pcall(function()
-Library:Notify({
-Title = "Đổi máy chủ",
-Content = "Không vào được server này.",
-Duration = 4
-})
-end)
-else
-pcall(function()
-Library:Notify({
-Title = "Đổi máy chủ",
-Content = "Không tìm thấy máy chủ ít người. Đang chuyển đến máy chủ ngẫu nhiên...",
-Duration = 4
-})
-end)
-task.wait(0.5)
-TeleportService:Teleport(placeId, LocalPlayer)
-end
-end)
+UzexFilter.HopTo(best and best.id or "")
+Tell("Không vào được server này.")
 end
 Tabs.Misc:CreateSection("Máy chủ")
 Tabs.Misc:CreateButton({
@@ -12042,9 +12076,7 @@ end
 })
 Tabs.Misc:CreateButton({
 Name = "Đổi máy chủ ít người",
-Callback = function()
-HopLowServer()
-end
+Callback = HopLowServer
 })
 end
 do
