@@ -30,7 +30,7 @@ end
 end
 end
 end)
-print("[Uzex] UZEX Hub 2026-12-29.2 | " .. tostring(type(identifyexecutor) == "function" and identifyexecutor() or "?")
+print("[Uzex] UZEX Hub 2026-12-29.4 | " .. tostring(type(identifyexecutor) == "function" and identifyexecutor() or "?")
 .. " | file=" .. tostring(type(writefile) == "function") .. " | getconnections=" .. tostring(type(getconnections) == "function"))
 -- Chạy lại script hoặc đóng hub thì bản đang chạy phải dừng hẳn,
 -- nếu không hai bản cùng thả câu, cùng bán cá và máy nặng gấp đôi
@@ -143,7 +143,7 @@ local EN = {
 ["Không tìm thấy chức năng tái sinh trong game này"] = "Rebirth feature not found in this game",
 -- khác
 ["ESP skill"] = "Skill ESP", ["Chống AFK"] = "Anti-AFK", ["Chống quản trị viên"] = "Anti-Admin", ["Tăng sáng tối đa"] = "Full Bright", ["Tắt sương mù"] = "Disable Fog",
-["Chế độ hiệu năng"] = "Performance Mode", ["Bật thông báo"] = "Enable Notifications", ["Thông báo"] = "Notification", ["Đã bật thông báo"] = "Notifications enabled",
+["Chế độ hiệu năng"] = "Performance Mode", ["Bật thông báo"] = "Enable Notifications", ["Thông báo"] = "Notification", ["Đã bật thông báo"] = "Notifications enabled", ["Đã lấy thưởng nhiệm vụ ngày"] = "Daily quest reward claimed",
 ["Nhập tất cả mã"] = "Redeem All Codes", ["Mở nâng cấp kỹ năng"] = "Open Skill Upgrade", ["Mở học kỹ năng"] = "Open Skill Learning",
 ["Mở giao diện trao đổi"] = "Open Trade UI", ["Mở đặc tính"] = "Open Traits", ["Giao diện tiện ích"] = "Utility UI",
 ["Tên hoặc ID người chơi"] = "Username or User ID", ["Áp dụng skin"] = "Apply Skin", ["Khôi phục skin gốc"] = "Restore Original Skin",
@@ -176,7 +176,7 @@ local PARTS = {
 { "Đang chế ", "Crafting " }, { "Không thấy cá cắn câu ở ", "No fish is biting at " }, { "Không thấy cá cắn câu", "No fish is biting" }, { ", kiểm tra sức mạnh cần câu", ", check your rod power" }, { ": đủ nguyên liệu, lát nữa chế lại", ": materials ready, crafting again soon" }, { ": game chưa nhận, lát nữa chế lại", ": the game did not accept it, trying again soon" }, { "Đã chế ", "Crafted " }, { ": chưa đủ nguyên liệu, farm thêm (cần mỗi loại ", ": not enough materials, farming more (each needs " }, { " con)", ")" },
 { "Đang farm Nguyên liệu: ", "Farming material: " }, { "Đang farm ", "Farming " }, { "Đang bỏ qua: ", "Skipping: " },
 { "Đã trả nhiệm vụ. Chờ 10:00 rồi tự nhận ", "Quest turned in. Waiting 10:00 before taking " }, { "Chưa nhận được, thử lại sau ", "Not accepted, trying again in " },
-{ "Đã nhận ", "Accepted " }, { "Đang hồi, thử lại sau ", "On cooldown, trying again in " }, { "Đang hồi, còn ", "On cooldown, " }, { " giây.", " s." },
+{ "Đã nhận ", "Accepted " }, { "Đã lấy quà đăng nhập ngày ", "Login reward claimed: day " }, { "Đang hồi, thử lại sau ", "On cooldown, trying again in " }, { "Đang hồi, còn ", "On cooldown, " }, { " giây.", " s." },
 { "Đã trang bị ", "Equipped " }, { " đang ở ", " is at " }, { "Người chơi ", "Player " }, { " không tìm thấy!", " not found!" },
 { " chưa xuất hiện trên bản đồ!", " has not spawned on the map yet!" }, { " chưa có nhân vật!", " has no character spawned!" },
 { "Nâng cấp thất bại: ", "Upgrade failed: " }, { "Không đủ: ", "Not enough: " }, { "Không cầm được cá ở ô ", "Could not hold the fish in slot " }, { "Không cầm được ", "Could not equip " },
@@ -784,6 +784,12 @@ task.spawn(Fill)
 end
 end
 -- ===== Các mục =====
+local builder, sliceAt, slice = coroutine.running(), os.clock(), 0.006
+local function Breathe() -- dựng hàng trăm nút trải ra nhiều khung hình, mở hub không bị khựng
+if coroutine.running() ~= builder or os.clock() - sliceAt < slice then return end
+slice = math.clamp(task.wait() * 0.3, 0.006, 0.05) -- máy đang chậm thì mỗi lượt làm nhiều hơn, khỏi dựng quá lâu
+sliceAt = os.clock()
+end
 local tabN, TAB = 0, 32
 function Window:CreateTab(name, icon)
 local Tab = {}
@@ -860,6 +866,7 @@ Rim(c, 0.95, 0.86)
 return c
 end
 local function Row(height, press)
+Breathe()
 if not card then
 card, rows = Put(Card(Page, { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y })), 0
 New("UIListLayout", card, { SortOrder = Enum.SortOrder.LayoutOrder })
@@ -1351,10 +1358,11 @@ local Events = ReplicatedStorage:WaitForChild("Events")
 local Info = ReplicatedStorage:WaitForChild("Info")
 local DataFolder = ReplicatedStorage:WaitForChild("Data")
 local PlayerData = DataFolder:WaitForChild(LocalPlayer.UserId)
-local lostRemotes = {}
+local lostRemotes, patience = {}, 10
 local function Remote(name) -- game cập nhật mà mất một remote thì chỉ chức năng đó nghỉ, hub vẫn mở bình thường
-local remote = Events:WaitForChild(name, 10)
+local remote = Events:WaitForChild(name, patience)
 if remote then return remote end
+patience = 1
 table.insert(lostRemotes, name)
 local function none() end
 return { Name = name, FireServer = none, InvokeServer = none, IsA = none, OnClientEvent = { Connect = none } }
@@ -1374,6 +1382,10 @@ if done then error(res[2], 0) end
 return nil
 end
 local FishingEvent = Remote("Fishing")
+local function PullLine(char) -- quăng hoặc thu dây câu ngay chỗ đang đứng
+local hrp = char:FindFirstChild("HumanoidRootPart")
+FishingEvent:FireServer(hrp and hrp.CFrame)
+end
 local UpdateFishProgression = Remote("UpdateFishProgression")
 local UseSkill = Remote("UseSkill")
 local SellFish = Remote("SellFish")
@@ -1391,6 +1403,7 @@ FakeSkinUserId = 0,
 FakeSkinKeep = false,
 NotificationsEnabled = true,
 PerformanceMode = false,
+GraphicsBefore = -1,
 UpgradeOptions = {"Cash", "Level"},
 UpgradeMethod = "Instant",
 AutoRebirth = false,
@@ -1640,6 +1653,13 @@ end
 return nil
 end
 local ModuleCache = {}
+local function Commas(n) -- 1234567 -> 1,234,567
+local s, k = string.format("%d", n), nil
+repeat
+s, k = s:gsub("^(-?%d+)(%d%d%d)", "%1,%2")
+until k == 0
+return s
+end
 local function GetModuleData(mod)
 if not mod or not mod:IsA("ModuleScript") then return nil end
 local cached = ModuleCache[mod]
@@ -2170,7 +2190,6 @@ end
 end
 local function LockFishingBar()
 if isLockingBar then return end
-pcall(UzexFilter.ResolveBar)
 if UzexFilter.SkippingFish and not Config.AutoSkipFish then UzexFilter.SkippingFish = false end
 if UzexFilter.SkippingFish then return end
 if UzexFilter.SecretFarmAllowed() and not UzexFilter.SecretFarmShouldLock() then return end
@@ -3240,7 +3259,7 @@ if tpMain and tpMain.Visible then return true end
 return false
 end
 UzexFilter.InTrial = WT.InTrial
-local function ParseSeconds(lower)
+function UzexFilter.ParseSeconds(lower)
 local h, m, s = string.match(lower, "(%d+):(%d+):(%d+)")
 if h then return tonumber(h) * 3600 + tonumber(m) * 60 + tonumber(s) end
 m, s = string.match(lower, "(%d+):(%d+)")
@@ -3261,7 +3280,7 @@ local lower = string.lower(text)
 if not (string.find(lower, "white tiger", 1, true) or string.find(lower, "whitetiger", 1, true) or string.find(lower, "trial", 1, true)) then return end
 local now = os.clock()
 if string.find(lower, "cooldown", 1, true) or string.find(lower, "again in", 1, true) then
-local sec = ParseSeconds(lower)
+local sec = UzexFilter.ParseSeconds(lower)
 if sec and sec > 0 and sec <= 3600 then
 WT.cooldownUntil = now + sec
 WT.fails = 0
@@ -3784,7 +3803,7 @@ end
 end)
 end)
 end
-local GetModelPart, FindBossTarget, GetButtonLabelText, FindBossMenuFrame, CheckBossStatusOnToggle, clearPlayerESP
+local GetModelPart, clearPlayerESP
 do
 function GetModelPart(obj)
 if not obj then return nil end
@@ -3796,24 +3815,6 @@ or obj.PrimaryPart
 or obj:FindFirstChildWhichIsA("BasePart", true)
 end
 return obj:FindFirstChildWhichIsA("BasePart", true)
-end
-local function IsSecretBossEntity(obj)
-if not obj then return false end
-if obj:GetAttribute("Secret") == true or obj:GetAttribute("Rarity") == "Secret" then
-return true
-end
-local rawName = tostring(obj:GetAttribute("Name") or obj:GetAttribute("FishName") or obj.Name)
-local lowerName = string.lower(rawName)
-if string.find(lowerName, "secret") or string.find(lowerName, "long diaohai") or string.find(lowerName, "longdiaohai") or string.find(lowerName, "diaohai") or string.find(lowerName, "wuzhi") then
-return true
-end
-local inv = Info:FindFirstChild("Inventory")
-local mod = inv and inv:FindFirstChild(rawName)
-local data = GetModuleData(mod)
-if data and (data.Secret == true or data.Rarity == "Secret" or (data.Boss == true and (tonumber(data.Chance) or 100) <= 1)) then
-return true
-end
-return false
 end
 local function UzexCleanName(name)
 name = tostring(name or "")
@@ -3960,391 +3961,81 @@ end
 UzexFilter.EquipLock = false
 return ok
 end
-local function IsLongDiaoHaiName(obj)
-local raw = string.lower(tostring(obj:GetAttribute("Name") or obj:GetAttribute("FishName") or obj.Name))
-raw = string.gsub(raw, "%s+", "")
-return string.find(raw, "diaohai", 1, true) ~= nil or string.find(raw, "longdiao", 1, true) ~= nil
-end
-local bossMissUntil = { [true] = 0, [false] = 0 }
-local FindBossTargetRaw
-function FindBossTarget(wantSecret)
-local k = wantSecret and true or false
-if os.clock() < bossMissUntil[k] then return nil, nil end
-local o, p = FindBossTargetRaw(wantSecret)
-if not o then bossMissUntil[k] = os.clock() + 1 end
-return o, p
-end
-function FindBossTargetRaw(wantSecret)
-local npcFolder = workspace:FindFirstChild("NPC")
-local bossFolder = npcFolder and npcFolder:FindFirstChild("Boss")
-if not wantSecret then
-if bossFolder then
-for _, boss in ipairs(bossFolder:GetChildren()) do
-local part = GetModelPart(boss)
-if part and not IsSecretBossEntity(boss) and not IsLongDiaoHaiName(boss) then
-return boss, part
-end
-end
-end
-local wsBoss = workspace:FindFirstChild("Boss") or workspace:FindFirstChild("BossZone")
-if wsBoss then
-local part = GetModelPart(wsBoss)
-if part then
-return wsBoss, part
-end
-end
-return nil, nil
-end
-local containers = {}
-if bossFolder then table.insert(containers, bossFolder) end
-if npcFolder then
-local god = npcFolder:FindFirstChild("God")
-if god then table.insert(containers, god) end
-end
-for _, n in ipairs({"God", "BossSetUp"}) do
-local f = workspace:FindFirstChild(n)
-if f then table.insert(containers, f) end
-end
-for _, c in ipairs(containers) do
-for _, boss in ipairs(c:GetChildren()) do
-if IsLongDiaoHaiName(boss) or IsSecretBossEntity(boss) then
-local part = GetModelPart(boss)
-if part then
-return boss, part
-end
-end
-end
-end
-for _, n in ipairs({"NPC", "God", "BossSetUp"}) do
-local f = workspace:FindFirstChild(n)
-if f then
-for _, d in ipairs(f:GetDescendants()) do
-if d:IsA("Model") and IsLongDiaoHaiName(d) then
-local part = GetModelPart(d)
-if part then
-return d, part
-end
-end
-end
-end
-end
-return nil, nil
-end
-local BossFarmPositions = {
-Enzo = CFrame.new(-114.81, 9.28, 1356.67, 0.05, -0.00, -1.00, -0.00, 1.00, -0.00, 1.00, 0.00, 0.05),
-LongDiaoHai = CFrame.new(-2873.62, 32.17, 1337.38, -0.09, 0.00, -1.00, 0.00, 1.00, 0.00, 1.00, -0.00, -0.09)
+local StepAutoBoss
+do -- Auto Enzo / Long DiaoHai
+local StartBossFight = Remote("StartBossFight")
+local BOSSES = { -- bật cả hai thì con nào hết hồi trước đánh con đó
+{ key = "AutoSecretBoss", name = "Long Diaohai", word = "diao ?hai", at = CFrame.new(-2873.62, 32.17, 1337.38, -0.09, 0, -1, 0, 1, 0, 1, 0, -0.09) },
+{ key = "AutoBoss", name = "Enzo", word = "enzo", at = CFrame.new(-114.81, 9.28, 1356.67, 0.05, 0, -1, 0, 1, 0, 1, 0, 0.05) },
 }
-local function GetBossFarmCFrame(wantSecret)
-return wantSecret and BossFarmPositions.LongDiaoHai or BossFarmPositions.Enzo
+local fighting, moved, fails, askedAt, nextAt = false, false, 0, 0, 0
+function UzexFilter.GetBossFarmCFrame(long)
+return BOSSES[long and 1 or 2].at
 end
-UzexFilter.GetBossFarmCFrame = GetBossFarmCFrame
-local lastBossActionTick = 0
-function GetButtonLabelText(obj)
-if not obj then return "" end
-if obj:IsA("TextButton") or obj:IsA("TextLabel") then
-if obj.Text and obj.Text ~= "" then
-return obj.Text
+function UzexFilter.ResetBoss() -- vừa bật nút: hỏi lại máy chủ ngay
+for _, b in ipairs(BOSSES) do b.readyAt = 0 end
+fails, nextAt = 0, 0
 end
+UzexFilter.ResetBoss()
+local function Hear(text) -- game báo boss đang hồi hoặc đang có người đánh: đợi đúng chừng đó rồi mới xin vào lại
+if type(text) ~= "string" then return end
+local lower, now = string.lower((string.gsub(text, "<[^>]->", ""))), os.clock()
+for _, b in ipairs(BOSSES) do
+if string.find(lower, b.word) then
+local wait = string.find(lower, "already", 1, true) and 5 or string.find(lower, "cooldown", 1, true) and UzexFilter.ParseSeconds(lower)
+if wait and wait > 0 and wait <= 3600 then
+if wait > 5 and now + wait > b.readyAt + 3 then
+Library:Notify({ Title = b.name, Content = "Đang hồi, thử lại sau " .. math.floor(wait) .. " giây.", Duration = 3 })
 end
-local lbl = obj:FindFirstChild("Title") or obj:FindFirstChild("TextLabel") or obj:FindFirstChildWhichIsA("TextLabel", true)
-if lbl and lbl.Text then
-return lbl.Text
-end
-return ""
-end
-function FindBossMenuFrame()
-if not MainGui then return nil end
-local menu = MainGui:FindFirstChild("Menu")
-if not menu then return nil end
-for _, name in ipairs({"BossFight", "Boss", "BossMenu", "Raid", "SecretBoss"}) do
-local f = menu:FindFirstChild(name)
-if f and f:IsA("GuiObject") then
-return f
-end
-end
-for _, child in ipairs(menu:GetChildren()) do
-if child:IsA("Frame") and child.Visible and child.Name ~= "Info" and child.Name ~= "Black" and child.Name ~= "Dialogue" then -- khung đang ẩn thì khỏi dò
-local title = child:FindFirstChild("Title")
-if title and title:IsA("TextLabel") and string.find(string.lower(title.Text), "boss") then
-return child
-end
-if child:FindFirstChild("Normal", true) and child:FindFirstChild("Hard", true) and child:FindFirstChild("Nightmare", true) then
-return child
-end
-end
-end
-return nil
-end
-local bossSummoned = false
-local bossSummonTick = 0
-local function CloseBossMenuFrame(bossFrame)
-if not bossFrame or not bossFrame.Visible then return end
-local closed = false
-for _, desc in ipairs(bossFrame:GetDescendants()) do
-if desc:IsA("GuiButton") and desc.Visible then
-local bName = string.lower(desc.Name)
-local bTxt = string.lower(GetButtonLabelText(desc))
-local pName = desc.Parent and string.lower(desc.Parent.Name) or ""
-if bName == "close" or bTxt == "x" or pName == "close" then
-if TriggerGuiButton(desc, true) then
-closed = true
-break
+b.readyAt, fails = now + wait, 0
 end
 end
 end
 end
-if not closed then
+UzexFilter.OnText("AutoBoss", Hear)
+UzexFilter.OnText("AutoSecretBoss", Hear)
 pcall(function()
-bossFrame.Visible = false
+Events:FindFirstChild("Notification").OnClientEvent:Connect(function(text)
+if Config.AutoBoss or Config.AutoSecretBoss then Hear(text) end
 end)
-end
-end
-function CheckBossStatusOnToggle(wantSecret)
-bossSummoned = false
-bossSummonTick = 0
-local rodVal = PlayerData and PlayerData:FindFirstChild("FishingRod")
-if not rodVal or rodVal.Value == "" then
-return
-end
-local bossObj = FindBossTarget(wantSecret)
-if not bossObj then
-return
-end
-local hrp = cachedHrp or (LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart"))
-local targetCF = GetBossFarmCFrame(wantSecret)
-if hrp and targetCF then
-hrp.CFrame = targetCF
-end
-local char = cachedChar or LocalPlayer.Character
-if char and char:GetAttribute("Type") ~= "Fishing Rod" then
-pcall(function()
-SafeInvoke(ToggleHotbar, 5, "1")
 end)
-end
-end
-local function ClickBossModeAndStart(bossFrame, bossName, mode, wantSecret)
-local targetMode = mode or "Normal"
-local selectContainer = bossFrame:FindFirstChild("Select", true)
-local btnContainer = (selectContainer and selectContainer:FindFirstChild("button")) or selectContainer or bossFrame
-local modeBtn = nil
-if btnContainer then
-modeBtn = btnContainer:FindFirstChild(targetMode)
-if not modeBtn then
-for _, child in ipairs(btnContainer:GetChildren()) do
-if child:IsA("GuiButton") and string.lower(child.Name) == string.lower(targetMode) then
-modeBtn = child
-break
-end
-end
-end
-end
-if not modeBtn then
-for _, desc in ipairs(bossFrame:GetDescendants()) do
-if desc:IsA("GuiButton") then
-local dName = string.lower(desc.Name)
-local dText = string.lower(GetButtonLabelText(desc))
-if dName == string.lower(targetMode) or dText == string.lower(targetMode) then
-modeBtn = desc
-break
-end
-end
-end
-end
-if modeBtn then
-TriggerGuiButton(modeBtn)
-task.wait(0.6)
-end
-local fightBtn = bossFrame:FindFirstChild("Fight", true)
-if not fightBtn then
-for _, desc in ipairs(bossFrame:GetDescendants()) do
-if desc:IsA("GuiButton") then
-local dName = string.lower(desc.Name)
-local dText = string.lower(GetButtonLabelText(desc))
-if dName == "fight" or dText == "fight" or string.find(dName, "fight") or string.find(dText, "fight") then
-fightBtn = desc
-break
-end
-end
-end
-end
-if fightBtn then
-TriggerGuiButton(fightBtn)
-end
-local remotes = {}
-local function collectRemotes(folder)
-if not folder then return end
-for _, child in ipairs(folder:GetChildren()) do
-if child:IsA("RemoteEvent") or child:IsA("RemoteFunction") then
-table.insert(remotes, child)
-end
-end
-end
-collectRemotes(Events)
-local RemotesFolder = ReplicatedStorage:FindFirstChild("Remotes")
-collectRemotes(RemotesFolder)
-local targetNames = {
-["bossfight"] = true,
-["startbossfight"] = true,
-["startboss"] = true,
-["boss"] = true,
-["challengeboss"] = true,
-["fightboss"] = true,
-["choosedialogueoption"] = true
-}
-for _, ev in ipairs(remotes) do
-local lowerName = string.lower(ev.Name)
-if targetNames[lowerName] or string.find(lowerName, "boss") then
-pcall(function()
-if ev:IsA("RemoteEvent") then
-ev:FireServer(targetMode)
-elseif ev:IsA("RemoteFunction") then
-SafeInvoke(ev, 5, targetMode)
-end
-end)
-end
-end
-task.wait(0.25)
-if FishingGui and FishingGui.Visible then
-bossSummoned = true
-bossSummonTick = os.clock()
-if bossFrame then
-CloseBossMenuFrame(bossFrame)
-end
-return true
-end
-return false
-end
-do
-local repEv = Events:FindFirstChild("ReplicateFishCaught")
-if repEv and repEv:IsA("RemoteEvent") then
-repEv.OnClientEvent:Connect(function(charModel, fishName)
-if charModel == LocalPlayer.Character then
-bossSummoned = false
-bossSummonTick = 0
-end
-end)
-end
-end
-local trackingBossFight = false
-local function MonitorBossMinigame()
-if trackingBossFight then return end
-local fishId = LocalPlayer:GetAttribute("FishID")
-local fishesFolder = workspace:FindFirstChild("Fishes")
-local fishObj = (fishId and fishesFolder) and fishesFolder:FindFirstChild(tostring(fishId)) or nil
-if not fishObj then return end
-trackingBossFight = true
-task.spawn(function()
-while fishObj.Parent and (FishingGui and FishingGui.Visible) do
-bossSummonTick = os.clock()
-task.wait(0.1)
-end
-task.wait(0.35)
-bossSummoned = false
-bossSummonTick = 0
-trackingBossFight = false
-end)
-end
-local function StepAutoBoss(char, isMinigame)
-if isMinigame then
-bossSummoned = true
-bossSummonTick = os.clock()
-MonitorBossMinigame()
-return
-end
-if UzexFilter and UzexFilter.InTrial and UzexFilter.InTrial() then return end
-local now = os.clock()
-if now - lastBossActionTick < 0.8 then return end
-lastBossActionTick = now
-if bossSummoned and (now - bossSummonTick > 45) then
-bossSummoned = false
-end
-local wantSecret = Config.AutoSecretBoss
-local rodVal = PlayerData and PlayerData:FindFirstChild("FishingRod")
-if not rodVal or rodVal.Value == "" then
-return
-end
-local bossObj, bossPart = FindBossTarget(wantSecret)
-local targetCF = GetBossFarmCFrame(wantSecret)
-if not bossObj and not targetCF then
-return
-end
+function StepAutoBoss(char, isMinigame)
 local hrp = cachedHrp or (char and char:FindFirstChild("HumanoidRootPart"))
-local bossName = bossObj and (bossObj:GetAttribute("Name") or bossObj.Name) or (wantSecret and "Long DiaoHai" or "Enzo")
-if hrp then
-if targetCF then
-if (hrp.Position - targetCF.Position).Magnitude > 5 then
-hrp.CFrame = targetCF
+if not char or not hrp then return end
+local now, line = os.clock(), char:GetAttribute("Fishing") == true
+if isMinigame or char:GetAttribute("Phase2") == true or now < bossPhase2SetupUntil or (line and (fighting or now - askedAt < 6)) then
+fighting = true
+return
 end
-elseif bossPart then
-local dist = (hrp.Position - bossPart.Position).Magnitude
-if dist > 12 then
-hrp.CFrame = bossPart.CFrame * CFrame.new(0, 3, -5)
+if fighting then -- vừa đánh xong
+fighting, fails, askedAt, nextAt = false, 0, 0, now + 0.5
 end
+if now < nextAt or UzexFilter.Asking or UzexFilter.InTrial() then return end
+local boss
+for _, b in ipairs(BOSSES) do
+if Config[b.key] and now >= b.readyAt then boss = b break end
 end
+if not boss then return end
+if char:GetAttribute("Type") ~= "Fishing Rod" then
+nextAt = now + 0.5
+task.spawn(UzexFilter.EquipRod)
+return
 end
-if char and char:GetAttribute("Type") ~= "Fishing Rod" then
-pcall(function()
-SafeInvoke(ToggleHotbar, 5, "1")
-end)
+if line then -- đang thả câu thì thu về trước
+nextAt = now + 0.5
+FishingEvent:FireServer(hrp.CFrame)
+return
 end
-local bossFrame = FindBossMenuFrame()
-if not bossSummoned then
-if bossPart and hrp then
-local prompt = bossObj and bossObj:FindFirstChildWhichIsA("ProximityPrompt", true)
-if not prompt and bossPart then
-prompt = bossPart:FindFirstChildWhichIsA("ProximityPrompt", true)
-end
-if prompt and fireproximityprompt then
-pcall(function()
-fireproximityprompt(prompt)
-end)
-end
-end
-if bossFrame and bossFrame.Visible then
-ClickBossModeAndStart(bossFrame, bossName, Config.BossMode, wantSecret)
-end
-if MainGui and not bossSummoned then
-local menu = MainGui:FindFirstChild("Menu")
-local dialogue = menu and menu:FindFirstChild("Dialogue")
-if dialogue and dialogue.Visible then
-local btnFrame = dialogue:FindFirstChild("ButtonFrame")
-if btnFrame then
-local chosenBtn = nil
-local modeLower = string.lower(Config.BossMode or "Normal")
-for _, btn in ipairs(btnFrame:GetChildren()) do
-if btn:IsA("TextButton") and btn.Name ~= "Template" and btn.Visible then
-local title = btn:FindFirstChild("Title")
-local txt = title and string.lower(title.Text) or ""
-if string.find(txt, modeLower) then
-chosenBtn = btn
-break
-elseif not chosenBtn and not string.find(txt, "close") and not string.find(txt, "cancel") and not string.find(txt, "nevermind") and not string.find(txt, "leave") then
-chosenBtn = btn
+if (hrp.Position - boss.at.Position).Magnitude > 5 then
+hrp.CFrame = boss.at
+if not moved then -- chờ máy chủ thấy mình đã tới nơi
+moved, nextAt = true, now + 0.5
+return
 end
 end
-end
-if chosenBtn then
-TriggerGuiButton(chosenBtn, true)
-end
-end
-end
-end
-else
-if bossFrame and bossFrame.Visible then
-CloseBossMenuFrame(bossFrame)
-end
-if char and char:GetAttribute("Type") ~= "Fishing Rod" then
-pcall(function()
-SafeInvoke(ToggleHotbar, 5, "1")
-end)
-elseif char and not char:GetAttribute("Fishing") then
-local castHrp = cachedHrp or char:FindFirstChild("HumanoidRootPart")
-if castHrp then
-pcall(function()
-FishingEvent:FireServer(castHrp.CFrame)
-end)
-end
-end
+moved, fails, askedAt, nextAt = false, fails + 1, now, now + 2.5
+if fails >= 3 then fails, boss.readyAt = 0, now + 10 end -- xin 3 lần chưa được thì nghỉ 10 giây
+StartBossFight:FireServer(boss.name, Config.BossMode)
 end
 end
 do
@@ -4415,11 +4106,10 @@ SecretFarmNames = set
 BossFarmNames = bset
 end
 task.spawn(function()
-while true do
-pcall(function()
 SecretFarmLoadNames()
+while not next(BossFarmNames) do
 task.wait(30)
-end)
+SecretFarmLoadNames()
 end
 end)
 local function SecretOn()
@@ -4511,14 +4201,7 @@ return false
 end
 SecretFarm.LastCast = os.clock()
 SecretFarmReset()
-pcall(function()
-local hrp = char:FindFirstChild("HumanoidRootPart")
-if hrp then
-FishingEvent:FireServer(hrp.CFrame)
-else
-FishingEvent:FireServer()
-end
-end)
+PullLine(char)
 return true
 end
 local function SecretFarmDropFish()
@@ -4547,14 +4230,7 @@ end
 if not char:GetAttribute("Retractable") then return false end
 if os.clock() - SecretFarm.LastCancel < 0.35 then return false end
 SecretFarm.LastCancel = os.clock()
-pcall(function()
-local hrp = char:FindFirstChild("HumanoidRootPart")
-if hrp then
-FishingEvent:FireServer(hrp.CFrame)
-else
-FishingEvent:FireServer()
-end
-end)
+PullLine(char)
 return false
 end
 local function SecretFarmReel(info)
@@ -4595,12 +4271,7 @@ SecretFarm.LineOutSince = SecretFarm.LineOutSince or os.clock()
 if os.clock() - SecretFarm.LineOutSince > 45 then
 SecretFarm.LineOutSince = nil
 if char:GetAttribute("Retractable") then
-local hrp0 = char:FindFirstChild("HumanoidRootPart")
-if hrp0 then
-FishingEvent:FireServer(hrp0.CFrame)
-else
-FishingEvent:FireServer()
-end
+PullLine(char)
 end
 end
 else
@@ -4859,14 +4530,7 @@ end)
 local char = LocalPlayer.Character
 if char and char:GetAttribute("Retractable") and os.clock() - lastRetract > 0.12 then
 lastRetract = os.clock()
-pcall(function()
-local hrp = char:FindFirstChild("HumanoidRootPart")
-if hrp then
-FishingEvent:FireServer(hrp.CFrame)
-else
-FishingEvent:FireServer()
-end
-end)
+PullLine(char)
 end
 task.wait(0.08)
 if not (FishingGui and FishingGui.Visible) then break end
@@ -4884,12 +4548,7 @@ lastFail = os.clock()
 pcall(function() minigame:FireServer(false, token) end)
 end
 if lineOut and char:GetAttribute("Retractable") then
-local hrp = char:FindFirstChild("HumanoidRootPart")
-if hrp then
-FishingEvent:FireServer(hrp.CFrame)
-else
-FishingEvent:FireServer()
-end
+PullLine(char)
 end
 task.wait(0.05)
 end
@@ -5011,7 +4670,7 @@ local lastMinigameEndTick = 0
 local wasFishingBusy = false
 task.spawn(function()
 local lastCastTry = 0
-local lastSkillTry = 0
+local nextSkillLook = 0
 local skillSeqIndex = 1
 local lineOutSince = nil
 local lastReelFire = 0
@@ -5038,14 +4697,7 @@ lineOutSince = lineOutSince or now
 if now - lineOutSince > 45 then
 lineOutSince = nil
 if wchar:GetAttribute("Retractable") then
-pcall(function()
-local hrp = wchar:FindFirstChild("HumanoidRootPart")
-if hrp then
-FishingEvent:FireServer(hrp.CFrame)
-else
-FishingEvent:FireServer()
-end
-end)
+PullLine(wchar)
 end
 end
 else
@@ -5067,41 +4719,19 @@ pcall(function()
 UpdateFishProgression:FireServer()
 end)
 end
-if activeSkill and isMinigame then
-local char = cachedChar
-local order = Config.SkillOrder
-local orderCount = type(order) == "table" and #order or 0
-if char and orderCount > 0 then
-if skillSeqIndex < 1 or skillSeqIndex > orderCount then
-skillSeqIndex = 1
+if activeSkill and isMinigame and now >= nextSkillLook then
+local char, order = cachedChar, Config.SkillOrder
+local count = char and type(order) == "table" and #order or 0
+nextSkillLook = now + 0.1 -- chưa kỹ năng nào hồi xong thì nghỉ một nhịp
+for step = 0, count - 1 do -- lấy kỹ năng sẵn sàng đầu tiên, tính từ cái kế tiếp cái vừa dùng
+local idx = (skillSeqIndex - 1 + step) % count + 1
+if IsSkillKeyReady(char, order[idx]) then
+skillSeqIndex, nextSkillLook = idx, 0
+if IsGameAllowingSkill(char) then
+UseSkill:FireServer(order[idx])
+skillSeqIndex, nextSkillLook = idx % count + 1, now + 0.25
 end
-local readyIdx = nil
-for step = 1, orderCount do
-local idx = ((skillSeqIndex - 1 + (step - 1)) % orderCount) + 1
-local k = order[idx]
-if IsSkillKeyReady(char, k) then
-readyIdx = idx
 break
-end
-end
-if readyIdx then
-skillSeqIndex = readyIdx
-local currentKey = order[skillSeqIndex]
-if IsGameAllowingSkill(char) and (now - lastSkillTry >= 0.25) then
-lastSkillTry = os.clock()
-pcall(function()
-UseSkill:FireServer(currentKey)
-end)
-skillSeqIndex = (skillSeqIndex % orderCount) + 1
-end
-else
-for step = 1, orderCount do
-local idx = ((skillSeqIndex - 1 + (step - 1)) % orderCount) + 1
-if IsSkillSlotAvailable(char, order[idx]) and not IsSkillOnCooldown(char, order[idx]) then
-skillSeqIndex = idx
-break
-end
-end
 end
 end
 end
@@ -5490,33 +5120,11 @@ end)
 local lastSellTime = 0
 local lastBuyBaitTime = 0
 local StepAutoEquipBestBait
-local RemotesFolder = ReplicatedStorage:FindFirstChild("Remotes")
-local function FindRemote(name)
-return Events:FindFirstChild(name) or (RemotesFolder and RemotesFolder:FindFirstChild(name))
-end
-local function FireOrInvokeEvent(ev, ...)
-if not ev then return false end
-local args = {...}
-local ok = pcall(function()
-if ev:IsA("RemoteEvent") then
-ev:FireServer(unpack(args))
-elseif ev:IsA("RemoteFunction") then
-SafeInvoke(ev, 5, unpack(args))
-end
-end)
-return ok
-end
 local function DoBuyBait(baitName, amount)
 if not baitName or baitName == "" then return end
-local amt = math.max(1, math.floor(tonumber(amount) or 1))
-local buyEvent = FindRemote("BuyBait") or FindRemote("Bait") or FindRemote("PurchaseBait") or FindRemote("BaitShop") or FindRemote("BuyItem")
-if buyEvent then
-FireOrInvokeEvent(buyEvent, baitName, amt)
-else
-pcall(function()
-CraftBaitEvent:FireServer(baitName, amt)
-end)
-end
+local ev, amt = Events:FindFirstChild("BuyBait"), math.max(1, math.floor(tonumber(amount) or 1))
+if not ev then return end
+if ev:IsA("RemoteFunction") then pcall(SafeInvoke, ev, 5, baitName, amt) else ev:FireServer(baitName, amt) end
 end
 do
 local SPAM_INTERVAL = 0.5
@@ -5538,6 +5146,13 @@ end
 pcall(function()
 SellFish:FireServer("All")
 end)
+end
+local function HasFish() -- còn con nào bán được không, cá yêu thích thì không tính
+local bag = PlayerData:FindFirstChild("Inventory")
+for _, f in ipairs(bag and bag:GetChildren() or {}) do
+if string.find(f.Name, " | ", 1, true) and not string.find(f.Name, " | Favorite", 1, true) then return true end
+end
+return false
 end
 local function ParseFraction(str)
 local a, b = string.match(tostring(str or ""), "([%d%.,]+)%s*/%s*([%d%.,]+)")
@@ -5643,7 +5258,7 @@ SellAllFish()
 end
 end
 end
-elseif now - lastSellTime >= SPAM_INTERVAL then
+elseif now - lastSellTime >= SPAM_INTERVAL and (now - lastSellTime >= 10 or HasFish()) then
 SellAllFish()
 end
 end
@@ -6198,103 +5813,51 @@ LocalPlayer.CharacterAdded:Connect(function()
 lastEquipTime = 0
 end)
 end
-do
-local lastDailyAttempt = 0
-local DAILY_COOLDOWN = 30
-local function findRemote(names)
-for _, name in ipairs(names) do
-local r = Events:FindFirstChild(name)
-if r then return r end
+do -- nhận thưởng nhiệm vụ ngày đã làm xong và quà đăng nhập 7 ngày
+local lookAt = 0
+local function Claim(done, remote, text, ...) -- xin xong đợi máy chủ đánh dấu đã nhận
+remote:FireServer(...)
+for _ = 1, 15 do
+if done.Value then
+Library:Notify({ Title = "Nhiệm vụ", Content = text, Type = "success", Duration = 3 })
+return true
 end
-for _, name in ipairs(names) do
-local r = ReplicatedStorage:FindFirstChild(name, true)
-if r then return r end
+task.wait(0.1)
 end
-return nil
+return false
 end
-local claimRemote
-local function TryClaimDaily()
-if claimRemote == nil then -- dò cả ReplicatedStorage khá nặng nên chỉ làm một lần
-claimRemote = findRemote({
-"ClaimDailyQuest", "ClaimDailyReward", "ClaimDaily",
-"DailyQuestClaim", "DailyRewardClaim", "ClaimDailyTask",
-"DailyQuest", "DailyReward",
-}) or false
-end
-if claimRemote then
-if claimRemote:IsA("RemoteFunction") then
-pcall(function() SafeInvoke(claimRemote, 5) end)
-else
-pcall(function() claimRemote:FireServer() end)
-end
-end
-local pg = LocalPlayer:FindFirstChild("PlayerGui")
-local mg = pg and pg:FindFirstChild("MainGui")
-local menu = mg and mg:FindFirstChild("Menu")
-local questMenu = menu and menu:FindFirstChild("Quest")
-if not questMenu then return end
-local function clickButton(container, names)
-for _, name in ipairs(names) do
-local btn = container:FindFirstChild(name, true)
-if btn and btn:IsA("GuiButton") and btn.Visible then
-TriggerGuiButton(btn)
-task.wait(0.15)
-end
-end
-end
-clickButton(questMenu, { "DailyQuest", "Daily Quest", "Daily", "DailyTab" })
-task.wait(0.3)
-local function tryClaimButtons(root)
-for _, descendant in ipairs(root:GetDescendants()) do
-if descendant:IsA("GuiButton") and descendant.Visible then
-local name = string.lower(descendant.Name)
-if name == "claim" or name == "claimbtn" or name == "claimbutton"
-or name == "checkmark" or name == "done" or name == "collect"
-or name == "collectbtn" or name == "completebtn"
-or string.find(name, "claim", 1, true)
-or string.find(name, "collect", 1, true) then
-local parent = descendant.Parent
-local completed = false
-if parent then
-for _, child in ipairs(parent:GetDescendants()) do
-if child:IsA("TextLabel") then
-local t = child.Text
-local a, b = t:match("(%d+)/(%d+)")
-if a and b and tonumber(a) >= tonumber(b) then
-completed = true
-break
+local function ClaimQuests()
+local folder, remote = PlayerData:FindFirstChild("Quest"), Events:FindFirstChild("ClaimQuest")
+local daily, info = folder and folder:FindFirstChild("Daily"), GetModuleData(Info:FindFirstChild("Quest"))
+for _, q in ipairs(remote and daily and daily:GetChildren() or {}) do
+local done, have, kind = q:FindFirstChild("Claim"), q:FindFirstChild("Progression"), q:FindFirstChild("QuestType")
+if done and have and kind and done.Value == false and kind.Value ~= "" then
+local id = tonumber(q.Name)
+local def = info and type(info.Daily) == "table" and info.Daily[id]
+local goal, now = type(def) == "table" and tonumber(def[2]) or 0, tonumber(have.Value) or 0
+if kind.Value == "PlayTime" then goal, now = math.max(goal // 60, 1), now // 60 end
+if now >= goal and not Claim(done, remote, "Đã lấy thưởng nhiệm vụ ngày", q.Name) then
+Claim(done, remote, "Đã lấy thưởng nhiệm vụ ngày", "Daily", id)
 end
 end
 end
 end
-if completed or descendant.BackgroundTransparency < 0.9 then
-TriggerGuiButton(descendant)
-task.wait(0.2)
-end
-end
-end
-end
-end
-local dailyPanel = questMenu:FindFirstChild("DailyQuest", true)
-or questMenu:FindFirstChild("Daily Quest", true)
-or questMenu:FindFirstChild("Daily", true)
-tryClaimButtons(dailyPanel or questMenu)
-local rewardPanel = questMenu:FindFirstChild("DailyReward", true)
-or questMenu:FindFirstChild("Daily Reward", true)
-if rewardPanel then
-local claimBtn = rewardPanel:FindFirstChild("Claim", true)
-or rewardPanel:FindFirstChild("ClaimBtn", true)
-or rewardPanel:FindFirstChild("CollectBtn", true)
-if claimBtn and claimBtn:IsA("GuiButton") and claimBtn.Visible then
-TriggerGuiButton(claimBtn)
-end
+local function ClaimLogin()
+local data, remote = PlayerData:FindFirstChild("DailyReward"), Events:FindFirstChild("DailyReward")
+local last = data and data:FindFirstChild("DayCycle")
+if not remote or not last or last.Value == "" or (tonumber(last.Value) or 0) >= workspace:GetServerTimeNow() // 86400 then return end
+for day = 1, 7 do
+local done = data:FindFirstChild(tostring(day))
+if done and done.Value == false then return Claim(done, remote, "Đã lấy quà đăng nhập ngày " .. day, day) end
 end
 end
 function UzexFilter.StepDailyQuest()
-if not Config.AutoDailyQuest then return end
-if os.clock() - lastDailyAttempt < DAILY_COOLDOWN then return end
-lastDailyAttempt = os.clock()
-task.spawn(TryClaimDaily)
+if not Config.AutoDailyQuest or os.clock() < lookAt then return end
+lookAt = os.clock() + 30
+task.spawn(function()
+pcall(ClaimQuests)
+pcall(ClaimLogin)
+end)
 end
 end
 task.spawn(function()
@@ -7585,21 +7148,20 @@ end
 return nil
 end)
 local deep = {}
+local BRANCH = { Folder = true, Model = true, WorldModel = true, Actor = true }
 local function DeepScan()
-local roots, hit, n = {}, {}, 0
-for _, name in ipairs({ "NPC", "Map", "World" }) do
-local root = workspace:FindFirstChild(name)
-if root then table.insert(roots, root) end
-end
-if #roots == 0 then table.insert(roots, workspace) end
+local stack, hit, n = {}, {}, 0
 local chars = workspace:FindFirstChild("Characters")
-if chars then table.insert(roots, chars) end
-for _, root in ipairs(roots) do
-for _, inst in ipairs(root:GetDescendants()) do
+for _, name in ipairs({ "NPC", "Map", "World" }) do table.insert(stack, workspace:FindFirstChild(name)) end
+if #stack == 0 then stack[1] = workspace else table.insert(stack, chars) end
+while #stack > 0 do
+local at = table.remove(stack)
+for _, inst in ipairs(at:GetChildren()) do
 local kind = trackerOfName(inst.Name)
-if kind and not hit[kind] and (root ~= chars or kind == "spirit") then hit[kind] = inst end
+if kind and not hit[kind] and (kind == "spirit" or not chars or not inst:IsDescendantOf(chars)) then hit[kind] = inst end
+if BRANCH[inst.ClassName] then table.insert(stack, inst) end
 n = n + 1
-if n % 2500 == 0 then task.wait() end
+if n % 250 == 0 then task.wait() end
 end
 end
 deep = hit
@@ -11025,7 +10587,6 @@ SunRaysEffect = true, DepthOfFieldEffect = true, Clouds = true,
 PointLight = true, SpotLight = true, SurfaceLight = true, Highlight = true,
 ColorCorrectionEffect = true,
 }
-local PERF_QUALITY = 8
 local PERF_FPS_CAP = 120
 local function measureFps(seconds)
 local frames = 0
@@ -11091,7 +10652,7 @@ optimized = optimized + 1
 end
 end
 end
-local function applyPerformance(on)
+local function applyPerformance(on, resumed)
 if on then
 if savedPerf then return end
 local mine = {}
@@ -11104,13 +10665,17 @@ pcall(function()
 local rendering = settings().Rendering
 mine.quality = rendering.QualityLevel
 mine.meshDetail = rendering.MeshPartDetailLevel
-rendering.QualityLevel = Enum.QualityLevel:FromValue(PERF_QUALITY)
+rendering.QualityLevel = Enum.QualityLevel.Level01
 rendering.MeshPartDetailLevel = Enum.MeshPartDetailLevel.Level04
 end)
 pcall(function()
 local ugs = UserSettings():GetService("UserGameSettings")
-mine.saved = ugs.SavedQualityLevel
-ugs.SavedQualityLevel = Enum.SavedQualitySetting["QualityLevel" .. PERF_QUALITY]
+local level = ugs.SavedQualityLevel.Value
+if level ~= 1 or Config.GraphicsBefore < 0 then
+Config.GraphicsBefore = resumed and level == 8 and Config.GraphicsBefore < 0 and 0 or level -- mức 8 do bản cũ của hub để lại: coi như Tự động
+SaveConfig()
+end
+ugs.SavedQualityLevel = Enum.SavedQualitySetting.QualityLevel1
 end)
 pcall(function()
 if type(setfpscap) == "function" then
@@ -11148,8 +10713,21 @@ terrain.WaterReflectance = 0
 terrain.Decoration = false
 end
 end)
-descConn = workspace.DescendantAdded:Connect(function(d)
+local late = {}
+descConn = workspace.DescendantAdded:Connect(function(d) -- hiệu ứng thì tắt ngay, còn lại để dành làm dần cho khỏi khựng lúc qua đảo khác
+if FX_CLASSES[d.ClassName] then pcall(optimize, d) else late[#late + 1] = d end
+end)
+task.spawn(function()
+while savedPerf == mine do
+local batch = late
+late = {}
+for i, d in ipairs(batch) do
+if savedPerf ~= mine then return end
 pcall(optimize, d)
+if i % 120 == 0 then task.wait() end
+end
+task.wait(0.1)
+end
 end)
 local n = 0
 for _, root in ipairs({ workspace, Lighting }) do
@@ -11194,8 +10772,10 @@ game:GetService("MaterialService").Use2022Materials = snapshot.materials2022
 end
 end)
 pcall(function()
-if snapshot.saved then
-UserSettings():GetService("UserGameSettings").SavedQualityLevel = snapshot.saved
+if Config.GraphicsBefore >= 0 then
+UserSettings():GetService("UserGameSettings").SavedQualityLevel = Enum.SavedQualitySetting[Config.GraphicsBefore == 0 and "Automatic" or "QualityLevel" .. Config.GraphicsBefore]
+Config.GraphicsBefore = -1
+SaveConfig()
 end
 end)
 pcall(function()
@@ -11256,9 +10836,10 @@ Flag = "PerformanceModeToggle",
 Name = "Chế độ hiệu năng",
 CurrentValue = Config.PerformanceMode,
 Callback = function(Value)
+local resumed = Config.PerformanceMode
 Config.PerformanceMode = Value
 SaveConfig()
-applyPerformance(Value)
+applyPerformance(Value, resumed)
 end
 })
 end
@@ -11267,19 +10848,11 @@ Flag = "EnableNotificationsToggle",
 Name = "Bật thông báo",
 CurrentValue = Config.NotificationsEnabled,
 Callback = function(Value)
+local was = Config.NotificationsEnabled
 Config.NotificationsEnabled = Value
 Library.NotificationsEnabled = Value
 SaveConfig()
-if Value then
-pcall(function()
-Library:Notify({
-Title = "Thông báo",
-Content = "Đã bật thông báo",
-Type = "success",
-Duration = 2,
-})
-end)
-end
+if Value and not was then Library:Notify({ Title = "Thông báo", Content = "Đã bật thông báo", Type = "success", Duration = 2 }) end
 end
 })
 Tabs.Fishing:CreateSection("Câu cá")
@@ -11499,11 +11072,7 @@ CurrentValue = Config.AutoBoss,
 Callback = function(Value)
 Config.AutoBoss = Value
 SaveConfig()
-if Value then
-task.spawn(function()
-CheckBossStatusOnToggle(false)
-end)
-end
+UzexFilter.ResetBoss()
 end
 })
 Tabs.Fishing:CreateToggle({
@@ -11513,11 +11082,7 @@ CurrentValue = Config.AutoSecretBoss,
 Callback = function(Value)
 Config.AutoSecretBoss = Value
 SaveConfig()
-if Value then
-task.spawn(function()
-CheckBossStatusOnToggle(true)
-end)
-end
+UzexFilter.ResetBoss()
 end
 })
 Tabs.Fishing:CreateToggle({
@@ -12243,11 +11808,7 @@ local value = inst and tonumber(inst.Value)
 if not value then
 return "-"
 end
-local s, k = string.format("%d", math.floor(value + 0.5)), nil
-repeat
-s, k = s:gsub("^(-?%d+)(%d%d%d)", "%1,%2")
-until k == 0
-return s
+return Commas(math.floor(value + 0.5))
 end
 local function sendWebhook(title, description, color, extra, bypassToggle)
 if not (Config.WebhookEnabled or bypassToggle) then
@@ -12904,11 +12465,7 @@ end
 if n ~= math.floor(n) then
 return string.format("%.1f", n)
 end
-local s, k = string.format("%d", n), nil
-repeat
-s, k = s:gsub("^(-?%d+)(%d%d%d)", "%1,%2")
-until k == 0
-return s
+return Commas(n)
 end
 local function fmtTime(seconds)
 return string.format("%02d:%02d:%02d", seconds // 3600, (seconds % 3600) // 60, seconds % 60)
