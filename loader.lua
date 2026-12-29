@@ -30,7 +30,7 @@ end
 end
 end
 end)
-print("[Uzex] UZEX Hub 2026-12-28.4 | " .. tostring(type(identifyexecutor) == "function" and identifyexecutor() or "?")
+print("[Uzex] UZEX Hub 2026-12-29.2 | " .. tostring(type(identifyexecutor) == "function" and identifyexecutor() or "?")
 .. " | file=" .. tostring(type(writefile) == "function") .. " | getconnections=" .. tostring(type(getconnections) == "function"))
 -- Chạy lại script hoặc đóng hub thì bản đang chạy phải dừng hẳn,
 -- nếu không hai bản cùng thả câu, cùng bán cá và máy nặng gấp đôi
@@ -64,13 +64,13 @@ local Players = game:GetService("Players")
 local WHITE, BLACK = Color3.new(1, 1, 1), Color3.new(0, 0, 0)
 local BOLD, MEDIUM = Enum.Font.GothamBold, Enum.Font.GothamMedium
 local Theme = {
-Card = Color3.fromRGB(23, 23, 25),
+Card = Color3.fromRGB(8, 8, 10),
 Field = Color3.fromRGB(38, 38, 42),
-Panel = Color3.fromRGB(16, 16, 18),
+Panel = Color3.fromRGB(15, 15, 18),
 Line = Color3.fromRGB(62, 62, 68),
-Text = Color3.fromRGB(242, 242, 244),
+Text = Color3.fromRGB(243, 243, 246),
 Sub = Color3.fromRGB(172, 172, 180),
-Dark = Color3.fromRGB(12, 12, 12),
+Dark = Color3.fromRGB(10, 10, 12),
 }
 -- ===== Hai ngôn ngữ: tiếng Việt (chữ gốc) = tiếng Anh =====
 local EN = {
@@ -84,7 +84,6 @@ local EN = {
 ["Menu tiện ích"] = "Utility Menu", ["Giả lập skin"] = "Fake Skin", ["Máy chủ"] = "Server", ["Quyền riêng tư"] = "Privacy",
 ["Giả lập cần / danh hiệu"] = "Fake Rod / Title", ["Tự vào lại"] = "Auto Rejoin", ["Nhiệm vụ hàng ngày"] = "Daily Quest",
 ["Nhiệm vụ vé tự động"] = "Auto Ticket Quest", ["Danh sách Server Hop"] = "List Server Hop", ["Thông báo Discord Webhook"] = "Discord Webhook Notifications",
-["Phiên chơi"] = "Session",
 -- trang chủ
 ["Cấp độ"] = "Level", ["Tiền"] = "Balance", ["Thời gian chơi"] = "Play Time", ["Cần câu"] = "Rod", ["Mồi"] = "Bait",
 ["Cá đã câu"] = "Fish Caught", ["Vé"] = "Ticket", ["Cá nặng nhất"] = "Heaviest Fish", ["Máu"] = "Base HP",
@@ -135,7 +134,7 @@ local EN = {
 ["Mua mồi"] = "Buy Bait", ["Chọn mồi"] = "Select Bait", ["Số lượng mua"] = "Purchase Amount", ["Độ trễ mua (phút)"] = "Purchase Delay (minutes)",
 ["Tự động mua mồi"] = "Auto Buy Bait", ["Chế tạo mồi"] = "Craft Bait", ["Số lượng chế tạo"] = "Craft Amount", ["Tự động chế tạo mồi"] = "Auto Craft Bait",
 ["Tự động chế tạo tất cả mồi"] = "Auto Craft All Bait", ["Mồi cần farm"] = "Bait to farm", ["Tất cả"] = "All",
-["Kaitun mồi (tự farm nguyên liệu + chế)"] = "Bait Kaitun (farm materials + craft)", ["Tự hop server tìm nguyên liệu"] = "Auto Hop Server for Materials", ["Chọn cần câu"] = "Select Rod", ["Tự động chế tạo cần câu"] = "Auto Craft Rod",
+["Cá đánh dấu yêu thích không chế được, sẽ câu con khác"] = "Favorite fish cannot be used for crafting, catching new ones", ["Kaitun mồi (tự farm nguyên liệu + chế)"] = "Bait Kaitun (farm materials + craft)", ["Tự hop server tìm nguyên liệu"] = "Auto Hop Server for Materials", ["Chọn cần câu"] = "Select Rod", ["Tự động chế tạo cần câu"] = "Auto Craft Rod",
 -- nâng cấp
 ["Chọn 2 mục nâng cấp"] = "Select 2 Upgrade Stats", ["Phương thức nâng cấp"] = "Upgrade Method", ["Tự động tái sinh"] = "Auto Rebirth",
 ["Kiểm tra tài nguyên"] = "Check Resources", ["Tài nguyên"] = "Resources", ["Chỉ được chọn tối đa 2 mục!"] = "You can only select 2 options!",
@@ -173,8 +172,8 @@ local PARTS = {
 { "đang bật Auto Boss Enzo/Long Điếu Hải", "Auto Boss Enzo/Long DiaoHai is on" }, { "đang trong Trial", "in a Trial" },
 { "đang hỏi NPC / chuyển server", "asking the NPC / changing server" }, { "đang đánh boss", "fighting a boss" },
 { "Không đọc được công thức mồi", "Could not read the bait recipe" }, { "Đang tìm server có ", "Looking for a server with " }, { "Đang sang server có ", "Joining a server with " },
-{ "Chưa ai báo server có ", "Nobody reported a server with " }, { ", đang thử server khác", ", trying another server" }, { ", chờ server có ", ", waiting for a server with " }, { "chỗ đang đứng", "current spot" }, { " ở ", " at " },
-{ "Đang chế ", "Crafting " }, { "Đã chế ", "Crafted " }, { ": chưa đủ nguyên liệu, farm thêm (cần mỗi loại ", ": not enough materials, farming more (each needs " }, { " con)", ")" },
+{ "Chưa ai báo server có ", "Nobody reported a server with " }, { ", đang thử server khác", ", trying another server" }, { ", chờ server có ", ", waiting for a server with " }, { ", xong sẽ tìm server có ", ", then looking for a server with " }, { "chỗ đang đứng", "current spot" }, { " ở ", " at " },
+{ "Đang chế ", "Crafting " }, { "Không thấy cá cắn câu ở ", "No fish is biting at " }, { "Không thấy cá cắn câu", "No fish is biting" }, { ", kiểm tra sức mạnh cần câu", ", check your rod power" }, { ": đủ nguyên liệu, lát nữa chế lại", ": materials ready, crafting again soon" }, { ": game chưa nhận, lát nữa chế lại", ": the game did not accept it, trying again soon" }, { "Đã chế ", "Crafted " }, { ": chưa đủ nguyên liệu, farm thêm (cần mỗi loại ", ": not enough materials, farming more (each needs " }, { " con)", ")" },
 { "Đang farm Nguyên liệu: ", "Farming material: " }, { "Đang farm ", "Farming " }, { "Đang bỏ qua: ", "Skipping: " },
 { "Đã trả nhiệm vụ. Chờ 10:00 rồi tự nhận ", "Quest turned in. Waiting 10:00 before taking " }, { "Chưa nhận được, thử lại sau ", "Not accepted, trying again in " },
 { "Đã nhận ", "Accepted " }, { "Đang hồi, thử lại sau ", "On cooldown, trying again in " }, { "Đang hồi, còn ", "On cooldown, " }, { " giây.", " s." },
@@ -238,7 +237,7 @@ local raw = props.raw
 props.raw = nil
 props.BackgroundTransparency = 1
 props.Font = props.Font or MEDIUM
-props.TextSize = props.TextSize or 13
+props.TextSize = props.TextSize or 14
 props.TextColor3 = props.TextColor3 or Theme.Text
 props.TextXAlignment = props.TextXAlignment or Enum.TextXAlignment.Left
 local l = New("TextLabel", parent, props)
@@ -249,11 +248,27 @@ local function Button(parent, props)
 props.Text, props.AutoButtonColor = "", false
 return New("TextButton", parent, props)
 end
-local FAST = TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-local BOUNCE = TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
-local LEAVE = TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+local function Ease(time, style, direction) return TweenInfo.new(time, Enum.EasingStyle[style], Enum.EasingDirection[direction or "Out"]) end
+local FAST, GLIDE, BOUNCE, LEAVE = Ease(0.15, "Quad"), Ease(0.34, "Quint"), Ease(0.24, "Back"), Ease(0.15, "Quad", "In")
+local CALM = false -- máy đang bật "giảm chuyển động" thì đổi ngay, không chạy hiệu ứng
+pcall(function() CALM = game:GetService("GuiService").ReducedMotionEnabled end)
 local function Tween(o, props, info)
-TweenService:Create(o, info or FAST, props):Play()
+if not CALM then TweenService:Create(o, info or FAST, props):Play() return end
+for k, v in pairs(props) do o[k] = v end
+end
+-- Chất kim loại lấy từ logo, dành cho tên hub
+local function Steps(class, list) -- { vị trí, giá trị, vị trí, giá trị... }
+local keys, key = {}, class == ColorSequence and ColorSequenceKeypoint or NumberSequenceKeypoint
+for i = 1, #list, 2 do
+local v = list[i + 1]
+keys[#keys + 1] = key.new(list[i], class == ColorSequence and Color3.fromRGB(v, v, math.min(v + 3, 255)) or v)
+end
+return class.new(keys)
+end
+local CHROME = Steps(ColorSequence, { 0, 252, 0.49, 224, 0.51, 186, 1, 238 }) -- hai mặt vát như lưỡi thép trong logo
+local function Metal(o, rotation) return New("UIGradient", o, { Color = CHROME, Rotation = rotation }) end
+local function Rim(o, top, bottom, thickness) -- viền kính: mép trên bắt sáng, mép dưới chìm
+New("UIGradient", Stroke(o, 0, thickness), { Rotation = 90, Transparency = NumberSequence.new(top, bottom) })
 end
 local Glasses = {}
 local Opacity = 0.7
@@ -261,7 +276,9 @@ local function Glass(o, k) -- nền kính: chỉ là nền trong suốt nên kh�
 Glasses[o] = k
 o.BackgroundTransparency = math.clamp(1 - Opacity * k, 0, 1)
 end
-local function Hover(o, target, prop, on, off)
+local MOUSE = UserInputService.MouseEnabled
+local function Hover(o, target, prop, on, off) -- chỉ khi có chuột, điện thoại thì khỏi tốn
+if not MOUSE then return end
 o.MouseEnter:Connect(function() Tween(target, { [prop] = on }) end)
 o.MouseLeave:Connect(function() Tween(target, { [prop] = off }) end)
 end
@@ -269,6 +286,56 @@ local function TextWidth(text, size, font)
 local ok, s = pcall(function() return TextService:GetTextSize(text, size, font, Vector2.new(2000, 100)) end)
 return ok and s.X or (utf8.len(text) or #text) * size * 0.6
 end
+-- Logo, icon (bộ Lucide, giấy phép ISC), dấu sao và bóng nằm chung trong một ảnh nhỏ
+local ART_FILE = "uzex_ui_1.png"
+local ART_B64 = [[
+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
+]]
+local ART
+pcall(function()
+if not isfile(ART_FILE) then
+local chars, codes, out = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/", {}, {}
+for i = 1, #chars do codes[string.byte(chars, i)] = i - 1 end
+local data = ART_B64:gsub("%s", "")
+for i = 1, #data, 4 do
+local a, b, c, d = string.byte(data, i, i + 3)
+local v = codes[a] * 262144 + codes[b] * 4096 + (codes[c] or 0) * 64 + (codes[d] or 0)
+out[#out + 1] = string.char(v // 65536, v // 256 % 256, v % 256):sub(1, codes[d] and 3 or codes[c] and 2 or 1)
+end
+writefile(ART_FILE, table.concat(out))
+end
+ART = getcustomasset(ART_FILE)
+end)
+if ART == "" then ART = nil end
+local CELLS = {}
+for i, name in ipairs(string.split("house,fishing-hook,scroll-text,gift,map-pin,server,shopping-bag,chevrons-up,swords,layout-grid,settings,medal,coins,timer,fishing-rod,gem,flask-conical,worm,fish,ticket,dices,weight,heart,minus,x,check,triangle-alert,circle-x,info,search", ",")) do CELLS[name] = i - 1 end
+local function Art(parent, x, y, w, h, props) -- một mẩu của ảnh; executor không hỗ trợ ảnh thì để trống
+props.Image, props.BackgroundTransparency = ART or "", 1
+props.ImageRectOffset, props.ImageRectSize = Vector2.new(x, y), Vector2.new(w, h)
+return New("ImageLabel", parent, props)
+end
+local function Icon(parent, name, size, props)
+local i = CELLS[name]
+props.AnchorPoint, props.Size = props.AnchorPoint or Vector2.new(0, 0.5), UDim2.fromOffset(size, size)
+return Art(parent, i % 6 * 48, i // 6 * 48, 48, 48, props)
+end
+local function Logo(parent, size, props)
+props.Size = UDim2.fromOffset(size, size)
+return Art(parent, 0, 240, 144, 144, props)
+end
+local function Shadow(o, k) -- bóng mềm, bên trong rỗng nên kính vẫn trong
+Art(o, 148, 340, 92, 92, {
+ImageColor3 = BLACK, ImageTransparency = 0.3, ScaleType = Enum.ScaleType.Slice, SliceCenter = Rect.new(44, 44, 48, 48), SliceScale = k, ZIndex = 0,
+Position = UDim2.fromOffset(-24 * k, -24 * k), Size = UDim2.new(1, 48 * k, 1, 48 * k),
+})
+end
+local function Star(parent, props) return Art(parent, 248, 244, 32, 32, props) end
 local function Chevron(parent, x, color)
 local c = New("Frame", parent, {
 AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, x, 0.5, 0),
@@ -320,49 +387,6 @@ local function PosOf(o)
 local p, v = o.Position, View()
 return p.X.Scale * v.X + p.X.Offset, p.Y.Scale * v.Y + p.Y.Offset
 end
-local LOGO_FILE = "uzex_logo_v9.png"
-local LOGO_B64 = [[
-iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAMAAACdt4HsAAABIFBMVEXs7e6/wcOqq62anJ6PkZOHiIqAgYN7fX51dndvcHBoamphY2JdXl5YWVlSU1NOT09LTEtHSUlDRUVAQUI9Pj44OTo1NjYxMjMuLy8qKysmJyghIiIcHR0ZGRkYGBcXFxYWFhUUFBQSEhERERAQ
-EBAPDw8ODg0NDg0NDQ0MDAwLCwsKCwsKCgoKCgkKCQkJCQoJCQkJCQgJCAgICQgICAkICAgICAcHCAgIBwgHBwgHBwcHBwYHBgcGBwcGBggGBgYGBgUFBgUGBQUFBQYFBQUFBQQFBAUEBQUDBQQEBAUEBAQEBAMDBAMCBAMEAwMDAwQDAwMDAwIDAgICAwMCAgMCAgIC
-AgEBAgICAQEBAQIBAQEBAQABAAAAAQAAAAEAAABQbQdLAAALwklEQVR42l1XC3uayhYdFVHeoggq+MBXxGCLsUgOiYeQkpBQkk7ipaa06fz/f3E3Juee9s73lfRLZq/Za+3H7EE5eVvPjp1sTjab9eqj4/pBGATXV1cRrCD4O/wcRfFjEqfpQ5oEnrOypv3xfPkp8SKC
-7Jd3hMh2ovl0sVwuLQs+9spxVmt3e74LCpSdfx2FYXz38JBc+65tTaZzy4mxk6MweAfIgnUQusvlfDabTSewYbFYWMv1xru8CsObxLeiuziJ47v9U7pz7cVstrCD7MJHD3H6ixx5PEXu7a2/Wi4K+/FkPJ7MZvPF0nYvw/g+ijZW/JDG+O5hj5Pg3J7P50s/zVYojsPs
-3QcS+Pd/razFFIzHR4TpbGF9cPwkfXiIYgzfuww++CnZ+acAsPlCYpRcB+46egPIfS/cggcFgDkyJ5PJbLFYOv49BupRtE8f4qcUZNjjreMsQYSUZCgIAt9ezO2kAIjW7rWzmM8KgP7gnYTtBgmcnQTxw8MuSeO7dP8BlAatASBHyf2FD6LMxxP3B3n9e7U9PwUEEGFs
-FjwmEzgoiOHsONrFqZckITl4jn++AoTNMwDAufk+jTx7OjJnE+Kd+r6ztObzyVGIwgnLdi/u0wjf7MK7EH8+jDa78GINm05dUA+965fjyJmOOPNwuboK3JUN0ZxCMCbT6XxpO24SJrkfgBsXpMdDVgWu82n54eYnAOR5EUP4l2cBUbjo8jkKkwByBTguFnNIBfvsPEqi
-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
-]]
-local function LoadLogo()
-local ok, asset = pcall(function()
-if not isfile(LOGO_FILE) then
-local chars, codes, out = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/", {}, {}
-for i = 1, #chars do codes[string.byte(chars, i)] = i - 1 end
-local data = LOGO_B64:gsub("%s", "")
-for i = 1, #data, 4 do
-local a, b, c, d = string.byte(data, i, i + 3)
-local v = codes[a] * 262144 + codes[b] * 4096 + (codes[c] or 0) * 64 + (codes[d] or 0)
-out[#out + 1] = string.char(v // 65536, v // 256 % 256, v % 256):sub(1, codes[d] and 3 or codes[c] and 2 or 1)
-end
-writefile(LOGO_FILE, table.concat(out))
-end
-return getcustomasset(LOGO_FILE)
-end)
-return ok and asset ~= "" and asset or nil
-end
 local function GuiParent()
 local ok, ui = pcall(function()
 local ui = gethui and gethui() or game:GetService("CoreGui")
@@ -398,58 +422,56 @@ Gui = New("ScreenGui", parent, {
 Name = opts.Name, ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, IgnoreGuiInset = true,
 })
 UI.Blank = Button(Gui, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromOffset(4, 4), BackgroundTransparency = 1 }) -- chỗ trống ở góc để chống AFK chạm vào
-local Main = New("Frame", Gui, {
-Name = "Main", AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = WHITE, ClipsDescendants = true, Active = true,
-})
-Corner(Main, 14)
-Glass(Main, 1)
-New("UIGradient", Main, { Rotation = 90, Color = ColorSequence.new(Color3.fromRGB(26, 26, 29), Color3.fromRGB(10, 10, 11)) })
-New("UIGradient", Stroke(Main, 0), {
-Rotation = 90, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.55), NumberSequenceKeypoint.new(1, 0.9) }),
-})
+local Main = New("Frame", Gui, { Name = "Main", AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = WHITE, Active = true })
+Corner(Main, 18)
+Glass(Main, 1.1)
+New("UIGradient", Main, { Rotation = 90, Color = Steps(ColorSequence, { 0, 38, 0.25, 22, 1, 13 }) })
+Rim(Main, 0.4, 0.88)
+Shadow(Main, 1)
 local Scale = New("UIScale", Main)
-local Top = New("Frame", Main, { BackgroundTransparency = 1 })
+-- cột trái: logo (màn hình cao) và khung danh sách mục; mục đang mở có ô trắng trượt theo
+local Brand = New("Frame", Main, { Position = UDim2.fromOffset(18, 8), Size = UDim2.fromOffset(140, 40), BackgroundTransparency = 1 })
+Logo(Brand, 36, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, -2, 0.5, 0) })
+Metal(Label(Brand, { Text = opts.Name, raw = true, Font = BOLD, TextSize = 16, TextColor3 = WHITE, Position = UDim2.fromOffset(42, 0), Size = UDim2.new(1, -42, 1, 0) }), 75)
 local Side = New("ScrollingFrame", Main, {
 BackgroundColor3 = BLACK, ScrollBarThickness = 2, ScrollBarImageColor3 = WHITE, ScrollBarImageTransparency = 0.7,
-ScrollingDirection = Enum.ScrollingDirection.Y, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
+ScrollingDirection = Enum.ScrollingDirection.Y, CanvasSize = UDim2.new(),
 })
-Corner(Side, 11)
+Corner(Side, 12)
 Glass(Side, 0.45)
-New("UIListLayout", Side, { Padding = UDim.new(0, 3), SortOrder = Enum.SortOrder.LayoutOrder })
-New("UIPadding", Side, {
-PaddingTop = UDim.new(0, 5), PaddingBottom = UDim.new(0, 5), PaddingLeft = UDim.new(0, 5), PaddingRight = UDim.new(0, 5),
+local Plate = New("Frame", Side, { AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = WHITE })
+Corner(Plate, 9)
+-- cột phải: tên mục, nút thu nhỏ / đóng, nội dung
+local Top = New("Frame", Main, { BackgroundTransparency = 1 })
+local TabName = Label(Top, {
+Text = "", Font = BOLD, TextSize = 18, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(16, 1), Size = UDim2.new(1, -110, 1, 0),
 })
-local Content = New("Frame", Main, { BackgroundTransparency = 1 })
+local Edge = New("Frame", Top, { Position = UDim2.new(0, 12, 1, -1), Size = UDim2.new(1, -24, 0, 1), BackgroundColor3 = WHITE, BackgroundTransparency = 1 })
+local Content = New("Frame", Main, { BackgroundTransparency = 1, ClipsDescendants = true })
 local Fade = New("Frame", Main, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = BLACK, BackgroundTransparency = 1, ZIndex = 100, Visible = false })
-Corner(Fade, 14)
+Corner(Fade, 18)
 local Window = { Visible = true, Key = opts.Key }
 local fits, toggles = {}, {} -- hàm xếp lại hàng khi cửa sổ đổi cỡ; các nút bật/tắt
 UI.Current = Window
-local W, H, rowW, wide, moved = 0, 0, 0, true, false
+local W, H, rowW, moved = 0, 0, 0, false
+local touch = UserInputService.TouchEnabled
+local ROW = touch and 38 or 36 -- ngón tay cần hàng cao hơn chuột
 local function FitScale()
 local v = View()
 return math.clamp(math.min(v.X * 0.96 / W, (v.Y - 64) / H), 0.5, 1)
 end
--- thanh trên: tên hub | tên mục đang mở
-Corner(New("Frame", Top, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 14, 0.5, 0), Size = UDim2.fromOffset(4, 16), BackgroundColor3 = WHITE }))
-Label(Top, { Text = opts.Name, raw = true, Font = BOLD, TextSize = 15, Position = UDim2.fromOffset(26, 0), Size = UDim2.new(0, 120, 1, 0) })
-local titleEnd = 26 + TextWidth(opts.Name, 15, BOLD) + 12
-New("Frame", Top, {
-AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, titleEnd, 0.5, 0), Size = UDim2.fromOffset(1, 14),
-BackgroundColor3 = WHITE, BackgroundTransparency = 0.7,
-})
-local TabName = Label(Top, {
-Text = "", TextColor3 = Theme.Sub, TextTruncate = Enum.TextTruncate.AtEnd,
-Position = UDim2.fromOffset(titleEnd + 12, 0), Size = UDim2.new(1, -titleEnd - 96, 1, 0),
-})
-New("Frame", Top, { Position = UDim2.new(0, 0, 1, -1), Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = WHITE, BackgroundTransparency = 0.9 })
-local function TopButton(text, x, color, press)
-local b = New("TextButton", Top, {
-Text = text, Font = BOLD, TextSize = 16, TextColor3 = Theme.Text, AutoButtonColor = false, BackgroundColor3 = Theme.Field,
-BackgroundTransparency = 0.35, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, x, 0.5, 0), Size = UDim2.fromOffset(30, 28),
-})
-Corner(b, 8)
-Hover(b, b, "BackgroundColor3", color, Theme.Field)
+local function TopButton(icon, text, x, color, press)
+local b = Button(Top, { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, x, 0.5, 1), Size = UDim2.fromOffset(32, 28), BackgroundColor3 = WHITE, BackgroundTransparency = 0.92 })
+Corner(b, 9)
+if ART then
+Icon(b, icon, 15, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), ImageColor3 = Theme.Text })
+else
+Label(b, { Text = text, raw = true, Font = BOLD, TextSize = 16, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1) })
+end
+if MOUSE then
+b.MouseEnter:Connect(function() Tween(b, { BackgroundColor3 = color, BackgroundTransparency = 0 }) end)
+b.MouseLeave:Connect(function() Tween(b, { BackgroundColor3 = WHITE, BackgroundTransparency = 0.92 }) end)
+end
 b.MouseButton1Click:Connect(press)
 end
 do
@@ -461,19 +483,20 @@ end)
 end
 function Window:Layout()
 local v = View()
-W, H = math.clamp(math.floor(v.X * 0.66), 460, 640), math.clamp(math.floor(v.Y - 64), 290, 430)
-wide = W >= 540
-local top, side = wide and 44 or 38, wide and 150 or 126
-rowW = W - side - 24
+W, H = math.clamp(math.floor(v.X * 0.7), 460, 680), math.clamp(math.floor(v.Y - 64), 290, 450)
+local tall = H >= 400 -- màn hình thấp thì bỏ logo ở cột trái, nhường chỗ cho danh sách mục
+local side, top, first = W >= 600 and 166 or 146, tall and 48 or 42, tall and 54 or 9
+rowW = W - side - 26
 Main.Size = UDim2.fromOffset(W, H)
-Top.Size = UDim2.new(1, 0, 0, top)
-Side.Position, Side.Size = UDim2.fromOffset(8, top + 7), UDim2.new(0, side - 8, 1, -top - 15) -- chừa mép để không lòi ra ngoài góc bo
-Content.Position, Content.Size = UDim2.fromOffset(side, top), UDim2.new(1, -side - 4, 1, -top - 8)
+Brand.Visible = tall
+Side.Position, Side.Size = UDim2.fromOffset(9, first), UDim2.new(0, side - 9, 1, -first - 9)
+Top.Position, Top.Size = UDim2.fromOffset(side + 1, 0), UDim2.new(1, -side - 1, 0, top)
+Content.Position, Content.Size = UDim2.fromOffset(side + 1, top), UDim2.new(1, -side - 6, 1, -top - 6)
 if Main.Visible and not Fade.Visible then Scale.Scale = FitScale() end
 if moved then
 MoveTo(Main, PosOf(Main))
 else
-Main.Position = UDim2.new(0.5, 0, 0, math.max(v.Y / 2, 56 + H * FitScale() / 2)) -- nằm dưới viên thuốc, không bị che
+Main.Position = UDim2.new(0.5, 0, 0, math.max(v.Y / 2, 57 + H * FitScale() / 2)) -- nằm dưới viên thuốc, không bị che
 end
 for _, fit in ipairs(fits) do fit() end
 end
@@ -482,17 +505,19 @@ table.insert(fits, fn)
 fn()
 end
 -- ===== Thông báo =====
-local touch = UserInputService.TouchEnabled
-local Notes = New("Frame", Gui, { AnchorPoint = Vector2.new(1, 1), Size = UDim2.fromOffset(260, 300), BackgroundTransparency = 1 })
+local Notes = New("Frame", Gui, { AnchorPoint = Vector2.new(1, 1), Size = UDim2.fromOffset(268, 300), BackgroundTransparency = 1 })
 Fit(function() -- điện thoại thì nằm phía trên nút nhảy, không che nó
 local v = View()
 Notes.Position = UDim2.new(1, -14, 1, not touch and -14 or math.min(v.X, v.Y) <= 500 and -100 or -220)
 end)
 New("UIListLayout", Notes, {
-Padding = UDim.new(0, 6), VerticalAlignment = Enum.VerticalAlignment.Bottom, HorizontalAlignment = Enum.HorizontalAlignment.Right,
+Padding = UDim.new(0, 7), VerticalAlignment = Enum.VerticalAlignment.Bottom, HorizontalAlignment = Enum.HorizontalAlignment.Right,
 SortOrder = Enum.SortOrder.LayoutOrder,
 })
-local COLORS = { error = Color3.fromRGB(232, 92, 92), warning = Color3.fromRGB(236, 190, 80), success = Color3.fromRGB(110, 200, 120) }
+local KINDS = {
+error = { "circle-x", Color3.fromRGB(240, 100, 100) }, warning = { "triangle-alert", Color3.fromRGB(240, 196, 88) },
+success = { "check", Color3.fromRGB(118, 214, 132) }, info = { "info", Theme.Text },
+}
 local notes, noteN = {}, 0
 function Window:Notify(o)
 local title, content = tostring(o.Title or "Thông báo"), tostring(o.Content or "")
@@ -501,40 +526,44 @@ for _, n in ipairs(notes) do
 if n.key == key then n.till = os.clock() + hold return end -- đang hiện sẵn thì chỉ giữ lâu thêm
 end
 noteN = noteN + 1
-local card = New("Frame", Notes, { BackgroundColor3 = Theme.Panel, BackgroundTransparency = 1, LayoutOrder = noteN })
-Corner(card, 10)
+local kind = KINDS[o.Type] or KINDS.info
+local slot = New("Frame", Notes, { BackgroundTransparency = 1, LayoutOrder = noteN })
+local card = New("Frame", slot, { Size = UDim2.fromScale(1, 1), Position = UDim2.fromOffset(24, 0), BackgroundColor3 = Theme.Panel, BackgroundTransparency = 1 })
+Corner(card, 12)
 local edge = Stroke(card, 1)
-local bar = New("Frame", card, {
-Position = UDim2.fromOffset(6, 9), Size = UDim2.new(0, 3, 1, -18), BackgroundColor3 = COLORS[o.Type] or WHITE, BackgroundTransparency = 1,
-})
-Corner(bar)
+local icon = Icon(card, kind[1], 18, { AnchorPoint = Vector2.new(0, 0), Position = UDim2.fromOffset(12, 11), ImageColor3 = kind[2], ImageTransparency = 1 })
 local head = Label(card, {
-Text = title, Font = BOLD, Position = UDim2.fromOffset(17, 8), Size = UDim2.new(1, -28, 0, 15), TextTransparency = 1, TextTruncate = Enum.TextTruncate.AtEnd,
+Text = title, Font = BOLD, Position = UDim2.fromOffset(40, 9), Size = UDim2.new(1, -52, 0, 16), TextTransparency = 1, TextTruncate = Enum.TextTruncate.AtEnd,
 })
 local text = Label(card, {
-Text = content, TextSize = 12, TextColor3 = Theme.Sub, Position = UDim2.fromOffset(17, 26), Size = UDim2.new(1, -28, 1, -32),
+Text = content, TextSize = 13, TextColor3 = Theme.Sub, Position = UDim2.fromOffset(40, 28), Size = UDim2.new(1, -52, 1, -36),
 TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, TextTransparency = 1,
 })
-local ok, size = pcall(function() return TextService:GetTextSize(text.Text, 12, MEDIUM, Vector2.new(230, 1000)) end)
-card.Size = UDim2.fromOffset(260, 36 + math.max(14, ok and size.Y or 28))
+local ok, size = pcall(function() return TextService:GetTextSize(text.Text, 13, MEDIUM, Vector2.new(214, 1000)) end)
+slot.Size = UDim2.fromOffset(268, 40 + math.max(13, ok and size.Y or 28))
 local function Fading(on)
-Tween(card, { BackgroundTransparency = on and 0.06 or 1 })
-Tween(edge, { Transparency = on and 0.85 or 1 })
-Tween(bar, { BackgroundTransparency = on and 0 or 1 })
-Tween(head, { TextTransparency = on and 0 or 1 })
-Tween(text, { TextTransparency = on and 0 or 1 })
+local t = on and 0 or 1
+Tween(card, { Position = UDim2.fromOffset(on and 0 or 24, 0), BackgroundTransparency = t }, GLIDE)
+Tween(edge, { Transparency = on and 0.82 or 1 })
+Tween(icon, { ImageTransparency = t })
+Tween(head, { TextTransparency = t })
+Tween(text, { TextTransparency = t })
 end
 Fading(true)
-local note = { key = key, till = os.clock() + hold }
+local note = { key = key, till = os.clock() + hold, tall = slot.Size.Y.Offset + 7 }
 table.insert(notes, note)
-if #notes > (touch and 3 or 4) then notes[1].till = 0 end -- nhiều quá thì bỏ cái cũ nhất
+local room = View().Y + Notes.Position.Y.Offset
+for i = #notes, 1, -1 do -- nhiều quá hoặc hết chỗ thì bỏ cái cũ
+room = room - notes[i].tall
+if i < #notes and (room < 0 or #notes - i >= (touch and 3 or 4)) then notes[i].till = 0 end
+end
 task.spawn(function()
 while os.clock() < note.till do task.wait(0.1) end
 local at = table.find(notes, note)
 if at then table.remove(notes, at) end
 Fading(false)
-task.wait(0.2)
-card:Destroy()
+task.wait(0.25)
+slot:Destroy()
 end)
 end
 -- ===== Đóng / mở =====
@@ -549,14 +578,14 @@ local id = flip
 self.CloseList()
 Main.Visible, Fade.Visible = true, true
 if v then
-Scale.Scale, Fade.BackgroundTransparency = 0.85 * FitScale(), 0.4
-Tween(Scale, { Scale = FitScale() }, BOUNCE)
-Tween(Fade, { BackgroundTransparency = 1 })
+Scale.Scale, Fade.BackgroundTransparency = 0.9 * FitScale(), 0.35
+Tween(Scale, { Scale = FitScale() }, GLIDE)
+Tween(Fade, { BackgroundTransparency = 1 }, GLIDE)
 else
-Tween(Scale, { Scale = 0.85 * FitScale() }, LEAVE)
+Tween(Scale, { Scale = 0.92 * FitScale() }, LEAVE)
 Tween(Fade, { BackgroundTransparency = 0.35 }, LEAVE)
 end
-task.delay(v and 0.22 or 0.14, function()
+task.delay(v and 0.34 or 0.15, function()
 if flip ~= id or self.Destroyed then return end
 Main.Visible, Fade.Visible, Fade.BackgroundTransparency = v, false, 1
 end)
@@ -577,8 +606,8 @@ function Window:SetTransparency(v)
 Opacity = math.clamp(1 - v, 0.05, 1)
 for o, k in pairs(Glasses) do Glass(o, k) end
 end
-TopButton("–", -46, Color3.fromRGB(70, 70, 76), function() Window:Toggle(false) end)
-TopButton("×", -10, Color3.fromRGB(214, 66, 76), opts.OnClose)
+TopButton("minus", "–", -48, Color3.fromRGB(72, 72, 80), function() Window:Toggle(false) end)
+TopButton("x", "×", -10, Color3.fromRGB(214, 66, 76), opts.OnClose)
 table.insert(Conns, UserInputService.InputChanged:Connect(function(i)
 local move = Drags[i.UserInputType == Enum.UserInputType.Touch and i or i.UserInputType == Enum.UserInputType.MouseMovement and "mouse" or 0]
 if move then move(i.Position) end
@@ -597,18 +626,11 @@ local dark, light = Color3.fromRGB(38, 38, 44), Color3.fromRGB(56, 56, 62)
 New("UIGradient", pill, { Color = ColorSequence.new({
 ColorSequenceKeypoint.new(0, light), ColorSequenceKeypoint.new(0.5, dark), ColorSequenceKeypoint.new(1, light),
 }) })
-New("UIGradient", Stroke(pill, 0, 1.5), { Transparency = NumberSequence.new({
-NumberSequenceKeypoint.new(0, 0.25), NumberSequenceKeypoint.new(0.5, 0.7), NumberSequenceKeypoint.new(1, 0.25),
-}) })
-local logo = LoadLogo()
-if logo then
-Corner(New("ImageLabel", pill, {
-Size = UDim2.fromOffset(28, 28), AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 6, 0.5, 0), BackgroundTransparency = 1, Image = logo,
-}), 7)
-end
+New("UIGradient", Stroke(pill, 0, 1.5), { Transparency = Steps(NumberSequence, { 0, 0.25, 0.5, 0.7, 1, 0.25 }) })
+if ART then Corner(Art(pill, 148, 240, 96, 96, { Size = UDim2.fromOffset(28, 28), AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 6, 0.5, 0) }), 7) end
 Label(pill, { Text = opts.Name, raw = true, Font = BOLD, TextSize = 15, TextColor3 = WHITE, Position = UDim2.fromOffset(42, 0), Size = UDim2.new(0, 110, 1, 0) })
 local stat = Label(pill, {
-Text = "-- fps · --ms", raw = true, Font = Enum.Font.Code, TextSize = 14, TextColor3 = Color3.fromRGB(235, 235, 235),
+Text = "-- fps · --ms", raw = true, TextSize = 13, TextColor3 = Color3.fromRGB(214, 214, 221),
 TextXAlignment = Enum.TextXAlignment.Right, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -40, 0, 0), Size = UDim2.new(0, 130, 1, 0),
 })
 Window.Arrow = Chevron(pill, -22, Color3.fromRGB(210, 210, 215))
@@ -648,16 +670,18 @@ end
 -- ===== Bảng chọn, dùng chung cho mọi ô chọn =====
 local OpenList
 do
-local LINE, STEP, PANEL_W = 30, 34, 200
-local list, back, panel, size, scroll, search, filling
+local LINE = touch and 34 or 30
+local STEP, PANEL_W = LINE + 2, 210
+local list, back, panel, size, scroll, search, finder, filling
 local lines = {}
-local function Mark(l) -- mục đang chọn có vạch trắng nhỏ ở mép trái
+local function Mark(l) -- mục đang chọn có vạch kim loại nhỏ ở mép trái
 local on = list.has(l.value)
 if on and not l.bar then
-l.bar = New("Frame", l.button, { Position = UDim2.new(0, -16, 0.5, -8), Size = UDim2.fromOffset(3, 16), BackgroundColor3 = WHITE })
-Corner(l.bar, 2)
+l.bar = New("Frame", l.button, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, -14, 0.5, 0), Size = UDim2.fromOffset(3, 18), BackgroundColor3 = WHITE })
+Corner(l.bar)
 end
 if l.bar then l.bar.Visible = on end
+l.button.TextColor3 = on and WHITE or Theme.Sub
 end
 local function Matches(v)
 local word = string.lower((search.Text:gsub("^%s+", ""):gsub("%s+$", "")))
@@ -670,12 +694,12 @@ for i, v in ipairs(options) do
 local l = lines[i]
 if not l then
 l = { button = New("TextButton", scroll, {
-Size = UDim2.new(1, -5, 0, LINE), BackgroundColor3 = WHITE, AutoButtonColor = false, LayoutOrder = i,
-Font = MEDIUM, TextSize = 13, TextColor3 = Theme.Text, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
+Size = UDim2.new(1, -5, 0, LINE), BackgroundColor3 = WHITE, BackgroundTransparency = 1, AutoButtonColor = false, LayoutOrder = i,
+Font = MEDIUM, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
 }) }
 Corner(l.button, 8)
-New("UIPadding", l.button, { PaddingLeft = UDim.new(0, 16), PaddingRight = UDim.new(0, 8) })
-Hover(l.button, l.button, "BackgroundTransparency", 0.89, 0.94)
+New("UIPadding", l.button, { PaddingLeft = UDim.new(0, 18), PaddingRight = UDim.new(0, 8) })
+Hover(l.button, l.button, "BackgroundTransparency", 0.93, 1)
 l.button.MouseButton1Click:Connect(function()
 local now = list
 if not now then return end
@@ -686,7 +710,6 @@ end)
 lines[i] = l
 end
 l.value, l.button.Text, l.button.Visible = v, Translate(tostring(v)), Matches(v)
-l.button.BackgroundTransparency = 0.94
 Mark(l)
 if i % 40 == 0 then
 task.wait()
@@ -698,6 +721,7 @@ end
 function Window.CloseList()
 if not list then return end
 Tween(list.arrow, { Rotation = 0 }, BOUNCE)
+Tween(list.edge, { Transparency = 0.86 })
 list, filling = nil, nil
 back.Visible, panel.Visible = false, false
 end
@@ -708,18 +732,20 @@ local function Build()
 back = Button(Main, { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 49, Visible = false })
 back.MouseButton1Click:Connect(Window.CloseList)
 panel = New("Frame", Main, { AnchorPoint = Vector2.new(1, 0), BackgroundColor3 = Theme.Panel, ZIndex = 50, Visible = false, Active = true })
-Corner(panel, 12)
-Stroke(panel, 0.82)
+Corner(panel, 13)
+Rim(panel, 0.62, 0.88)
+Shadow(panel, 0.8)
 size = New("UIScale", panel)
-search = New("TextBox", panel, {
-Position = UDim2.fromOffset(6, 6), Size = UDim2.new(1, -12, 0, LINE), BackgroundColor3 = Theme.Field, Text = "", PlaceholderText = "Tìm cá...",
-PlaceholderColor3 = Theme.Sub, TextColor3 = Theme.Text, TextSize = 13, Font = MEDIUM, ClearTextOnFocus = false, TextXAlignment = Enum.TextXAlignment.Left,
+finder = New("Frame", panel, { Position = UDim2.fromOffset(6, 6), Size = UDim2.new(1, -12, 0, LINE), BackgroundColor3 = WHITE, BackgroundTransparency = 0.92 })
+Corner(finder, 8)
+Icon(finder, "search", 14, { Position = UDim2.new(0, 10, 0.5, 0), ImageColor3 = Theme.Sub })
+search = New("TextBox", finder, {
+Position = UDim2.fromOffset(ART and 32 or 10, 0), Size = UDim2.new(1, ART and -40 or -20, 1, 0), BackgroundTransparency = 1, Text = "", PlaceholderText = "Tìm cá...",
+PlaceholderColor3 = Theme.Sub, TextColor3 = Theme.Text, TextSize = 14, Font = MEDIUM, ClearTextOnFocus = false, TextXAlignment = Enum.TextXAlignment.Left,
 })
-New("UIPadding", search, { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) })
 Track(search, "PlaceholderText")
-Corner(search, 8)
 scroll = New("ScrollingFrame", panel, {
-BackgroundTransparency = 1, ScrollBarThickness = 2, ScrollBarImageColor3 = WHITE, ScrollBarImageTransparency = 0.5,
+BackgroundTransparency = 1, ScrollBarThickness = 2, ScrollBarImageColor3 = WHITE, ScrollBarImageTransparency = 0.6,
 ScrollingDirection = Enum.ScrollingDirection.Y, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
 })
 New("UIListLayout", scroll, { Padding = UDim.new(0, STEP - LINE), SortOrder = Enum.SortOrder.LayoutOrder })
@@ -731,78 +757,94 @@ end
 scroll.CanvasPosition = Vector2.zero
 end)
 end
-function OpenList(l) -- l = { box, arrow, options, has, pick, multi, search }
+function OpenList(l) -- l = { box, edge, arrow, options, has, pick, multi, search }
 if not back then Build() end
 Window.CloseList()
 search.Text = ""
 list = l
-search.Visible = l.search == true
+finder.Visible = l.search == true
 local head, sc = l.search and LINE + 4 or 0, Scale.Scale
-local bottom = (l.box.AbsolutePosition.Y + l.box.AbsoluteSize.Y - Main.AbsolutePosition.Y) / sc
-local top = (l.box.AbsolutePosition.Y - Main.AbsolutePosition.Y) / sc
-local right = (l.box.AbsolutePosition.X + l.box.AbsoluteSize.X - Main.AbsolutePosition.X) / sc
+local at, main = l.box.AbsolutePosition, Main.AbsolutePosition
+local top = (at.Y - main.Y) / sc
+local bottom, right = top + l.box.AbsoluteSize.Y / sc, (at.X - main.X + l.box.AbsoluteSize.X) / sc
 local below, above = H - bottom - 12, top - 12
-local want = math.max(1, math.min(#l.options(), 6)) * STEP + 8 + head
+local want = math.max(1, math.min(#l.options(), 6)) * STEP + 10 + head
 local up = want > below and above > below -- bên dưới không đủ chỗ thì mở lên trên
 panel.AnchorPoint = Vector2.new(1, up and 1 or 0)
 panel.Position = UDim2.fromOffset(math.max(right, PANEL_W + 6), up and top - 6 or bottom + 6)
 panel.Size = UDim2.fromOffset(PANEL_W, math.min(want, up and above or below))
 scroll.Position, scroll.Size = UDim2.fromOffset(6, 6 + head), UDim2.new(1, -9, 1, -12 - head)
 scroll.CanvasPosition = Vector2.zero
-size.Scale = 0.94
+size.Scale = 0.92
 back.Visible, panel.Visible = true, true
-Tween(size, { Scale = 1 }, BOUNCE)
+Tween(size, { Scale = 1 }, GLIDE)
 Tween(l.arrow, { Rotation = 180 }, BOUNCE)
+Tween(l.edge, { Transparency = 0.45 })
 task.spawn(Fill)
 end
 end
 -- ===== Các mục =====
-local tabN = 0
-function Window:CreateTab(name)
+local tabN, TAB = 0, 32
+function Window:CreateTab(name, icon)
 local Tab = {}
 tabN = tabN + 1
-local button = Button(Side, { Size = UDim2.new(1, 0, 0, 30), BackgroundColor3 = WHITE, BackgroundTransparency = 1, LayoutOrder = tabN })
-Corner(button, 9)
+local mid = 5 + (tabN - 0.5) * TAB
+Side.CanvasSize = UDim2.fromOffset(0, 10 + tabN * TAB)
+local button = Button(Side, { Position = UDim2.fromOffset(5, mid - TAB / 2), Size = UDim2.new(1, -10, 0, TAB), BackgroundTransparency = 1, ZIndex = 2 })
+local mark = icon and ART and Icon(button, icon, 16, { Position = UDim2.new(0, 8, 0.5, 0), ImageColor3 = Theme.Sub })
 local title = Label(button, {
-Text = name, TextColor3 = Theme.Sub, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -13, 1, 0),
+Text = name, TextColor3 = Theme.Sub, TextSize = 13, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(mark and 31 or 10, 0), Size = UDim2.new(1, mark and -33 or -13, 1, 0),
 })
-Fit(function() title.TextSize = wide and 13 or 12 end)
+local function Tint(color)
+Tween(title, { TextColor3 = color })
+if mark then Tween(mark, { ImageColor3 = color }) end
+end
 local Page = New("ScrollingFrame", Content, {
 Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, ScrollBarThickness = 2, ScrollBarImageColor3 = WHITE,
-ScrollBarImageTransparency = 0.6, ScrollingDirection = Enum.ScrollingDirection.Y, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
+ScrollBarImageTransparency = 0.7, ScrollingDirection = Enum.ScrollingDirection.Y, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
 })
-New("UIListLayout", Page, { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder })
+New("UIListLayout", Page, { Padding = UDim.new(0, 7), SortOrder = Enum.SortOrder.LayoutOrder })
 New("UIPadding", Page, {
-PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 6), PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10),
+PaddingTop = UDim.new(0, 2), PaddingBottom = UDim.new(0, 6), PaddingLeft = UDim.new(0, 11), PaddingRight = UDim.new(0, 9),
 })
+local function Scrolled() Edge.BackgroundTransparency = Page.CanvasPosition.Y > 4 and 0.88 or 1 end -- cuộn xuống thì hiện vạch ngăn dưới tên mục
+Page:GetPropertyChangedSignal("CanvasPosition"):Connect(Scrolled)
 function Tab.Shown() return Window.Visible and Page.Visible and not Window.Destroyed end
 local function Active(on)
 Page.Visible = on
-Tween(button, { BackgroundTransparency = on and 0 or 1 })
-Tween(title, { TextColor3 = on and Theme.Dark or Theme.Sub })
 title.Font = on and BOLD or MEDIUM
+Tint(on and Theme.Dark or Theme.Sub)
 end
 function Tab.Select()
 if Window.Tab == Tab then return end
 Window.CloseList()
-if Window.Tab then Window.Tab.Active(false) end
+if Window.Tab then
+Window.Tab.Active(false)
+local far = math.abs(mid - Plate.Position.Y.Offset) -- ô trắng trượt tới mục mới, đi càng xa càng dãn ra
+Plate.Size = UDim2.new(1, -10 - math.min(far * 0.05, 8), 0, TAB - 2 + math.min(far * 0.3, 24))
+Tween(Plate, { Position = UDim2.new(0.5, 0, 0, mid), Size = UDim2.new(1, -10, 0, TAB - 2) }, GLIDE)
+else
+Plate.Position, Plate.Size = UDim2.new(0.5, 0, 0, mid), UDim2.new(1, -10, 0, TAB - 2)
+end
 Window.Tab = Tab
 Active(true)
 TabName.Text = name
-Page.Position = UDim2.fromOffset(0, 8)
-Tween(Page, { Position = UDim2.new() })
+Scrolled()
+Page.Position = UDim2.fromOffset(14, 0)
+Tween(Page, { Position = UDim2.new() }, GLIDE)
 -- kéo danh sách mục cho nút vừa chọn nằm trọn trong khung
-local y, h = Side.CanvasPosition.Y, Side.AbsoluteSize.Y
-local at = button.AbsolutePosition.Y - Side.AbsolutePosition.Y + y
-if at - 5 < y then y = at - 5 elseif at + button.AbsoluteSize.Y + 5 > y + h then y = at + button.AbsoluteSize.Y + 5 - h end
-Tween(Side, { CanvasPosition = Vector2.new(0, math.max(0, y)) })
+local y, h = Side.CanvasPosition.Y, Side.AbsoluteSize.Y / Scale.Scale
+if mid - TAB < y then y = mid - TAB elseif mid + TAB > y + h then y = mid + TAB - h end
+Tween(Side, { CanvasPosition = Vector2.new(0, math.max(0, y)) }, GLIDE)
 end
 Tab.Active = Active
 button.MouseButton1Click:Connect(Tab.Select)
-button.MouseEnter:Connect(function() if Window.Tab ~= Tab then Tween(button, { BackgroundTransparency = 0.92 }) end end)
-button.MouseLeave:Connect(function() if Window.Tab ~= Tab then Tween(button, { BackgroundTransparency = 1 }) end end)
+if MOUSE then
+button.MouseEnter:Connect(function() if Window.Tab ~= Tab then Tint(WHITE) end end)
+button.MouseLeave:Connect(function() if Window.Tab ~= Tab then Tint(Theme.Sub) end end)
+end
 if not Window.Tab then Tab.Select() end
--- mỗi nhóm là một khung bo góc, các hàng bên trong cách nhau bằng một vạch mảnh
+-- mỗi nhóm là một khung khắc chìm vào kính, các hàng cách nhau bằng một vạch mảnh
 local order, card, rows = 0, nil, 0
 local function Put(o)
 order = order + 1
@@ -812,9 +854,9 @@ end
 local function Card(where, props)
 props.BackgroundColor3 = Theme.Card
 local c = New("Frame", where, props)
-Corner(c, 11)
-Glass(c, 0.85)
-Stroke(c, 0.92)
+Corner(c, 12)
+Glass(c, 0.72)
+Rim(c, 0.95, 0.86)
 return c
 end
 local function Row(height, press)
@@ -826,26 +868,30 @@ rows = rows + 1
 local r = press and Button(card, {}) or New("Frame", card)
 r.Size, r.BackgroundColor3, r.BackgroundTransparency, r.LayoutOrder = UDim2.new(1, 0, 0, height), WHITE, 1, rows
 if rows > 1 then
-New("Frame", r, { Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -24, 0, 1), BackgroundColor3 = WHITE, BackgroundTransparency = 0.93 })
+New("Frame", r, { Position = UDim2.fromOffset(13, 0), Size = UDim2.new(1, -26, 0, 1), BackgroundColor3 = WHITE, BackgroundTransparency = 0.93 })
 end
 if press then
-Corner(r, 9)
+Corner(r, 12)
 Hover(r, r, "BackgroundTransparency", 0.95, 1)
+r.MouseButton1Click:Connect(function() -- nháy nhẹ cả hàng cho biết đã bấm trúng
+r.BackgroundTransparency = 0.88
+Tween(r, { BackgroundTransparency = 1 }, Ease(0.4, "Quad"))
+end)
 end
 return r
 end
 local function Name(r, text, right) -- tên dài quá thì tự xuống dòng
 return Label(r, {
-Text = text, Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -right - 24, 1, 0), TextWrapped = true, TextTruncate = Enum.TextTruncate.AtEnd,
+Text = text, Position = UDim2.fromOffset(13, 0), Size = UDim2.new(1, -right - 26, 1, 0), TextWrapped = true, TextTruncate = Enum.TextTruncate.AtEnd,
 })
 end
 local function Field(class, r, width, props) -- ô bấm / ô nhập ở bên phải hàng
 props.AnchorPoint, props.Position = Vector2.new(1, 0.5), UDim2.new(1, -10, 0.5, 0)
 props.BackgroundColor3, props.BackgroundTransparency = WHITE, 0.92
 local f = New(class, r, props)
-Corner(f, 8)
+Corner(f, 9)
 local edge = Stroke(f, 0.86)
-Fit(function() f.Size = UDim2.fromOffset(math.min(width, math.floor(rowW * 0.46)), 26) end)
+Fit(function() f.Size = UDim2.fromOffset(math.min(width, math.floor(rowW * 0.46)), 27) end)
 return f, edge
 end
 local function Element(o, el)
@@ -857,44 +903,73 @@ if fn then task.spawn(fn, ...) end
 end
 function Tab:CreateSection(text)
 card = nil
-Put(Label(Page, { Text = text, Font = BOLD, TextSize = 12, TextColor3 = Theme.Sub, Size = UDim2.new(1, 0, 0, 22), TextYAlignment = Enum.TextYAlignment.Bottom }))
+if text == name then return end -- trùng tên mục thì khỏi lặp lại
+local head = Put(New("Frame", Page, { Size = UDim2.new(1, 0, 0, 22), BackgroundTransparency = 1 }))
+if ART then Star(head, { Position = UDim2.fromOffset(2, 8), Size = UDim2.fromOffset(10, 10), ImageColor3 = Color3.fromRGB(206, 206, 214) }) end
+Label(head, { Text = text, Font = BOLD, TextSize = 13, TextColor3 = Theme.Sub, Position = UDim2.fromOffset(ART and 17 or 2, 2), Size = UDim2.new(1, -20, 1, 0) })
 end
 function Tab:AddLabel(text) -- dòng trạng thái
-local l = Name(Row(34), text, 0)
-l.TextSize, l.TextColor3 = 12, Theme.Sub
+local l = Name(Row(ROW - 2), text, 0)
+l.TextSize, l.TextColor3 = 13, Theme.Sub
 return { Set = function(_, t) l.Text = t end }
 end
 function Tab:CreateParagraph(o)
 local r = Row(0)
 r.AutomaticSize = Enum.AutomaticSize.Y
-New("UIPadding", r, { PaddingTop = UDim.new(0, 9), PaddingBottom = UDim.new(0, 9), PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12) })
-New("UIListLayout", r, { Padding = UDim.new(0, 3), SortOrder = Enum.SortOrder.LayoutOrder })
+New("UIPadding", r, { PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10), PaddingLeft = UDim.new(0, 13), PaddingRight = UDim.new(0, 13) })
+New("UIListLayout", r, { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder })
 Label(r, { Text = o.Title, Font = BOLD, Size = UDim2.new(1, 0, 0, 16), LayoutOrder = 1 })
 Label(r, {
-Text = o.Content, TextSize = 12, TextColor3 = Theme.Sub, TextWrapped = true, LayoutOrder = 2,
+Text = o.Content, TextSize = 13, TextColor3 = Theme.Sub, TextWrapped = true, LayoutOrder = 2,
 Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
 })
 end
-function Tab:CreateButton(o)
-local r = Row(36, true)
-Name(r, o.Name, 64)
-local pill = New("Frame", r, {
-AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), BackgroundColor3 = WHITE, BackgroundTransparency = 0.9,
-})
+local function Press(parent, text, props) -- nút chữ ở cuối hàng, bấm vào thì sáng trắng rồi dịu lại
+props.BackgroundColor3, props.BackgroundTransparency = WHITE, 0.9
+local pill = New("Frame", parent, props)
 Corner(pill, 8)
 Stroke(pill, 0.84)
-local text = Label(pill, { Text = "Chạy", Font = BOLD, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1) })
-Fit(function() pill.Size = UDim2.fromOffset(TextWidth(text.Text, 12, BOLD) + 26, 24) end)
+local label = Label(pill, { Text = text, Font = BOLD, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1) })
+Fit(function() pill.Size = UDim2.fromOffset(TextWidth(label.Text, 12, BOLD) + 26, 24) end)
+return function()
+pill.BackgroundTransparency, label.TextColor3 = 0, Theme.Dark
+Tween(pill, { BackgroundTransparency = 0.9 }, Ease(0.35, "Quad"))
+Tween(label, { TextColor3 = Theme.Text }, Ease(0.35, "Quad"))
+end
+end
+function Tab:CreateBanner(o) -- khung chào ở Trang chủ: logo lớn, tên hub, một nút
+card = nil
+local r = Row(68, true)
+local logo = Logo(r, 62, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 10, 0.5, 2) })
+local title = Label(r, { Text = o.Title, raw = true, Font = BOLD, TextSize = 21, TextColor3 = WHITE })
+Metal(title, 80)
+local text = Label(r, { Text = o.Content, TextSize = 13, TextColor3 = Theme.Sub, TextTruncate = Enum.TextTruncate.AtEnd })
+Fit(function() -- điện thoại thì khung thấp lại, để đủ 12 chỉ số bên dưới nằm gọn một màn hình
+local low = H < 400
+r.Size = UDim2.new(1, 0, 0, low and 58 or 68)
+local side = not ART and -6 or rowW < 360 and 46 or low and 56 or 62
+logo.Size = UDim2.fromOffset(math.max(side, 0), math.max(side, 0))
+title.Position, title.Size = UDim2.new(0, side + 19, 0.5, -20), UDim2.new(1, -side - 116, 0, 22)
+text.Position, text.Size = UDim2.new(0, side + 19, 0.5, 4), UDim2.new(1, -side - 116, 0, 15)
+end)
+local flash = Press(r, o.Button, { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -13, 0.5, 0) })
 r.MouseButton1Click:Connect(function()
-pill.BackgroundTransparency, text.TextColor3 = 0, Theme.Dark
-Tween(pill, { BackgroundTransparency = 0.9 }, TweenInfo.new(0.35))
-Tween(text, { TextColor3 = Theme.Text }, TweenInfo.new(0.35))
+flash()
+Run(o.Callback)
+end)
+end
+function Tab:CreateButton(o)
+local r = Row(ROW, true)
+Name(r, o.Name, 64)
+local flash = Press(r, "Chạy", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0) })
+r.MouseButton1Click:Connect(function()
+flash()
 Run(o.Callback)
 end)
 end
 function Tab:CreateToggle(o)
 local on = o.CurrentValue == true
-local r = Row(36, true)
+local r = Row(ROW, true)
 Name(r, o.Name, 38)
 local pill = New("Frame", r, { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -12, 0.5, 0), Size = UDim2.fromOffset(36, 20) })
 Corner(pill)
@@ -927,7 +1002,7 @@ function Tab:CreateSlider(o)
 local min, max, step = o.Range[1], o.Range[2], o.Increment
 local value = math.clamp(tonumber(o.CurrentValue) or min, min, max)
 local function Short(v) return tostring(math.floor(v * 1000 + 0.5) / 1000) end
-local r = Row(36)
+local r = Row(ROW)
 local name = Name(r, o.Name, 0)
 -- ô số: dài ngắn theo con số, bấm vào để gõ
 local box = Button(r, { AnchorPoint = Vector2.new(1, 0.5), BackgroundColor3 = Theme.Field })
@@ -935,10 +1010,10 @@ Corner(box)
 local edge = Stroke(box, 0.82)
 Hover(box, edge, "Transparency", 0.45, 0.82)
 local number = Label(box, {
-Text = "", raw = true, RichText = true, Font = BOLD, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1),
+Text = "", raw = true, RichText = true, Font = BOLD, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1),
 })
 local typing = New("TextBox", r, {
-AnchorPoint = Vector2.new(1, 0.5), BackgroundColor3 = Theme.Field, Font = BOLD, TextSize = 11, TextColor3 = Theme.Text, Text = "",
+AnchorPoint = Vector2.new(1, 0.5), BackgroundColor3 = Theme.Field, Font = BOLD, TextSize = 12, TextColor3 = Theme.Text, Text = "",
 ClearTextOnFocus = false, Visible = false, ZIndex = 3,
 })
 Corner(typing)
@@ -949,22 +1024,22 @@ local fill = New("Frame", track, { BackgroundColor3 = WHITE })
 Corner(fill)
 local knob = New("Frame", track, { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(12, 12), BackgroundColor3 = WHITE })
 Corner(knob)
-local hit = New("Frame", track, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, 14, 0, 30), BackgroundTransparency = 1 })
+local hit = New("Frame", track, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, 14, 0, 32), BackgroundTransparency = 1 })
 local function Draw()
 local a = (value - min) / (max - min)
 fill.Size, knob.Position = UDim2.fromScale(a, 1), UDim2.fromScale(a, 0.5)
 local unit = o.Suffix and Translate(o.Suffix)
 number.Text = Short(value) .. (unit and ' <font color="#A0A0A8">' .. unit .. "</font>" or "")
-local w = math.max(26, TextWidth(Short(value) .. (unit and " " .. unit or ""), 11, BOLD) + 16)
-box.Size, typing.Size = UDim2.fromOffset(w, 20), UDim2.fromOffset(math.max(w, 44), 20)
+local w = math.max(28, TextWidth(Short(value) .. (unit and " " .. unit or ""), 12, BOLD) + 17)
+box.Size, typing.Size = UDim2.fromOffset(w, 20), UDim2.fromOffset(math.max(w, 46), 20)
 end
 Fit(function() -- màn hình hẹp: thanh kéo xuống dòng dưới cho dài, dễ chỉnh bằng ngón tay
 local two = rowW < 420
-r.Size = UDim2.new(1, 0, 0, two and 52 or 36)
-name.Size = UDim2.new(1, two and -96 or -250, 0, two and 34 or 36)
-track.Position = two and UDim2.new(1, -14, 0, 40) or UDim2.new(1, -14, 0.5, 0)
-track.Size = two and UDim2.new(1, -28, 0, 5) or UDim2.fromOffset(140, 5)
-local at = two and UDim2.new(1, -12, 0, 17) or UDim2.new(1, -168, 0.5, 0)
+r.Size = UDim2.new(1, 0, 0, two and 56 or ROW)
+name.Size = UDim2.new(1, two and -96 or -254, 0, two and 36 or ROW)
+track.Position = two and UDim2.new(1, -15, 0, 42) or UDim2.new(1, -15, 0.5, 0)
+track.Size = two and UDim2.new(1, -30, 0, 5) or UDim2.fromOffset(142, 5)
+local at = two and UDim2.new(1, -12, 0, 18) or UDim2.new(1, -170, 0.5, 0)
 box.Position, typing.Position = at, at
 Draw()
 end)
@@ -1014,12 +1089,12 @@ return Element(o, el)
 end
 function Tab:CreateDropdown(o)
 local options, multi, chosen, current = o.Options, o.MultipleOptions == true, {}, nil
-local r = Row(36)
-local box = Field("TextButton", r, 170, { Text = "", AutoButtonColor = false })
+local r = Row(ROW)
+local box, edge = Field("TextButton", r, 172, { Text = "", AutoButtonColor = false })
 local name = Name(r, o.Name, 0)
-Fit(function() name.Size = UDim2.new(1, -box.Size.X.Offset - 30, 1, 0) end)
+Fit(function() name.Size = UDim2.new(1, -box.Size.X.Offset - 32, 1, 0) end)
 Hover(box, box, "BackgroundTransparency", 0.86, 0.92)
-local text = Label(box, { Text = "", TextSize = 12, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -32, 1, 0) })
+local text = Label(box, { Text = "", TextSize = 13, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(11, 0), Size = UDim2.new(1, -34, 1, 0) })
 local el, list = {}, nil
 function el:Get()
 if not multi then return current end
@@ -1037,6 +1112,7 @@ for i, x in ipairs(v) do names[i] = tostring(x) end
 v = #names > 0 and table.concat(names, ", ") or nil
 end
 text.Text = v ~= nil and tostring(v) or "Chọn..."
+text.TextColor3 = v ~= nil and Theme.Text or Theme.Sub
 end
 local function Take(v)
 if multi then
@@ -1047,7 +1123,7 @@ current = v
 end
 end
 list = {
-box = box, arrow = Chevron(box, -14, Color3.fromRGB(190, 190, 196)), multi = multi, search = o.Search,
+box = box, edge = edge, arrow = Chevron(box, -15, Color3.fromRGB(190, 190, 198)), multi = multi, search = o.Search,
 options = function() return options end,
 has = function(v)
 if multi then return chosen[v] == true end
@@ -1086,16 +1162,16 @@ box.MouseButton1Click:Connect(function() OpenList(list) end)
 return Element(o, el)
 end
 function Tab:CreateInput(o)
-local r = Row(36)
-local box, edge = Field("TextBox", r, 170, {
-Font = MEDIUM, TextSize = 12, TextColor3 = Theme.Text, PlaceholderText = o.PlaceholderText or "", PlaceholderColor3 = Theme.Sub, ClearTextOnFocus = false,
+local r = Row(ROW)
+local box, edge = Field("TextBox", r, 172, {
+Font = MEDIUM, TextSize = 13, TextColor3 = Theme.Text, PlaceholderText = o.PlaceholderText or "", PlaceholderColor3 = Theme.Sub, ClearTextOnFocus = false,
 ClipsDescendants = true, TextXAlignment = Enum.TextXAlignment.Left, Text = tostring(o.CurrentValue or ""),
 })
 Track(box, "PlaceholderText")
-New("UIPadding", box, { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 8) })
+New("UIPadding", box, { PaddingLeft = UDim.new(0, 11), PaddingRight = UDim.new(0, 8) })
 local name = Name(r, o.Name, 0)
-Fit(function() name.Size = UDim2.new(1, -box.Size.X.Offset - 30, 1, 0) end)
-box.Focused:Connect(function() Tween(edge, { Transparency = 0.35 }) end)
+Fit(function() name.Size = UDim2.new(1, -box.Size.X.Offset - 32, 1, 0) end)
+box.Focused:Connect(function() Tween(edge, { Transparency = 0.3 }) end)
 box.FocusLost:Connect(function()
 Tween(edge, { Transparency = 0.86 })
 Run(o.Callback, box.Text)
@@ -1116,9 +1192,9 @@ end,
 end
 function Tab:CreateKeybind(o) -- chỉ hiện khi máy có bàn phím
 if not UserInputService.KeyboardEnabled then return end
-local r = Row(36)
+local r = Row(ROW)
 local key, waiting = o.CurrentKeybind, nil
-local box = Field("TextButton", r, 110, { Text = key.Name, AutoButtonColor = false, Font = BOLD, TextSize = 12, TextColor3 = Theme.Text })
+local box = Field("TextButton", r, 110, { Text = key.Name, AutoButtonColor = false, Font = BOLD, TextSize = 13, TextColor3 = Theme.Text })
 Name(r, o.Name, 110)
 box.MouseButton1Click:Connect(function()
 if waiting then return end
@@ -1133,15 +1209,22 @@ task.defer(Run, o.OnChanged, key)
 end)
 end)
 end
-function Tab:CreateStatGrid(items)
-local grid = Put(New("Frame", Page, { Size = UDim2.new(1, 0, 0, math.ceil(#items / 3) * 50 - 6), BackgroundTransparency = 1 }))
-New("UIGridLayout", grid, { CellSize = UDim2.new(1 / 3, -4, 0, 44), CellPadding = UDim2.fromOffset(6, 6), SortOrder = Enum.SortOrder.LayoutOrder })
+function Tab:CreateStatGrid(items) -- mỗi chỉ số một ô: icon màu riêng, số trắng cho dễ đọc
+local grid = Put(New("Frame", Page, { BackgroundTransparency = 1 }))
+local layout = New("UIGridLayout", grid, { SortOrder = Enum.SortOrder.LayoutOrder })
+Fit(function()
+local across, low = rowW < 360 and 2 or 3, H < 400
+local tall, gap = low and 44 or 46, low and 6 or 7
+grid.Size = UDim2.new(1, 0, 0, math.ceil(#items / across) * (tall + gap) - gap)
+layout.CellSize, layout.CellPadding = UDim2.new(1 / across, -5, 0, tall), UDim2.fromOffset(7, gap)
+end)
 local cells = {}
 for _, it in ipairs(items) do
 local c = Card(grid, {})
-Label(c, { Text = it.Label, TextColor3 = Theme.Sub, TextSize = 11, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(10, 5), Size = UDim2.new(1, -16, 0, 14) })
+local icon = it.Icon and ART and Icon(c, it.Icon, 14, { Position = UDim2.fromOffset(10, 14), ImageColor3 = it.Color })
+Label(c, { Text = it.Label, TextColor3 = Theme.Sub, TextSize = 12, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(icon and 29 or 10, 7), Size = UDim2.new(1, icon and -34 or -16, 0, 14) })
 cells[it.Key] = Label(c, {
-Text = "-", Font = BOLD, TextSize = 14, TextColor3 = it.Color, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(10, 21), Size = UDim2.new(1, -16, 0, 17),
+Text = "-", Font = BOLD, TextSize = 15, TextColor3 = icon and Theme.Text or it.Color, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(10, 24), Size = UDim2.new(1, -16, 0, 17),
 })
 end
 return { Set = function(_, key, value) cells[key].Text = tostring(value) end }
@@ -1149,11 +1232,11 @@ end
 function Tab:AddServerList(o)
 local lines = {}
 for i = 1, o.Max do
-local r = Row(34, true)
+local r = Row(ROW - 2, true)
 r.Visible = false
 local text = Name(r, "", 14)
-text.TextSize = 12
-local arrow = Chevron(r, -18, Color3.fromRGB(150, 150, 158))
+text.TextSize = 13
+local arrow = Chevron(r, -19, Color3.fromRGB(150, 150, 158))
 arrow.Rotation = -90
 local l = { row = r, text = text, arrow = arrow, at = 0 }
 lines[i] = l
@@ -1180,7 +1263,7 @@ return Tab
 end
 Window:Layout()
 Scale.Scale = 0.9 * FitScale()
-Tween(Scale, { Scale = FitScale() }, BOUNCE)
+Tween(Scale, { Scale = FitScale() }, GLIDE)
 return Window
 end
 return UI
@@ -1358,6 +1441,7 @@ AutoCraftAllBait = false,
 KaitunBait = false,
 KaitunBaitName = "Tất cả",
 KaitunHop = false,
+KaitunNoFav = false,
 SelectedRod = "",
 AutoCraftRod = false,
 SelectedIsland = "",
@@ -2091,7 +2175,7 @@ if UzexFilter.SkippingFish and not Config.AutoSkipFish then UzexFilter.SkippingF
 if UzexFilter.SkippingFish then return end
 if UzexFilter.SecretFarmAllowed() and not UzexFilter.SecretFarmShouldLock() then return end
 if not FishingGui or not FishingGui.Visible or not FishingBar then return end
-if not (Config.AutoReel or Config.AutoMiniGame or Config.AutoBoss or Config.AutoSecretBoss) then return end
+if not (Config.AutoReel or Config.AutoMiniGame or Config.AutoBoss or Config.AutoSecretBoss or (UzexFilter.Kaitun and UzexFilter.Kaitun.On())) then return end
 isLockingBar = true
 local char = cachedChar
 if char and (tonumber(char:GetAttribute("GuildPower")) or 0) < 99999999 then
@@ -4366,7 +4450,7 @@ local fishId = LocalPlayer:GetAttribute("FishID")
 local fishes = workspace:FindFirstChild("Fishes")
 local entry = fishId and fishes and fishes:FindFirstChild(tostring(fishId))
 if entry then
-info.Name = info.Name or entry:GetAttribute("FishName") or entry.Name
+info.Name = info.Name ~= "???" and info.Name or entry:GetAttribute("FishName") or info.Name or entry.Name
 info.SecretBoss = info.SecretBoss or entry:GetAttribute("SecretBoss") == true
 info.Boss = info.Boss or entry:GetAttribute("Boss") == true or entry:GetAttribute("SpecialBoss") == true or info.SecretBoss
 end
@@ -4391,7 +4475,7 @@ local function SecretFarmIsSecret(info)
 info = info or SecretFarmCurrentTarget()
 local kt = UzexFilter.Kaitun
 if kt and kt.On() then
-return kt.Targets[string.lower(tostring(info.Name or ""))] == true, "Nguyên liệu"
+return info.Name == "???" or kt.Targets[string.lower(tostring(info.Name or ""))] == true, "Nguyên liệu"
 end
 if IsSecretTarget(info) then return true, "Secret Boss" end
 if Config.FilterBossFish and IsBossTarget(info) then return true, "Boss" end
@@ -4553,6 +4637,7 @@ if not target or not second then return end
 SecretFarm.CurrentTarget = target
 SecretFarm.CurrentToken = token
 SecretFarm.HasHooked = true
+if UzexFilter.Kaitun then UzexFilter.Kaitun.Bite() end
 SecretFarm.PendingCancel = false
 SecretFarm.CurrentRunId = SecretFarm.CurrentRunId + 1
 local runId = SecretFarm.CurrentRunId
@@ -4658,7 +4743,7 @@ local picked, want = Config.FavoriteFish, {}
 for _, name in ipairs(picked) do want[name] = true end
 for _, entry in ipairs(PlayerData.Inventory:GetChildren()) do
 if not Config.AutoFavoriteFish or Config.FavoriteFish ~= picked then return end -- vừa tắt, hoặc vừa chọn lại cá
-if want[string.match(entry.Name, "^(.-) | ")] and not string.find(entry.Name, " | Favorite$") then
+if want[string.match(entry.Name, "^(.-) | ")] and not (Config.KaitunNoFav and UzexFilter.Kaitun and UzexFilter.Kaitun.On()) and not string.find(entry.Name, " | Favorite$") then
 Events.FavoriteItem:FireServer(entry.Name)
 task.wait(0.12)
 end
@@ -4728,7 +4813,7 @@ if not minigame then return end
 minigame.OnClientEvent:Connect(function(data, _, token)
 local rawName = type(data) == "table" and (data.FishName or data.Name or data.Fish) or nil
 lastHookedName = tostring(rawName or "")
-if not Config.AutoSkipFish or token == nil then return end
+if not Config.AutoSkipFish or token == nil or (UzexFilter.Kaitun and UzexFilter.Kaitun.On()) then return end
 skipRequestId = skipRequestId + 1
 local myId = skipRequestId
 task.spawn(function()
@@ -4972,7 +5057,7 @@ local kaitunOn = UzexFilter.Kaitun and UzexFilter.Kaitun.On() and not (Config.Au
 local activeReel = (Config.AutoReel or Config.AutoMiniGame or Config.AutoBoss or Config.AutoSecretBoss) and not UzexFilter.SkippingFish and not secretFarmOn and not kaitunOn
 local activeCast = Config.AutoCast and not secretFarmOn and not kaitunOn
 and not (UzexFilter.HasPendingEventFish and UzexFilter.HasPendingEventFish())
-local activeSkill = Config.AutoSkill or Config.AutoBoss or Config.AutoSecretBoss
+local activeSkill = Config.AutoSkill or Config.AutoBoss or Config.AutoSecretBoss or (kaitunOn and UzexFilter.SecretFarmShouldLock())
 if not isMinigame then
 skillSeqIndex = 1
 end
@@ -5532,7 +5617,8 @@ end
 task.spawn(function()
 while task.wait(0.5) do
 pcall(function()
-if Config.AutoSell and not (UzexFilter.Kaitun and UzexFilter.Kaitun.On()) then
+local kt = UzexFilter.Kaitun
+if Config.AutoSell and not (kt and (kt.On() or os.clock() - kt.OffAt < 6)) then
 local now = os.clock()
 if Config.AutoSellMethod == "When full" or Config.AutoSellMethod == "x2 When full" then
 if now - lastSellTime >= FULL_COOLDOWN then
@@ -6362,7 +6448,7 @@ end)
 end
 -- ===== Kaitun mồi: tự đi farm nguyên liệu (cá) rồi tự chế mồi =====
 do
-local K = { Targets = {}, CastOK = false, Status = "Tắt", NeedMul = {}, Crafting = false, LastTP = 0, LastWaitNotify = 0,
+local K = { Targets = {}, CastOK = false, Status = "Tắt", NeedMul = {}, Made = {}, Refused = {}, RetryAt = {}, Dry = {}, Bites = 0, Quiet = 0, OffAt = -1e9, Crafting = false, LastTP = 0, LastWaitNotify = 0,
 LineAt = -1e9, LookAt = 0, NextHop = os.clock() + 8 } -- vừa tới server mới thì chờ game tải xong rồi mới tính chuyện đi tiếp
 UzexFilter.Kaitun = K
 local KT_ISLANDS = {
@@ -6380,37 +6466,22 @@ local KT_ISLANDS = {
 ["Weather Isle"] = CFrame.new(-2886.12, 6.76, 1199.79, -0.04, 0, -1, 0, 1, 0, 1, 0, -0.04),
 ["Mystic Reef Isle"] = CFrame.new(-2561.58, 9.28, -1288.64, -0.07, 0, -1, 0, 1, 0, 1, 0, -0.07),
 }
--- chỗ câu riêng của vài con (trong đảo)
-local KT_SPOTS = {
-["Crimson Electric Eel"] = Vector3.new(-1311.62, 12.3, -17.86),
-["Heavenpiercer Turtle"] = Vector3.new(1372.05, 12.3, -1458.41),
+local KT_SPOTS2 = {
+["Bamboo Isle"] = CFrame.new(-1311.77, 9.28, 27.10, -0.5, 0, 0.87, 0, 1, 0, -0.87, 0, -0.5),
+["Perch Isle"] = CFrame.new(163.36, 22.55, -1667.13, 0.98, 0, -0.18, 0, 1, 0, 0.18, 0, 0.98),
+["Frost Isle"] = CFrame.new(-1127.13, 13.54, -1541.18, 0.10, 0, -0.99, 0, 1, 0, 0.99, 0, 0.10),
+["Coconut Isle"] = CFrame.new(1372.05, 9.28, -1458.41),
+["Battlefield Isle"] = CFrame.new(1678.84, 12.06, -106.83, 0.37, 0, -0.93, 0, 1, 0, 0.93, 0, 0.37),
+["Mistpeak Isle"] = CFrame.new(3013.15, 15.53, -124.57, 0.54, 0, -0.84, 0, 1, 0, 0.84, 0, 0.54),
+["Weather Isle"] = CFrame.new(-3005.76, 9.28, 1352.46, -1, 0, 0.01, 0, 1, 0, -0.01, 0, -1),
+["Mystic Reef Isle"] = CFrame.new(-2606.95, 9.28, -1509.54, 0.02, 0, -1, 0, 1, 0, 1, 0, 0.02),
 }
--- công thức dự phòng (khi không đọc được dữ liệu game); min/max là cân nặng yêu cầu
-local KT_RECIPES = {
-["Rainbow Bait"] = {
-{ name = "Colossal Tigerfish", amt = 1, min = 3000000, max = 6000000 },
-{ name = "Heavenpiercer Turtle", amt = 1, min = 3000000, max = 6000000 },
-{ name = "Golden Guardian Fish", amt = 1, min = 1000000, max = 3000000 },
-{ name = "Crimson Electric Eel", amt = 1, min = 3000000, max = 4000000 },
-},
-["Frost Bait"] = {
-{ name = "Frost Kingfish", amt = 1, min = 4000000, max = 7000000 },
-{ name = "Ascended Perch", amt = 1, min = 900000, max = 1000000 },
-{ name = "Primordial Kunfish Overlord", amt = 1, min = 1000000, max = 1600000 },
-{ name = "Warbringer Shark", amt = 1, min = 500000, max = 800000 },
-},
-["Intuitive Bait"] = {
-{ name = "Aquatic Fish", amt = 1 }, { name = "Flame Fish", amt = 1 },
-{ name = "Thunder Fish", amt = 1 }, { name = "Wind Fish", amt = 1 },
-},
-["Nameless Bait"] = {
-{ name = "Mountain Fish", amt = 1 }, { name = "Tiger Mirefish", amt = 1 },
-{ name = "Mirage lanternfish", amt = 1 }, { name = "Octoparasitic Fish", amt = 1 },
-},
-["Thunder Bait"] = {
-{ name = "Apollo Swordfish", amt = 1 }, { name = "Killer Sawshark", amt = 1 },
-{ name = "Demon Bladefish", amt = 1 }, { name = "Colossal Bull Shark", amt = 1 },
-},
+local KT_RECIPES = { -- dự phòng khi không đọc được dữ liệu game: mỗi con một
+["Rainbow Bait"] = { "Colossal Tigerfish", "Heavenpiercer Turtle", "Golden Guardian Fish", "Crimson Electric Eel" },
+["Frost Bait"] = { "Frost Kingfish", "Ascended Perch", "Primordial Kunfish Overlord", "Warbringer Shark" },
+["Intuitive Bait"] = { "Aquatic Fish", "Flame Fish", "Thunder Fish", "Wind Fish" },
+["Nameless Bait"] = { "Mountain Fish", "Tiger Mirefish", "Mirage lanternfish", "Octoparasitic Fish" },
+["Thunder Bait"] = { "Apollo Swordfish", "Killer Sawshark", "Demon Bladefish", "Colossal Bull Shark" },
 }
 local KT_FISH_ISLAND = {
 ["Colossal Tigerfish"] = "Battlefield Isle", ["Golden Guardian Fish"] = "Battlefield Isle",
@@ -6442,49 +6513,34 @@ if type(x) == "number" then return x end
 if type(x) == "string" then return tonumber((x:gsub("[,%s]", ""))) end
 return nil
 end
--- đọc công thức trong dữ liệu game (Info.Bait[tên].Ingredient)
-local function GameRecipe(bait)
-local folder = Info:FindFirstChild("Bait")
-local data = GetModuleData(folder and folder:FindFirstChild(bait))
-local ing = data and data.Ingredient
+local function ReadRecipe(ing)
 if type(ing) ~= "table" then return nil end
 local out = {}
 for k, v in pairs(ing) do
-local name, amt, mn, mx
+local name, amt, mn
 if type(k) == "string" and type(v) == "number" then
 name, amt = k, v
 elseif type(v) == "table" then
 name = (type(k) == "string" and k) or v.Name or v.FishName or v.Fish or v.Item or v[1]
 amt = v.Amount or v.Quantity or v.Count or v.Required or (type(v[2]) == "number" and v[2]) or 1
 mn = v.MinKg or v.MinWeight or v.Min or v.minKg or v.MinimumWeight
-mx = v.MaxKg or v.MaxWeight or v.Max or v.maxKg or v.MaximumWeight
 elseif type(v) == "string" then
 name, amt = v, 1
 end
 if type(name) == "string" and name ~= "" then
-table.insert(out, { name = name, amt = math.max(1, math.floor(num(amt) or 1)), min = num(mn), max = num(mx) })
+table.insert(out, { name = name, amt = math.max(1, math.floor(num(amt) or 1)), min = num(mn) })
 end
 end
 return #out > 0 and out or nil
 end
 local recipeCache = {}
 local function Recipe(bait)
-local c = recipeCache[bait]
-if c ~= nil then return c or nil end
-local r = GameRecipe(bait)
-local fb = KT_RECIPES[bait]
-if r and fb then
-for _, it in ipairs(r) do
-for _, f in ipairs(fb) do
-if string.lower(f.name) == string.lower(it.name) and not (it.min or it.max) then
-it.min, it.max = f.min, f.max
+if recipeCache[bait] == nil then
+local folder = Info:FindFirstChild("Bait")
+local data = GetModuleData(folder and folder:FindFirstChild(bait))
+recipeCache[bait] = ReadRecipe(data and data.Ingredient) or ReadRecipe(KT_RECIPES[bait]) or false
 end
-end
-end
-end
-r = r or fb
-recipeCache[bait] = r or false
-return r
+return recipeCache[bait] or nil
 end
 function K.BaitOptions()
 local list, seen = { "Tất cả" }, {}
@@ -6517,7 +6573,7 @@ local entryCache = setmetatable({}, { __mode = "k" })
 local function EntryInfo(e)
 local key = e.Name .. "\0" .. (e:IsA("StringValue") and e.Value or "")
 local c = entryCache[e]
-if c and c.key == key then return c.name, c.kg end
+if c and c.key == key then return c end
 local noFav = trim(string.split(e.Name, "| Favorite")[1])
 local name = trim(string.split(trim(string.split(noFav, "|")[1]), ",")[1])
 local kg = nil
@@ -6531,29 +6587,34 @@ local parts = string.split(e.Value, "|")
 if #parts >= 2 then kg = num(trim(parts[2])) end
 end
 if not kg then kg = num(e:GetAttribute("Weight") or e:GetAttribute("Kg")) end
-c = { key = key, name = string.lower(name), kg = kg }
+c = { key = key, name = string.lower(name), kg = kg, fav = noFav ~= trim(e.Name) }
 entryCache[e] = c
-return c.name, c.kg
+return c
 end
 local function Snapshot()
 local list = {}
 local inv = PlayerData and PlayerData:FindFirstChild("Inventory")
 if inv then
 for _, e in ipairs(inv:GetChildren()) do
-local nm, kg = EntryInfo(e)
-table.insert(list, { nm, kg })
+local amount = (e:IsA("NumberValue") or e:IsA("IntValue")) and e.Value or 1
+if amount > 0 then table.insert(list, { fish = EntryInfo(e), amount = amount < 1000 and amount or 1 }) end
 end
 end
 return list
 end
 local function Have(snap, it)
 local want, n = string.lower(it.name), 0
-for _, f in ipairs(snap) do
-if f[1] == want and (not (it.min and it.max) or f[2] == nil or (f[2] >= it.min and f[2] <= it.max)) then
-n = n + 1
-end
+for _, e in ipairs(snap) do
+local f = e.fish
+if f.name == want and not (f.fav and Config.KaitunNoFav) and not (it.min and f.kg and f.kg < it.min) then n = n + e.amount end
 end
 return n
+end
+local function Stock(bait) -- đang có bao nhiêu mồi này
+local folder = PlayerData and PlayerData:FindFirstChild("Bait")
+local b = folder and folder:FindFirstChild(bait)
+local q = b and (b:IsA("ValueBase") and b or b:FindFirstChildWhichIsA("ValueBase"))
+return math.max(q and num(q.Value) or 0, K.Made[bait] or 0)
 end
 local function WeatherNow()
 local w = workspace:GetAttribute("Weather")
@@ -6601,11 +6662,6 @@ if string.find(low, lk, 1, true) or string.find(lk, low, 1, true) then return v 
 end
 return nil
 end
-local function SpotFor(name, island)
-local v = KT_SPOTS[name]
-if v then return CFrame.new(v) end
-return island and KT_ISLANDS[island] or nil
-end
 local function Retract()
 local c = LocalPlayer.Character
 local hrp = c and c:FindFirstChild("HumanoidRootPart")
@@ -6618,12 +6674,13 @@ local function Notify(t, d)
 pcall(function() Library:Notify({ Title = "Kaitun mồi", Content = t, Duration = d or 3 }) end)
 end
 function K.On() return Config.KaitunBait == true end
+function K.Bite() K.Bites, K.Quiet, K.Bit = K.Bites + 1, 0, true end -- có con vừa cắn câu
 local function Busy()
 if Config.AutoBoss or Config.AutoSecretBoss then return "đang bật Auto Boss Enzo/Long Điếu Hải" end
 if UzexFilter.InTrial and UzexFilter.InTrial() then return "đang trong Trial" end
 if UzexFilter.Asking or UzexFilter.HopActive then return "đang hỏi NPC / chuyển server" end
 local c = LocalPlayer.Character
-if c and c:GetAttribute("Phase2") == true then return "đang đánh boss" end
+if c and c:GetAttribute("Phase2") == true and not (FishingGui and FishingGui.Visible) then return "đang đánh boss" end -- cá đang cắn câu mà sang pha 2 thì vẫn phải kéo
 return nil
 end
 local function Craft(bait, rec, mul, make)
@@ -6631,19 +6688,39 @@ K.Crafting, K.CastOK = true, false
 K.Status = "Đang chế " .. make .. " " .. bait
 pcall(function()
 Retract()
-local before = Snapshot()
-pcall(function() CraftBaitEvent:FireServer(bait, make) end)
-task.wait(2.5)
+local before, stock, used = Snapshot(), Stock(bait), nil
+for _, n in ipairs(make > 1 and { make, 1 } or { 1 }) do -- chế nhiều mà game không nhận thì thử từng cái
+pcall(function() CraftBaitEvent:FireServer(bait, n) end)
+local sent = os.clock()
+repeat
+task.wait(0.25)
 local after = Snapshot()
-local used = false
+if Stock(bait) > stock then used = n end
 for _, it in ipairs(rec) do
-if Have(after, it) < Have(before, it) then used = true break end
+if Have(after, it) < Have(before, it) then used = n end
+end
+until used or os.clock() - sent > 5
+if used then break end
 end
 if used then
-Notify("Đã chế " .. make .. " " .. bait)
-else
--- server không nhận => công thức cần nhiều cá hơn, farm thêm rồi thử lại
-K.NeedMul[bait] = math.min(mul * 2, 128)
+K.Made[bait], K.Refused[bait] = stock + used, nil
+Notify("Đã chế " .. used .. " " .. bait)
+return
+end
+local fav
+for _, e in ipairs(before) do
+for _, it in ipairs(rec) do fav = fav or (e.fish.fav and e.fish.name == string.lower(it.name)) end
+end
+K.Refused[bait] = (K.Refused[bait] or 0) + 1
+if fav and not Config.KaitunNoFav then
+Config.KaitunNoFav = true
+SaveConfig()
+Notify("Cá đánh dấu yêu thích không chế được, sẽ câu con khác", 5)
+elseif K.Refused[bait] < 3 then
+K.RetryAt[bait] = os.clock() + 20
+Notify(bait .. ": game chưa nhận, lát nữa chế lại", 4)
+else -- game không nhận mấy lần liền: chắc công thức cần nhiều cá hơn
+K.NeedMul[bait], K.Refused[bait] = mul + 1, nil
 Notify(bait .. ": chưa đủ nguyên liệu, farm thêm (cần mỗi loại " .. K.NeedMul[bait] .. " con)", 4)
 end
 end)
@@ -6685,42 +6762,57 @@ else
 baits = { sel }
 end
 local snap, weather = Snapshot(), WeatherNow()
-local chosen, wants, count = nil, {}, {}
-for _, bait in ipairs(baits) do
+local jobs, ready = {}, nil
+for i, bait in ipairs(baits) do
 local rec = Recipe(bait)
 if rec then
 local mul = K.NeedMul[bait] or 1
-local missing, make = {}, math.huge
+local job = { bait = bait, i = i, hard = mul > 1, stock = Stock(bait), got = 0, missing = {} }
+local make, known = math.huge, true
 for _, it in ipairs(rec) do
 local have, need, req = Have(snap, it), it.amt * mul, KT_WEATHER[string.lower(it.name)]
-make = math.min(make, math.floor(have / need))
+make, job.got = math.min(make, math.floor(have / need)), job.got + math.min(have / need, 1)
+known = known and IslandFor(it.name) ~= nil
 if have < need then
-table.insert(missing, { it = it, have = have, need = need, req = req, now = req ~= nil and K.WeatherOK(weather, req.words) })
+table.insert(job.missing, { it = it, have = have, need = need, req = req, now = req ~= nil and K.WeatherOK(weather, req.words) })
 end
 end
-if #missing == 0 then
+if #job.missing > 0 then
+if known or #baits == 1 then table.insert(jobs, job) end -- có con không biết câu ở đâu thì "Tất cả" bỏ qua mồi đó
+elseif os.clock() >= (K.RetryAt[bait] or 0) then
 task.spawn(Craft, bait, rec, mul, math.clamp(make, 1, 50))
 return
-end
-table.sort(missing, function(a, b) return a.have / a.need < b.have / b.need end)
-for _, m in ipairs(missing) do
-if m.req and not m.now then
-local label = m.req.label
-if not count[label] then table.insert(wants, m.req) end
-count[label] = (count[label] or 0) + 1
-elseif not chosen or (m.now and not chosen.m.now) then -- trời đang đúng thì câu con đó trước, kẻo trời đổi
-chosen = { bait = bait, m = m, missing = missing }
+else
+ready = bait
 end
 end
 end
+table.sort(jobs, function(a, b) -- mồi đang có ít nhất làm trước, bằng nhau thì tới mồi sắp đủ nguyên liệu
+if a.hard ~= b.hard then return b.hard end -- mồi mà game không nhận thì để sau cùng, khỏi kẹt mấy mồi khác
+if a.stock ~= b.stock then return a.stock < b.stock end
+if a.got ~= b.got then return a.got > b.got end
+return a.i < b.i
+end)
+local chosen
+for _, job in ipairs(jobs) do
+table.sort(job.missing, function(a, b) return a.have / a.need < b.have / b.need end)
+for _, m in ipairs(job.missing) do
+if (m.now or not m.req) and (K.Dry[IslandFor(m.it.name) or ""] or 0) < os.clock() and (not chosen or m.now and not chosen.m.now) then chosen = { job = job, m = m } end -- trời đang đúng thì câu con đó trước, kẻo trời đổi
 end
-table.sort(wants, function(a, b) return count[a.label] > count[b.label] end)
-local names = {}
-for i, req in ipairs(wants) do names[i] = req.label end
+end
+local wants, names = {}, {}
+for i, job in ipairs(jobs) do -- ở đây còn cá để câu thì chỉ tìm server cho mồi đang làm, hết cá rồi thì trời nào cũng được
+for _, m in ipairs(job.missing) do
+if m.req and not m.now and (i == 1 or not chosen) and not table.find(names, m.req.label) then
+table.insert(wants, m.req)
+table.insert(names, m.req.label)
+end
+end
+end
 names = table.concat(names, ", ")
-local hop = Config.KaitunHop and not Config.AutoHopConfirmed and #wants > 0 and not (chosen and chosen.m.now)
-and K.NextHop - os.clock() < 30 -- vừa vào server này vì sự kiện thì ở lại đã
-local go = hop and os.clock() >= K.NextHop
+local hop = Config.KaitunHop and not Config.AutoHopConfirmed and #wants > 0 and K.NextHop - os.clock() < 30 -- vừa vào server này vì sự kiện thì ở lại đã
+local stay = chosen and (chosen.m.now or chosen.job == jobs[1]) -- mồi đang làm còn cá câu được ở đây thì chưa đi
+local go = hop and not stay and os.clock() >= K.NextHop
 local found = K.Found
 K.Found = nil
 if go and found and os.clock() - found.at < 15 then
@@ -6742,7 +6834,7 @@ if not chosen then
 K.CastOK = false
 table.clear(K.Targets)
 Retract()
-K.Status = #wants == 0 and "Không đọc được công thức mồi" or (hop and "Đang tìm server có " or "Chờ thời tiết: ") .. names
+K.Status = #wants == 0 and (ready and ready .. ": đủ nguyên liệu, lát nữa chế lại" or #jobs > 0 and "Không thấy cá cắn câu, kiểm tra sức mạnh cần câu" or "Không đọc được công thức mồi") or (hop and "Đang tìm server có " or "Chờ thời tiết: ") .. names
 if os.clock() - K.LastWaitNotify > 30 then
 K.LastWaitNotify = os.clock()
 Notify(K.Status, 4)
@@ -6752,15 +6844,24 @@ end
 local name = chosen.m.it.name
 local island = IslandFor(name)
 table.clear(K.Targets)
-for _, m in ipairs(chosen.missing) do
-if (not m.req or m.now) and IslandFor(m.it.name) == island then
-K.Targets[string.lower(m.it.name)] = true
+for _, job in ipairs(jobs) do -- giữ luôn mấy con khác đang thiếu ở cùng đảo
+for _, m in ipairs(job.missing) do
+if (not m.req or m.now) and IslandFor(m.it.name) == island then K.Targets[string.lower(m.it.name)] = true end
 end
 end
 K.Targets[string.lower(name)] = true
-K.Status = string.format("%s: farm %s ở %s (%d/%d)", chosen.bait, name, island or "chỗ đang đứng", chosen.m.have, chosen.m.need)
-.. (hop and ", chờ server có " .. names or "")
-local spot = SpotFor(name, island)
+K.Status = string.format("%s: farm %s ở %s (%d/%d)", chosen.job.bait, name, island or "chỗ đang đứng", chosen.m.have, chosen.m.need)
+.. (hop and (stay and ", xong sẽ tìm server có " or ", chờ server có ") .. names or "")
+if K.Isle ~= island then K.Isle, K.Side, K.Bit, K.Bites, K.Quiet = island, false, false, 0, 0 end
+if island and (K.Bites >= 60 or K.Quiet > 45) then -- câu hoài không ra con cần, hoặc 45 giây không con nào cắn: đổi chỗ khác trên đảo
+if K.Side and not K.Bit then -- cả hai chỗ đều không cắn (cần chưa đủ sức mạnh?): để đảo này lại sau
+K.Dry[island], K.Isle = os.clock() + 600, nil
+Notify("Không thấy cá cắn câu ở " .. island .. ", kiểm tra sức mạnh cần câu", 6)
+return
+end
+K.Side, K.Bites, K.Quiet = not K.Side, 0, 0
+end
+local spot = island and (K.Side and KT_SPOTS2[island] or KT_ISLANDS[island])
 if spot and (hrp.Position - spot.Position).Magnitude > 12 then
 K.CastOK = false
 Retract()
@@ -6768,7 +6869,13 @@ hrp.CFrame = spot
 K.LastTP = os.clock()
 return
 end
+if not UzexFilter.HoldingRod() then -- vừa vào server hay vừa hồi sinh thì tay chưa cầm cần
+K.CastOK = false
+task.spawn(UzexFilter.EquipRod)
+return
+end
 K.CastOK = os.clock() - K.LastTP > 0.6
+K.Quiet = K.Quiet + 1
 end
 task.spawn(function()
 while task.wait(1) do
@@ -7415,34 +7522,32 @@ end
 RunService:UnbindFromRenderStep("UzexUltraMiniGame")
 RunService:UnbindFromRenderStep("UzexBarLockLast")
 end)
-local Tabs = { Home = Window:CreateTab("Trang chủ") }
+local Tabs = { Home = Window:CreateTab("Trang chủ", "house") }
 for _, t in ipairs({
-{ "Fishing", "Câu cá" }, { "Main", "Nhiệm vụ" }, { "LimitedEvent", "Sự kiện giới hạn" }, { "Teleport", "Dịch chuyển" }, { "Hop", "Chuyển server" },
-{ "Shop", "Cửa hàng" }, { "Upgrade", "Nâng cấp" }, { "PVP", "PVP" }, { "Misc", "Khác" }, { "Settings", "Cài đặt" },
-}) do Tabs[t[1]] = Window:CreateTab(t[2]) end
-Tabs.Home:CreateSection("Phiên chơi")
-local HomeStats = Tabs.Home:CreateStatGrid({
-{ Key = "Level", Label = "Cấp độ", Color = Color3.fromRGB(206, 172, 108) },
-{ Key = "Balance", Label = "Tiền", Color = Color3.fromRGB(130, 172, 178) },
-{ Key = "Session", Label = "Thời gian chơi", Color = Color3.fromRGB(150, 182, 150) },
-{ Key = "Rod", Label = "Cần câu", Color = Color3.fromRGB(240, 212, 60) },
-{ Key = "Crystal", Label = "Crystal", Color = Color3.fromRGB(92, 190, 240) },
-{ Key = "Essence", Label = "Essence", Color = Color3.fromRGB(240, 100, 190) },
-{ Key = "Bait", Label = "Mồi", Color = Color3.fromRGB(120, 200, 120) },
-{ Key = "FishCaught", Label = "Cá đã câu", Color = Color3.fromRGB(212, 170, 72) },
-{ Key = "Ticket", Label = "Vé", Color = Color3.fromRGB(172, 132, 222) },
-{ Key = "TraitReroll", Label = "Trait Reroll", Color = Color3.fromRGB(232, 132, 132) },
-{ Key = "HeaviestFish", Label = "Cá nặng nhất", Color = Color3.fromRGB(236, 166, 50) },
-{ Key = "BaseHP", Label = "Máu", Color = Color3.fromRGB(226, 90, 90) },
-})
-Tabs.Home:CreateParagraph({ Title = "UZEX Hub", Content = "Heavyweight Fishing" })
-Tabs.Home:CreateButton({
-Name = "UZEX Hub Discord",
+{ "Fishing", "Câu cá", "fishing-hook" }, { "Main", "Nhiệm vụ", "scroll-text" }, { "LimitedEvent", "Sự kiện giới hạn", "gift" }, { "Teleport", "Dịch chuyển", "map-pin" }, { "Hop", "Chuyển server", "server" },
+{ "Shop", "Cửa hàng", "shopping-bag" }, { "Upgrade", "Nâng cấp", "chevrons-up" }, { "PVP", "PVP", "swords" }, { "Misc", "Khác", "layout-grid" }, { "Settings", "Cài đặt", "settings" },
+}) do Tabs[t[1]] = Window:CreateTab(t[2], t[3]) end
+Tabs.Home:CreateBanner({
+Title = "UZEX Hub", Content = "Heavyweight Fishing", Button = "Discord",
 Callback = function()
 local invite = "https://discord.gg/QPux5hHVY"
 local copied = type(setclipboard) == "function" and pcall(setclipboard, invite)
 Library:Notify({ Title = "UZEX Hub Discord", Content = copied and "Đã chép link mời Discord" or invite, Duration = 3 })
 end
+})
+local HomeStats = Tabs.Home:CreateStatGrid({
+{ Key = "Level", Label = "Cấp độ", Icon = "medal", Color = Color3.fromRGB(206, 172, 108) },
+{ Key = "Balance", Label = "Tiền", Icon = "coins", Color = Color3.fromRGB(130, 172, 178) },
+{ Key = "Session", Label = "Thời gian chơi", Icon = "timer", Color = Color3.fromRGB(150, 182, 150) },
+{ Key = "Rod", Label = "Cần câu", Icon = "fishing-rod", Color = Color3.fromRGB(240, 212, 60) },
+{ Key = "Crystal", Label = "Crystal", Icon = "gem", Color = Color3.fromRGB(92, 190, 240) },
+{ Key = "Essence", Label = "Essence", Icon = "flask-conical", Color = Color3.fromRGB(240, 100, 190) },
+{ Key = "Bait", Label = "Mồi", Icon = "worm", Color = Color3.fromRGB(120, 200, 120) },
+{ Key = "FishCaught", Label = "Cá đã câu", Icon = "fish", Color = Color3.fromRGB(212, 170, 72) },
+{ Key = "Ticket", Label = "Vé", Icon = "ticket", Color = Color3.fromRGB(172, 132, 222) },
+{ Key = "TraitReroll", Label = "Trait Reroll", Icon = "dices", Color = Color3.fromRGB(232, 132, 132) },
+{ Key = "HeaviestFish", Label = "Cá nặng nhất", Icon = "weight", Color = Color3.fromRGB(236, 166, 50) },
+{ Key = "BaseHP", Label = "Máu", Icon = "heart", Color = Color3.fromRGB(226, 90, 90) },
 })
 task.spawn(function() -- nằm trong hàm riêng vì Lua chỉ cho tối đa 200 biến local trong một hàm
 local bootAt = os.clock()
@@ -9374,7 +9479,7 @@ end
 task.spawn(function()
 while true do
 pcall(function()
-if Config.AutoGiveFish and not UzexFilter.Asking then
+if Config.AutoGiveFish and not UzexFilter.Asking and not (UzexFilter.Kaitun and UzexFilter.Kaitun.On()) then
 local ok, success, message = pcall(GiveFish)
 if ok and success then
 task.wait(1)
@@ -9713,7 +9818,7 @@ return pendingCache
 end
 local lastGiveTick, stuckKey, stuckCount = 0, nil, 0
 local function StepAutoGiveEventFish()
-if not Config.AutoGiveEventFish or UzexFilter.Asking then return end
+if not Config.AutoGiveEventFish or UzexFilter.Asking or (UzexFilter.Kaitun and UzexFilter.Kaitun.On()) then return end
 local now = os.clock()
 if now < blockedUntil or now - lastGiveTick < 1.5 then return end
 local targets, hasAny = GetTargetSet()
@@ -10218,7 +10323,7 @@ Callback = function(Value)
 Config.KaitunBait = Value
 SaveConfig()
 if not Value and kt then
-kt.CastOK = false
+kt.CastOK, kt.OffAt = false, os.clock()
 table.clear(kt.Targets)
 end
 end
