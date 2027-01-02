@@ -30,7 +30,7 @@ end
 end
 end
 end)
-print("[Uzex] UZEX Hub 2027-01-02.1 | " .. tostring(type(identifyexecutor) == "function" and identifyexecutor() or "?")
+print("[Uzex] UZEX Hub 2027-01-02.3 | " .. tostring(type(identifyexecutor) == "function" and identifyexecutor() or "?")
 .. " | file=" .. tostring(type(writefile) == "function") .. " | getconnections=" .. tostring(type(getconnections) == "function"))
 -- Chạy lại script hoặc đóng hub thì bản đang chạy phải dừng hẳn,
 -- nếu không hai bản cùng thả câu, cùng bán cá và máy nặng gấp đôi
@@ -106,7 +106,11 @@ local EN = {
 ["Bạn không có vé Wrathful Trial (T1/T2/T3)!"] = "You have no Wrathful Trial ticket (T1/T2/T3)!",
 ["Mất nút câu cá, đang bật lại"] = "Fishing button lost - restoring",
 -- nhiệm vụ, đưa cá
-["Tự nhận nhiệm vụ hàng ngày"] = "Auto Claim Daily Quest", ["Tự nhận vé nhiệm vụ"] = "Auto Claim Quest Tickets", ["Chế độ nhiệm vụ"] = "Quest Mode",
+["Tự nhận nhiệm vụ hàng ngày"] = "Auto Claim Daily Quest", ["Tự nhận vé nhiệm vụ"] = "Auto Claim Quest Tickets", ["Nhiệm vụ Zeng Tianguo"] = "Zeng Tianguo Quest", ["Tự nhận nhiệm vụ Zeng Tianguo"] = "Auto Claim Zeng Tianguo Quest",
+["Lọc nhiệm vụ (dùng skill 100 lần)"] = "Auto Filter Quest (Use Skill 100x)", ["Đã nhận nhiệm vụ Zeng Tianguo"] = "Zeng Tianguo quest accepted", ["Đã trả nhiệm vụ Zeng Tianguo"] = "Zeng Tianguo quest turned in",
+["Xin 40 lần chưa ra nhiệm vụ dùng skill, 10 phút nữa xin tiếp"] = "No skill quest after 40 tries, asking again in 10 minutes",
+["Chưa nhận được nhiệm vụ Zeng Tianguo, lát nữa thử lại"] = "Zeng Tianguo quest not accepted, trying again later",
+["Chỉ giữ nhiệm vụ dùng skill 100 lần, nhiệm vụ Zeng Tianguo khác sẽ bị hủy để xin lại."] = "Keeping only \"Use any skill for 100 times\". Other Zeng Tianguo quests are cancelled and asked again.", ["Chế độ nhiệm vụ"] = "Quest Mode",
 ["Đưa cá từ 2,000,000 kg trở lên"] = "Give fish at least 2,000,000 kg",
 ["Dùng con cá đủ nặng đang ở ô đã chọn, không có thì lấy một con từ 2M kg trong túi đồ ra. Mặc định: ô 4."] = "Uses an eligible fish already in the selected slot, or moves a fish of at least 2M kg from the inventory. Default: slot 4.",
 ["Ô để cá trên hotbar"] = "Hotbar slot for fish", ["Đưa 1 con cá >= 2M kg"] = "Give 1 Fish >= 2M kg", ["Dịch chuyển đến Dump Guy"] = "Teleport to Dump Guy",
@@ -1486,6 +1490,8 @@ FakeId = "",
 AutoTicketQuest = false,
 AutoDailyQuest = false,
 TicketQuestMode = "Hard",
+AutoZengQuest = false,
+ZengQuestFilter = false,
 AutoEquipBestBait = false,
 AutoEquipRod = false,
 FakeRodEnabled = false,
@@ -5363,6 +5369,7 @@ end
 local StepSmartTicketQuest
 do
 local questCooldownUntil = 0
+local zengUntil = 0 -- đang nói chuyện với Zeng Tianguo thì câu "another quest in" là của ông ấy
 local lastRecordedCooldownText = ""
 local function ParseCooldownSeconds(text)
 if not text or text == "" then return nil end
@@ -5381,7 +5388,7 @@ end
 return nil
 end
 local function CheckAndSetCooldown(text)
-if not text or text == "" then return end
+if not text or text == "" or os.clock() < zengUntil then return end
 if text == lastRecordedCooldownText then return end
 local sec = ParseCooldownSeconds(text)
 if sec and sec > 0 and sec <= 3600 then
@@ -5502,6 +5509,161 @@ end
 end)
 end
 end)
+do -- Zeng Tianguo: làm xong thì trả rồi nhận cái mới, không đúng loại cần lọc thì hủy để xin lại. Gửi thẳng cho máy chủ nên đứng xa cũng được
+local NPC, QUEST = "Zeng Tianguo", "Zeng Tianguo Quest"
+local SPOT = Vector3.new(145, 7, 1372) -- chỗ ông ấy đứng
+local nextAt, coolUntil, tries, cancels, loud, mine = 0, 0, 0, 0, false, nil -- loud: vừa bấm nút, mine: nhiệm vụ vừa nhận mà chưa báo
+function UzexFilter.ZengNow()
+nextAt, coolUntil, tries, cancels, loud = 0, 0, 0, 0, true
+end
+local function Tell(text, duration)
+Library:Notify({ Title = "Nhiệm vụ", Content = text, Duration = duration or 3 })
+end
+local function Active() -- nhiệm vụ của ông ấy mà mình đang nhận
+local folder = PlayerData:FindFirstChild("Quest")
+local main = folder and folder:FindFirstChild("Main")
+return main and main:FindFirstChild(QUEST) or nil
+end
+local function Row() -- dòng của nhiệm vụ đó trong bảng nhiệm vụ của game
+local at = MainGui:FindFirstChild("Menu")
+for _, name in ipairs({ "Quest", "Menu", "Main_Quest", QUEST }) do at = at and at:FindFirstChild(name) end
+return at
+end
+local function Goals(q) -- mục tiêu game ghi kiểu "FishAtZoneForTimesBoss,25,Perch Isle"
+local folder, list = q:FindFirstChild("Objective"), {}
+for _, v in ipairs(folder and folder:GetChildren() or {}) do
+if v:IsA("StringValue") then
+local part = string.split(v.Value, ",")
+table.insert(list, { kind = string.lower(part[1]), need = tonumber(part[2]), what = part[3] or "", have = q:FindFirstChild(v.Name) })
+end
+end
+return list
+end
+local function Done(q)
+local goals = Goals(q)
+for _, g in ipairs(goals) do
+if not g.need or not g.have or (tonumber(g.have.Value) or 0) < g.need then return false end
+end
+return #goals > 0 or IsTicketQuestCompleted(q)
+end
+local function Wanted(q) -- có phải "Use any skill for 100 times" không, nil: game chưa ghi xong mục tiêu
+local seen, row = false, Row()
+for _, g in ipairs(Goals(q)) do
+if string.find(g.kind, "skill", 1, true) and g.what == "" then return true end
+seen = true
+end
+for _, d in ipairs(row and row:GetDescendants() or {}) do
+if d:IsA("TextLabel") and string.find(d.Text, "%d") then
+local text = string.lower(d.Text)
+if string.find(text, "any skill", 1, true) or string.find(text, "skill for 100", 1, true) then return true end
+seen = true
+end
+end
+if seen then return false end
+end
+local function Until(sec, ok)
+local t = os.clock()
+repeat task.wait(0.05) until ok() or os.clock() - t > sec
+return ok()
+end
+local function Send(name, ...)
+local remote = Events:FindFirstChild(name)
+if remote then remote:FireServer(...) end
+end
+local function Giver()
+local folder = workspace:FindFirstChild("NPC")
+folder = folder and folder:FindFirstChild("Function")
+return folder and folder:FindFirstChild(NPC)
+end
+local function Step()
+local now, char, q = os.clock(), LocalPlayer.Character, Active()
+if now < nextAt or not char or UzexFilter.Asking or UzexFilter.HopActive or UzexFilter.InTrial() then return end
+local done = q ~= nil and Done(q)
+if q and not done then
+local keep = not Config.ZengQuestFilter or Wanted(q)
+if keep ~= false then -- đang làm
+if keep and q == mine then Tell("Đã nhận nhiệm vụ Zeng Tianguo") end
+if keep then mine, cancels = nil, 0 end
+nextAt, loud = now + 1.5, false
+return
+end
+end
+if now < coolUntil then return end
+if cancels >= 40 then -- hủy mãi không ra thì nghỉ, đừng làm phiền máy chủ hoài
+coolUntil, cancels = now + 600, 0
+return Tell("Xin 40 lần chưa ra nhiệm vụ dùng skill, 10 phút nữa xin tiếp", 5)
+end
+if char:GetAttribute("Fishing") == true or FishingGui and FishingGui.Visible then -- câu xong con này đã, hộp thoại hiện ra giữa chừng là vướng
+UzexFilter.HoldCast = now + 0.8
+return
+end
+nextAt, zengUntil, UzexFilter.HoldCast = now + 10, now + 8, now + 6
+if not Giver() then pcall(function() LocalPlayer:RequestStreamAroundAsync(SPOT, 3) end) end
+local giver, turned = Giver(), false
+local function Choose(option, name)
+Send("ChooseDialogueOption", NPC, 1, option, { giver, name })
+UzexFilter.Hush()
+end
+local function Gone() -- cái cũ đã trả hoặc đã hủy
+local a = Active()
+return a ~= q or done and not Done(a)
+end
+local function Fresh() -- đang cầm một cái mới
+return Active() ~= nil and (not q or Gone())
+end
+if giver and q and not done then
+cancels = cancels + 1
+Send("CancelQuest", QUEST)
+if not Until(0.8, Gone) then
+local row = Row()
+for _, b in ipairs(row and row:GetDescendants() or {}) do
+if b:IsA("GuiButton") and string.find(string.lower(b.Name .. " " .. (b:IsA("TextButton") and b.Text or "")), "cancel", 1, true) then TriggerGuiButton(b) end
+end
+Until(0.8, Gone)
+end
+end
+if giver then
+Choose("Quest")
+if done then
+turned = Until(1, Gone)
+if not turned then
+Send("ClaimQuest", QUEST)
+turned = Until(1, Gone)
+end
+else
+task.wait(0.3)
+end
+if (not q or Gone()) and not Fresh() then
+Choose("AcceptQuest", QUEST)
+Until(1.5, Fresh)
+end
+end
+local ok = Fresh()
+if turned then Tell("Đã trả nhiệm vụ Zeng Tianguo") end
+if ok then mine = Active() end
+if loud and not ok then Tell("Chưa nhận được nhiệm vụ Zeng Tianguo, lát nữa thử lại", 4) end
+tries, loud = ok and 0 or tries + 1, false
+nextAt, zengUntil = os.clock() + (ok and 1.5 or math.min(5 * tries, 60)), os.clock() + 1
+UzexFilter.HoldCast = os.clock() + (ok and Config.ZengQuestFilter and 2.3 or 0) -- đang lọc thì xem đúng loại chưa rồi mới câu tiếp
+end
+for _, name in ipairs({ "StartDialogue", "Notification" }) do -- "You can take another quest in 3:00"
+pcall(function()
+Events:FindFirstChild(name).OnClientEvent:Connect(function(...)
+if os.clock() > zengUntil then return end
+for _, a in ipairs({ ... }) do
+if type(a) == "table" then a = a[1] end
+local sec = type(a) == "string" and ParseCooldownSeconds(a)
+if sec and sec > 0 and sec <= 3600 then coolUntil = os.clock() + sec end
+end
+end)
+end)
+end
+task.spawn(function()
+while task.wait(0.5) do
+if Config.AutoZengQuest or Config.ZengQuestFilter then pcall(Step) end
+end
+end)
+end
 end
 do
 local function CleanBaitName(str)
@@ -7877,6 +8039,25 @@ if hum.SeatPart or hrp.Anchored or hum.MoveDirection.Magnitude > 0.05 or math.ab
 or math.abs(v.Y) > 10 then return "busy" end
 return nil
 end
+local function Remember() -- trả về hàm đưa màn hình về như lúc này
+local talk, menu = Talk()
+local cam, char = workspace.CurrentCamera, LocalPlayer.Character
+local hum = char and char:FindFirstChildOfClass("Humanoid")
+if not hum or talk and talk.Visible then return function() end end
+local kind, view, speed, open = cam.CameraType, cam.CFrame, hum.WalkSpeed, {}
+for _, root in ipairs({ MainGui, menu }) do -- những khung đang mở
+for _, g in ipairs(root:GetChildren()) do
+if g:IsA("GuiObject") and g.Visible and (root ~= menu or g.Name ~= "Black" and g.Name ~= "Info") then table.insert(open, g) end
+end
+end
+return function()
+for _, g in ipairs(open) do
+if g.Parent and not g.Visible then g.Visible = true end
+end
+if cam.CameraType ~= kind then cam.CameraType, cam.CFrame = kind, view end
+if hum.WalkSpeed == 0 and speed > 0 then hum.WalkSpeed = speed end
+end
+end
 local function CloseTalk(done) -- bấm nút Close của game để nó tự dọn, một lần thôi
 local talk = Talk()
 done.opened = done.opened or (talk ~= nil and talk.Visible)
@@ -7895,13 +8076,21 @@ end
 end
 talk.Visible = false
 end
+local hushUntil = 0
 function UzexFilter.Hush() -- vừa tự nói chuyện với NPC: hộp thoại mở ra thì đóng giúp, không thì game giấu nút hoài
+local running = os.clock() < hushUntil
+hushUntil = os.clock() + 1.5
+if running then return end
+local Back, done = Remember(), {}
 task.spawn(function()
-local done = {}
-for _ = 1, 15 do
-if UzexFilter.Asking then return end
+while os.clock() < hushUntil do
+local talk = Talk()
+if done.closed and talk and talk.Visible then done = {} end -- ông ấy nói câu mới, hộp thoại lại hiện ra
+if not UzexFilter.Asking then
 pcall(CloseTalk, done)
-task.wait(0.1)
+if done.opened and not done.pressed then pcall(Back) end
+end
+task.wait(0.05)
 end
 end)
 end
@@ -7923,23 +8112,9 @@ end)
 return ok and works == true
 end
 local function Ask() -- hỏi từ chỗ đang đứng. true: ông ấy đã trả lời
-local remote, talk, menu = Events:FindFirstChild("StartDialogue"), Talk()
-local cam, hum = workspace.CurrentCamera, LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
-local kind, view, speed = cam.CameraType, cam.CFrame, hum.WalkSpeed
-local open, off, done, t0, ear, shown = {}, {}, {}, os.clock(), nil, false
-for _, root in ipairs({ MainGui, menu }) do -- những khung đang mở
-for _, g in ipairs(root:GetChildren()) do
-if g:IsA("GuiObject") and g.Visible and g ~= talk and (root ~= menu or g.Name ~= "Black" and g.Name ~= "Info") then table.insert(open, g) end
-end
-end
+local remote, talk, Back = Events:FindFirstChild("StartDialogue"), (Talk()), Remember()
+local off, done, t0, ear, shown = {}, {}, os.clock(), nil, false
 local function Answered() return Chat.npcAt ~= nil and Chat.npcAt >= t0 end
-local function Back() -- màn hình về như trước khi hộp thoại hiện ra
-for _, g in ipairs(open) do
-if g.Parent and not g.Visible then g.Visible = true end
-end
-if cam.CameraType ~= kind then cam.CameraType, cam.CFrame = kind, view end
-if hum.WalkSpeed == 0 and speed > 0 then hum.WalkSpeed = speed end
-end
 local function Close()
 local was = done.opened
 CloseTalk(done)
@@ -8664,6 +8839,30 @@ Options = {"Hard", "Easy"},
 CurrentOption = Config.TicketQuestMode or "Hard",
 Callback = function(Value)
 Config.TicketQuestMode = Value or "Hard"
+SaveConfig()
+end
+})
+Tabs.Main:CreateSection("Nhiệm vụ Zeng Tianguo")
+Tabs.Main:CreateToggle({
+Flag = "AutoZengQuestToggle",
+Name = "Tự nhận nhiệm vụ Zeng Tianguo",
+CurrentValue = Config.AutoZengQuest,
+Callback = function(Value)
+if Value and not Config.AutoZengQuest then UzexFilter.ZengNow() end
+Config.AutoZengQuest = Value
+SaveConfig()
+end
+})
+Tabs.Main:CreateToggle({
+Flag = "ZengQuestFilterToggle",
+Name = "Lọc nhiệm vụ (dùng skill 100 lần)",
+CurrentValue = Config.ZengQuestFilter,
+Callback = function(Value)
+if Value and not Config.ZengQuestFilter then
+UzexFilter.ZengNow()
+Library:Notify({ Title = "Nhiệm vụ", Content = "Chỉ giữ nhiệm vụ dùng skill 100 lần, nhiệm vụ Zeng Tianguo khác sẽ bị hủy để xin lại.", Duration = 5 })
+end
+Config.ZengQuestFilter = Value
 SaveConfig()
 end
 })
