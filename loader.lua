@@ -30,7 +30,7 @@ end
 end
 end
 end)
-print("[Uzex] UZEX Hub 2026-12-29.4 | " .. tostring(type(identifyexecutor) == "function" and identifyexecutor() or "?")
+print("[Uzex] UZEX Hub 2027-01-02.1 | " .. tostring(type(identifyexecutor) == "function" and identifyexecutor() or "?")
 .. " | file=" .. tostring(type(writefile) == "function") .. " | getconnections=" .. tostring(type(getconnections) == "function"))
 -- Chạy lại script hoặc đóng hub thì bản đang chạy phải dừng hẳn,
 -- nếu không hai bản cùng thả câu, cùng bán cá và máy nặng gấp đôi
@@ -1426,7 +1426,6 @@ AutoHopConfirmed = false,
 HopFeedReport = true,
 HopFeedUrl = "",
 HopAskNpc = true,
-HopNpcNear = 0,
 HopJoin = "",
 CastDelay = 0.3,
 AutoReel = false,
@@ -1948,7 +1947,7 @@ end
 end
 local UzexFilter -- khai báo ở đây để hàm dưới dùng được
 local function StepAutoTPPos(char)
-if not Config.AutoTPPos or (UzexFilter and UzexFilter.Asking) then return end
+if not Config.AutoTPPos then return end
 if UzexFilter and UzexFilter.Kaitun and UzexFilter.Kaitun.On() then return end
 if UzexFilter and UzexFilter.InTrial and UzexFilter.InTrial() then return end
 if Config.AutoBoss or Config.AutoSecretBoss then return end
@@ -6613,12 +6612,12 @@ local f = workspace:FindFirstChild(folderName) or ReplicatedStorage:FindFirstChi
 if f then
 for _, child in ipairs(f:GetChildren()) do
 local name = tostring(child.Name)
-if name ~= "" and name ~= "Lamp" and name ~= "Boss" and name ~= "God" then
+if name ~= "" and name ~= "Lamp" and name ~= "Boss" and name ~= "God" and name ~= "Function" then
 local wsFolder = workspace:FindFirstChild(folderName)
 local liveModel = wsFolder and wsFolder:FindFirstChild(name)
 local part = liveModel and GetModelPart(liveModel)
 addNPC(name, part)
-elseif name == "Boss" or name == "God" then
+elseif name == "Boss" or name == "God" or name == "Function" then -- thư mục chứa nhiều NPC
 for _, b in ipairs(child:GetChildren()) do
 local bName = tostring(b.Name)
 if bName ~= "" and bName ~= "God" then
@@ -6645,6 +6644,7 @@ end
 end
 end
 addNPC("Long DiaoHai")
+addNPC("Chu Tianjiao")
 local priorityOrder = {
 "The Shadow", "TheShadow", "Shadow", "???",
 "Taoist", "Taosi",
@@ -6737,6 +6737,7 @@ end
 end
 return best
 end
+UzexFilter.ChuSpot = Vector3.new(-2569.92, 15.74, -1405.49) -- chỗ Chu Tianjiao đứng, ở Mystic Reef Isle
 local function TeleportToNPC(npcName)
 if not npcName or npcName == "" then return end
 local lowerNpc = string.lower(string.gsub(tostring(npcName), "%s+", ""))
@@ -6830,7 +6831,9 @@ end
 if not targetPart or not targetPart:IsDescendantOf(workspace) then
 targetPart = FindLooseNPCPart(npcName, lowerNpc)
 end
-if not targetPart or not targetPart:IsDescendantOf(workspace) then
+local spot = targetPart and targetPart:IsDescendantOf(workspace) and targetPart.CFrame
+or lowerNpc == "chutianjiao" and CFrame.new(UzexFilter.ChuSpot) or nil -- ông ấy ở xa nên có khi máy chưa tải hình
+if not spot then
 pcall(function()
 Library:Notify({
 Title = "Dịch chuyển đến NPC",
@@ -6842,9 +6845,7 @@ return
 end
 local char = LocalPlayer.Character or cachedChar
 local hrp = (char and char:FindFirstChild("HumanoidRootPart")) or cachedHrp
-if hrp and targetPart then
-hrp.CFrame = targetPart.CFrame * CFrame.new(0, 3, -4)
-end
+if hrp then hrp.CFrame = spot * CFrame.new(0, 3, -4) end
 end
 local function GetPlayerList()
 local list = {}
@@ -7489,7 +7490,7 @@ end
 local h = Chat.heard[name]
 local same = h and (not island or not h.island or h.island == island)
 Chat.heard[name] = { event = name, island = island or same and h.island or nil, at = os.clock(), by = by,
-looked = same and h.looked or nil, peeked = same and h.peeked or nil, told = same and h.told or nil }
+peeks = same and h.peeks or nil, peekAt = same and h.peekAt or nil, told = same and h.told or nil }
 if not still then
 known[name] = nil -- lần xuất hiện mới, quên chỗ cũ
 elseif known[name] then
@@ -7497,12 +7498,13 @@ known[name].at = os.clock()
 end
 return name
 end
-function Chat.Look() -- đảo đang có thánh thú mà chưa biết là con nào, cần ghé xem
+function Chat.Unknown(most) -- có thánh thú ở đảo nào đó mà chưa biết là con nào, và mới nhìn chưa tới "most" lần
 local h = Chat.heard[ANY]
-return h and not h.looked and os.clock() - h.at < STAY and h.island or nil
+return h and h.island and streaming ~= false and (h.peeks or 0) < most and h or nil
 end
-function Chat.Waiting() -- sắp ghé xem, chờ một chút sẽ biết con nào
-return Chat.Look() ~= nil and Config.HopAskNpc ~= false and os.clock() - Chat.heard[ANY].at < 40
+function Chat.Waiting() -- sắp nhìn xem là con nào, chờ một chút sẽ biết
+local h = Chat.Unknown(1)
+return h ~= nil and Config.HopAskNpc ~= false and os.clock() - h.at < 40
 end
 function Chat.Tell() -- báo cho người chơi, mỗi con một lần
 if Config.AutoHopConfirmed then return end
@@ -7581,7 +7583,7 @@ local got = { colors = {}, kind = kind, island = UzexFilter.SacredESP.IslandIn(t
 if kind == "start" then
 got.event = string.find(t, " tortoise", 1, true) and TURTLE or HasAny(t, { " vermilion", " birdblood" }) and BIRD or ANY
 end
-if not AboutPlayer(text, t) then Note((chu and (Chat.far and "Chu Tianjiao (Instant): " or "Chu Tianjiao: ") or "NPC: ") .. text, got) end
+if not AboutPlayer(text, t) then Note((chu and (os.clock() - (Chat.askAt or -9) < 5 and "Chu Tianjiao (Instant): " or "Chu Tianjiao: ") or "NPC: ") .. text, got) end
 local seen = UzexFilter.SacredESP.Bosses()
 Chat.saidNo = kind == "none" and os.clock() or kind == nil and Chat.saidNo or nil
 if kind == "start" then
@@ -7633,11 +7635,11 @@ for _, e in ipairs(events) do
 if any and BEAST_EVENTS[e.event] and not e.sky and (not e.island or not any.island or e.island == any.island) then
 Forget(ANY) -- thấy tận mắt rồi: con NPC báo là con này
 Chat.heard[e.event] = { event = e.event, island = any.island or e.island, at = any.at,
-by = e.by or (e.event == BIRD and any.by and "Dialogue") or "WorldBoss", told = any.told }
+by = e.by or (e.event == BIRD and any.by and "Dialogue") or "WorldBoss", told = any.told and not Chat.peeking or nil } -- nhìn mãi mới ra tên nó thì báo lại tên
 any = nil
 end
 if BEAST_EVENTS[e.event] and not e.sky and Chat.heard[e.event] then Chat.heard[e.event].at = os.clock() end -- đang thấy nó thì tin còn đúng
-if e.event == BIRD and known[BIRD] and known[BIRD].trip and Chat.heard[BIRD] then e.by = Chat.heard[BIRD].by end -- nhờ hỏi Chu Tianjiao mà thấy
+if e.event == BIRD and known[BIRD] and known[BIRD].peek and Chat.heard[BIRD] then e.by = Chat.heard[BIRD].by end -- nhờ hỏi Chu Tianjiao mà thấy
 here[e.event] = true
 e.island = e.island or Chat.IslandOf(e.event)
 for _, g in ipairs(e.spirits or {}) do
@@ -7835,62 +7837,42 @@ local ok, ms = pcall(function() return math.floor(LocalPlayer:GetNetworkPing() *
 return ok and ms or nil
 end
 local AskNpc
-do -- hỏi Chu Tianjiao xem thánh thú đã ra chưa.
--- Instant: gửi thẳng remote cho ông ấy từ chỗ đang đứng, hộp thoại không hiện, 30 giây một lần.
--- Máy chủ không trả lời từ xa thì mới nhảy tới hỏi rồi về đúng chỗ cũ: khoảng 1 giây, camera đứng yên.
--- Ông ấy báo có mà không nói con nào thì tải hình đảo đó về xem, không thấy mới ghé tối đa 4 giây
-local SPOT = CFrame.new(-2569.92, 15.74, -1405.49) -- chỗ ông ấy đứng, ở Mystic Reef Isle
-local EVERY, QUICK = 480, 30
-local due, fails, missed, freeAt, heldAt = bootAt + 20, 0, 0, nil, nil
-local far, near, late = false, false, 0 -- far: máy chủ này trả lời từ xa được, near: lần này phải tới tận nơi
+do -- hỏi Chu Tianjiao xem thánh thú đã ra chưa. Chỉ hỏi và nhìn từ xa, nhân vật luôn đứng yên tại chỗ.
+-- Gửi thẳng remote cho ông ấy, hộp thoại không hiện, 30 giây một lần. Máy chủ không trả lời thì lát nữa hỏi lại.
+-- Executor không giấu được hộp thoại thì nó hiện ra rồi đóng ngay, nên chỉ hỏi lúc đang treo máy, 8 phút một lần.
+-- Ông ấy báo có mà không nói con nào thì nhờ game tải hình đảo đó về máy để nhìn
+local EVERY = 480
+local gap, fetched = 30, false -- hỏi lại sau mấy giây: lần nào cũng phải nhờ game tải hình ông ấy thì 2 phút một lần cho nhẹ máy
+local due, missed, late, freeAt, heldAt = bootAt + 20, 0, 0, nil, nil
 local mute -- executor tắt tạm được hộp thoại của game hay không
 local leave -- đang hỏi dở mà hub bị đóng thì gọi hàm này để trả mọi thứ về như cũ
 table.insert(OnStop, function() if leave then leave() end end)
-local askedAt, safe -- phòng hờ: hỏi từ xa xong mà không thả câu được nữa thì bỏ cách này
-local function TryFar() -- hai lần liền phải tới tận nơi mới được trả lời thì thôi, 20 lần hỏi mới thử lại
-local n = tonumber(Config.HopNpcNear) or 0
-return n < 2 or n % 20 == 0
+local askedAt, safe -- phòng hờ: giấu hộp thoại mà sau đó không thả câu được nữa thì bỏ cách giấu
+local function Chu() -- model và nút nói chuyện của ông ấy, nil là máy chưa tải
+local npc, chu = workspace:FindFirstChild("NPC"), FindAtPath({ "NPC", "Function", "Chu Tianjiao" })
+if chu then return chu, chu:FindFirstChildWhichIsA("ProximityPrompt", true) end
+for _, d in ipairs(npc and npc:GetDescendants() or {}) do
+local model = d:IsA("ProximityPrompt") and d:FindFirstAncestorOfClass("Model")
+if model and (Chat.IsChu(d.ObjectText) or Chat.IsChu(model)) then return model, d end
 end
-local function Prompt()
-local npc = workspace:FindFirstChild("NPC")
-local chu = FindAtPath({ "NPC", "Function", "Chu Tianjiao" })
-local prompt = chu and chu:FindFirstChildWhichIsA("ProximityPrompt", true)
-for _, d in ipairs(not prompt and npc and npc:GetDescendants() or {}) do
-if d:IsA("ProximityPrompt") and (Chat.IsChu(d.ObjectText) or Chat.IsChu(d:FindFirstAncestorOfClass("Model"))) then return d end
-end
-return prompt
-end
-local function Chu() -- model của ông ấy, nil là máy chưa tải
-local prompt = Prompt()
-return FindAtPath({ "NPC", "Function", "Chu Tianjiao" }) or prompt and prompt:FindFirstAncestorOfClass("Model") or nil
-end
-local function Beside(prompt)
-local model = prompt:FindFirstAncestorOfClass("Model")
-local part = model and model:FindFirstChild("HumanoidRootPart") or prompt.Parent
-return part and part:IsA("BasePart") and part.CFrame * CFrame.new(0, 0, -5) or SPOT
 end
 local function Talk()
 local menu = MainGui:FindFirstChild("Menu")
 return menu and menu:FindFirstChild("Dialogue"), menu
 end
-local function Floor(char, cf)
-local params = RaycastParams.new()
-params.FilterDescendantsInstances = { char }
-return workspace:Raycast(cf.Position, Vector3.new(0, -12, 0), params) ~= nil
-end
-local function Blocked(still) -- nil: đang rảnh, "fishing": chỉ vướng con cá đang câu, "busy": đang làm việc khác. still: không phải di chuyển
+local function Blocked(quiet) -- nil: đang rảnh, "fishing": chỉ vướng con cá đang câu, "busy": đang làm việc khác. quiet: không hiện gì nên đang đi, đang bay cũng được
 local char = LocalPlayer.Character
 local hrp = char and char:FindFirstChild("HumanoidRootPart")
 local hum = char and char:FindFirstChildOfClass("Humanoid")
 if not hrp or not hum or hum.Health <= 0 or UzexFilter.HopActive or UzexFilter.InTrial()
 or (UzexFilter.WhiteTiger and UzexFilter.WhiteTiger.invoking) or char:GetAttribute("Phase2") == true
-or Config.AutoBoss or Config.AutoSecretBoss or (Config.FlyEnabled and not still)
+or Config.AutoBoss or Config.AutoSecretBoss or (Config.FlyEnabled and not quiet)
 or (UzexFilter.HasPendingEventFish and UzexFilter.HasPendingEventFish())
 or (UzexFilter.Kaitun and UzexFilter.Kaitun.Crafting) then return "busy" end
 if char:GetAttribute("Fishing") == true or FishingGui.Visible or UzexFilter.SkippingFish then return "fishing" end
 local talk, v = Talk(), hrp.AssemblyLinearVelocity
 if talk and talk.Visible then return "busy" end
-if still then return nil end
+if quiet then return nil end
 if hum.SeatPart or hrp.Anchored or hum.MoveDirection.Magnitude > 0.05 or math.abs(v.X) + math.abs(v.Z) > 3
 or math.abs(v.Y) > 10 then return "busy" end
 return nil
@@ -7923,13 +7905,6 @@ task.wait(0.1)
 end
 end)
 end
-local function ReadTalk()
-local talk, out = Talk(), {}
-for _, d in ipairs(talk and talk.Visible and talk:GetDescendants() or {}) do
-if d:IsA("TextLabel") and d.Visible then table.insert(out, d.Text) end
-end
-return out
-end
 local function CanMute() -- thử trên tín hiệu của riêng mình: tắt rồi bật lại được thì mới đụng tới hộp thoại của game
 local ok, works = pcall(function()
 local ev, n = Instance.new("BindableEvent"), 0
@@ -7947,217 +7922,96 @@ return quiet and n == 1
 end)
 return ok and works == true
 end
-local function AskFar() -- true: ông ấy đã trả lời
-local remote, chu = Events:FindFirstChild("StartDialogue"), Chu()
-if not remote or not chu then return false end
-local t0, off, ear, shown = os.clock(), {}, nil, false
+local function Ask() -- hỏi từ chỗ đang đứng. true: ông ấy đã trả lời
+local remote, talk, menu = Events:FindFirstChild("StartDialogue"), Talk()
+local cam, hum = workspace.CurrentCamera, LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+local kind, view, speed = cam.CameraType, cam.CFrame, hum.WalkSpeed
+local open, off, done, t0, ear, shown = {}, {}, {}, os.clock(), nil, false
+for _, root in ipairs({ MainGui, menu }) do -- những khung đang mở
+for _, g in ipairs(root:GetChildren()) do
+if g:IsA("GuiObject") and g.Visible and g ~= talk and (root ~= menu or g.Name ~= "Black" and g.Name ~= "Info") then table.insert(open, g) end
+end
+end
 local function Answered() return Chat.npcAt ~= nil and Chat.npcAt >= t0 end
-local function Unmute()
+local function Back() -- màn hình về như trước khi hộp thoại hiện ra
+for _, g in ipairs(open) do
+if g.Parent and not g.Visible then g.Visible = true end
+end
+if cam.CameraType ~= kind then cam.CameraType, cam.CFrame = kind, view end
+if hum.WalkSpeed == 0 and speed > 0 then hum.WalkSpeed = speed end
+end
+local function Close()
+local was = done.opened
+CloseTalk(done)
+if done.opened and not was then Back() end
+end
+function leave()
 for _, c in ipairs(off) do pcall(function() c:Enable() end) end
 table.clear(off)
+Close()
 end
-UzexFilter.Asking, UzexFilter.HoldCast, Chat.far = true, t0 + 3, true
-leave = Unmute
+UzexFilter.Asking, UzexFilter.HoldCast, Chat.askAt = true, t0 + 3, t0
 pcall(function()
+if mute then
 for _, c in ipairs(getconnections(remote.OnClientEvent)) do -- giấu hộp thoại của game
 if c.Enabled ~= false and pcall(function() c:Disable() end) then table.insert(off, c) end
 end
 ear = remote.OnClientEvent:Connect(Chat.Listen) -- máy nghe của mình cũng vừa bị tắt, nối tạm cái khác
-remote:FireServer(chu)
+end
+remote:FireServer((Chu()))
 repeat
 task.wait(0.03)
-local talk = Talk()
-shown = shown or (talk ~= nil and talk.Visible)
+shown = talk ~= nil and talk.Visible
 until shown or Answered() or os.clock() - t0 > 1.2
 end)
 if ear then ear:Disconnect() end
-Unmute()
+pcall(leave)
 leave = nil
-UzexFilter.Asking, UzexFilter.HoldCast, Chat.far = false, os.clock(), nil
+if shown then mute = false end -- không giấu được hộp thoại
+UzexFilter.Asking, UzexFilter.HoldCast = false, os.clock() + (mute and 0 or 0.3)
 local ok = Answered()
-if shown then mute = false end -- không giấu được hộp thoại: từ nay hỏi theo cách cũ
-if shown or not ok then
+if not (mute and ok) then
 task.spawn(function() -- hộp thoại hiện ra, hoặc trả lời trễ: đóng giúp người chơi
-local done = {}
 for _ = 1, 40 do
-if UzexFilter.Asking then return end
-if Answered() and not ok then far, near = true, false end
-if shown or Answered() then pcall(CloseTalk, done) end
 task.wait(0.05)
+if UzexFilter.Asking then return end
+if shown or Answered() then pcall(Close) end
 end
+if done.opened and not done.pressed then pcall(Back) end -- executor không bấm được nút Close nên game không tự dọn
 end)
 end
 if ok then Touch() end
 return ok
 end
-local function LookAround(there, max, peek) -- đứng ở đảo NPC báo (peek: đứng xa), chờ máy tải hình con thánh thú
+local function Peek(h) -- nhờ game tải hình đảo ông ấy báo về máy, đứng yên nhìn xem là con nào
 local t0, again = os.clock(), 1
+h.peeks, h.peekAt, Chat.peeking = (h.peeks or 0) + 1, t0, true
+task.spawn(function()
+pcall(function() LocalPlayer:RequestStreamAroundAsync(UzexFilter.SacredESP.Islands[h.island], 3) end)
+end)
+pcall(function()
 repeat
-task.wait(0.1)
+task.wait(0.2)
 if os.clock() - t0 > again then
 again = again + 1
 UzexFilter.SacredESP.Rescan()
 end
-local ok, events = pcall(CurrentEvents) -- thấy là tự ghép với câu của NPC
-for _, e in ipairs(ok and events or {}) do
-if BEAST_EVENTS[e.event] and e.pos and DistanceTo(e.pos) then
-known[e.event] = { pos = e.pos, dist = peek and 0 or DistanceTo(e.pos), at = os.clock(), fish = e.fish or nil, trip = true }
+for _, e in ipairs(CurrentEvents()) do -- thấy là tự ghép với câu của NPC
+if BEAST_EVENTS[e.event] and e.pos then
+known[e.event] = { pos = e.pos, dist = 0, at = os.clock(), fish = e.fish or nil, peek = true }
 end
 end
-until not Chat.Look() or not there() or os.clock() - t0 > max
-local h = Chat.heard[ANY]
-if h then
-if not peek then h.looked = true end
+until Chat.heard[ANY] ~= h or os.clock() - t0 > 4
+if Chat.heard[ANY] == h then
 local folder, names = workspace:FindFirstChild("WorldBoss"), {}
 for i, d in ipairs(folder and folder:GetChildren() or {}) do
 if i <= 4 then table.insert(names, d.Name .. (d:GetAttribute("FishName") and "/" .. tostring(d:GetAttribute("FishName")) or "")) end
 end
-Chat.Note("WorldBoss @ " .. h.island .. (peek and " (Instant): " or ": ") .. (#names > 0 and table.concat(names, ", ") or "-"), { colors = {}, island = h.island, event = ANY })
+Chat.Note("WorldBoss @ " .. h.island .. " (Instant): " .. (#names > 0 and table.concat(names, ", ") or "-"), { colors = {}, island = h.island, event = ANY })
 end
-end
-local function Go(look) -- true: đã nghe trả lời, false: không hỏi được, nil: đang bận, để lát nữa. look: khỏi hỏi, chỉ ghé đảo xem
-local prompt = Prompt()
-if not prompt and not look then
-if streaming == false then return false end
-pcall(function() LocalPlayer:RequestStreamAroundAsync(SPOT.Position, 3) end)
-prompt = Prompt()
-end
-if Blocked() or (not look and prompt and not prompt.Enabled) then return nil end
-local char, cam = LocalPlayer.Character, workspace.CurrentCamera
-local hrp, hum = char:FindFirstChild("HumanoidRootPart"), char:FindFirstChildOfClass("Humanoid")
-local home, view, kind, speed = hrp.CFrame, cam.CFrame, cam.CameraType, hum.WalkSpeed
-local freeze = kind ~= Enum.CameraType.Scriptable -- game đang tự lái camera thì để yên cho nó
-local okF, stood = pcall(Floor, char, home)
-local done, t0 = {}, os.clock()
-local talk, menu = Talk()
-local function Shown(root) -- những khung đang mở
-local list = {}
-for _, g in ipairs(root and root:GetChildren() or {}) do
-if g:IsA("GuiObject") and g.Visible and g ~= talk and g.Name ~= "Black" and g.Name ~= "Info" then table.insert(list, g) end
-end
-return list
-end
-local function ShowAgain(list)
-for _, g in ipairs(list) do
-if g.Parent and not g.Visible then g.Visible = true end
-end
-end
-local windows, hud = Shown(menu), Shown(MainGui)
-local remote, chu = Events:FindFirstChild("StartDialogue"), Chu()
-local here = not look and not near and remote and chu and TryFar() -- executor không giấu được hộp thoại: vẫn hỏi từ xa trước
-local function Isle() return CFrame.new(UzexFilter.SacredESP.Islands[Chat.Look()] + Vector3.new(0, 4, 0)) end
-local place = look and Isle() or here and home or prompt and Beside(prompt) or SPOT
-UzexFilter.Asking, UzexFilter.HoldCast = true, t0 + 14
-local hold = RunService.Heartbeat:Connect(function()
-if not hrp.Parent or hum.Health <= 0 or UzexFilter.InTrial() then place = nil end
-if not place then return end
-hrp.CFrame = place
-hrp.AssemblyLinearVelocity, hrp.AssemblyAngularVelocity = Vector3.zero, Vector3.zero
-if freeze then cam.CFrame = view end
 end)
-function leave()
-hold:Disconnect()
-hrp.CFrame = home
-if freeze then cam.CameraType, cam.CFrame = kind, view end
-end
-local function Answered() return Chat.npcAt ~= nil and Chat.npcAt >= t0 end
-pcall(function()
-if freeze then cam.CameraType = Enum.CameraType.Scriptable end
-if look then return end
-local function Hear()
-local t1, last = os.clock(), ""
-repeat
-task.wait(0.05)
-if not Answered() and os.clock() - t1 > 0.5 then -- không nhận được qua remote thì đọc chữ trên hộp thoại
-local lines = ReadTalk()
-local text = table.concat(lines, " ")
-if #text > 10 and text == last and Chat.Npc(lines, true) then Chat.npcAt = os.clock() end
-last = text
-end
-until Answered() or not place or os.clock() - t1 > 0.9
-end
-if here then
-Chat.far = true
-pcall(function() remote:FireServer(chu) end)
-Hear()
-Chat.far = nil
-if Answered() then return end
-here, t0 = nil, os.clock()
-UzexFilter.HoldCast = t0 + 14
-place = place and (prompt and Beside(prompt) or SPOT)
-end
-repeat
-task.wait(0.2) -- cho máy chủ kịp thấy mình đã tới
-prompt = prompt or Prompt()
-local at = prompt and Beside(prompt)
-if at and place and (at.Position - place.Position).Magnitude > 8 then
-place = at
-elseif at and place then
-pcall(function()
-local press = prompt.HoldDuration
-prompt.HoldDuration = 0
-pcall(fireproximityprompt, prompt)
-prompt.HoldDuration = press
-end)
-Hear()
-end
-until Answered() or not place or os.clock() - t0 > 3.5
-end)
-pcall(CloseTalk, done)
-pcall(CurrentEvents) -- có khi đã thấy tên nó từ xa rồi
-if place and Chat.Look() then
-pcall(function()
-place = Isle()
-LookAround(function() pcall(CloseTalk, done) return place end, 4)
-end)
-end
-if place then
-place = home
-local t2 = os.clock()
-repeat
-task.wait(0.05)
-pcall(CloseTalk, done)
-local okN, now = pcall(Floor, char, home)
-until not place or os.clock() - t2 > 3 or (os.clock() - t2 > 0.3 and (not okF or not stood or not okN or now)) -- đợi mặt đất tải lại
-end
-hold:Disconnect()
-leave = nil
-pcall(function()
-if freeze then
-cam.CameraType = kind
-cam.CFrame = view
-end
-ShowAgain(windows)
-end)
-UzexFilter.Asking, UzexFilter.HoldCast = false, os.clock() + 0.3
-Chat.Tell()
-Touch()
-task.spawn(function()
-for _ = 1, 20 do -- hộp thoại mở trễ thì vẫn đóng nốt
-task.wait(0.05)
-pcall(CloseTalk, done)
-end
-if done.pressed then return end -- game đã tự dọn
-pcall(ShowAgain, hud)
-if hum.WalkSpeed == 0 and speed > 0 then hum.WalkSpeed = speed end
-end)
-return Answered(), not here
-end
-local function Peek(idle) -- nhờ game tải hình đảo đó về máy xem là con nào, khỏi tới nơi
-local isle = Chat.Look()
-Chat.heard[ANY].peeked, Chat.peeking = true, true
-if idle then UzexFilter.HoldCast = os.clock() + 4 end
-task.spawn(function()
-pcall(function() LocalPlayer:RequestStreamAroundAsync(UzexFilter.SacredESP.Islands[isle], 2) end)
-end)
-pcall(LookAround, function() return true end, 2.5, true)
-if not (idle and Chat.Look()) then
-if idle then UzexFilter.HoldCast = os.clock() end
-Chat.Tell()
-elseif not Blocked() then -- không thấy gì: ghé tới nơi luôn
-pcall(Go, true)
-end
 Chat.peeking = nil
+Chat.Tell()
 Touch()
 end
 local function Settled() -- đang biết con nào ở đảo nào rồi thì khỏi hỏi
@@ -8170,9 +8024,13 @@ local function Lost() -- vừa thấy tận mắt mà giờ không thấy nữa,
 local seen, at = UzexFilter.SacredESP.Bosses(), Chat.seenAt or 0
 for _, event in ipairs({ BIRD, TURTLE }) do
 local k = known[event]
-if k and (k.pos or k.bare) and not k.trip and not seen[event] and os.clock() - at > 20 and Chat.npcAt < at then return true end
+if k and (k.pos or k.bare) and not k.peek and not seen[event] and os.clock() - at > 20 and Chat.npcAt < at then return true end
 end
 return false
+end
+local function Later() -- chưa nghe được ông ấy: lát nữa hỏi lại, càng về sau càng thưa
+late = math.min(late + 1, 10)
+due = os.clock() + (Config.AutoHopConfirmed and 5 or 30) * late
 end
 function AskNpc()
 local now = os.clock()
@@ -8185,46 +8043,32 @@ if LocalPlayer.Character:GetAttribute("Fishing") == true then
 safe = true
 elseif not Config.AutoCast or Blocked(true) then
 askedAt = now
-elseif now - askedAt > 30 then -- hộp thoại chưa đóng nên máy chủ không cho câu? tới tận nơi hỏi, đóng đàng hoàng
-askedAt, near, due, Chat.npcAt = nil, true, now, nil
-Config.HopNpcNear = 2
-SaveConfig()
+elseif now - askedAt > 30 then -- máy chủ tưởng còn đang nói chuyện nên không cho câu? hỏi lại, để hộp thoại hiện ra rồi bấm Close đàng hoàng
+askedAt, mute, due, Chat.npcAt = nil, false, now, nil
 end
 end
-local look = Chat.Look() -- biết đảo mà chưa biết là con nào
-if look and streaming ~= false and not Chat.heard[ANY].peeked and Blocked(true) ~= "busy" then return Peek(idle) end
-look = idle and look
-local still = mute and not look and not near and TryFar() -- hỏi từ xa: không nhảy, không hiện gì, nên đang chơi cũng hỏi được
-if not look then
-if fails >= 3 then return end
-if Chat.npcAt then -- nhảy tới thì hỏi lại chỉ khi đang treo máy, hoặc để xem con đã báo còn không
+local h = Chat.Unknown(3)
+if h and now - (h.peekAt or -1e9) > 25 and Blocked(true) ~= "busy" then return Peek(h) end
+if Chat.npcAt then
 local on = Chat.heard[BIRD] or Chat.heard[TURTLE] or Chat.heard[ANY]
-if now - Chat.npcAt < (still and QUICK or on and idle and EVERY / 4 or EVERY) and not Lost() then return end
-if not (still or idle or on) then return end
-elseif still or hunting then -- đang tự hop, không ở lại lâu: hỏi sớm, khoan thả câu
-due = near and due or math.min(due, bootAt + (goal and 2 or 5))
+if now - Chat.npcAt < (mute and gap or on and idle and EVERY / 4 or EVERY) and not Lost() then return end
+if not (mute or idle or on) then return end
+elseif late == 0 and (mute or hunting) then -- đang tự hop, không ở lại lâu: hỏi sớm, khoan thả câu
+due = math.min(due, bootAt + (goal and 2 or 5))
 if hunting and now - bootAt < 25 then UzexFilter.HoldCast = now + 0.6 end
 end
-if Settled() then return end
+if now < due or Settled() then return end
+local why, chu, prompt = Blocked(mute), Chu()
+if not chu and why ~= "busy" then -- máy chưa tải ông ấy: nhờ game tải về, mình vẫn đứng yên
+if hunting then UzexFilter.HoldCast = now + 4 end
+if streaming ~= false then pcall(function() LocalPlayer:RequestStreamAroundAsync(UzexFilter.ChuSpot, 3) end) end
+if Chu() then fetched = true else Later() end
+return
 end
-if now < due and not (look and missed == 0) then return end
-local function GoThere() -- không hỏi từ xa được, lần này phải tới tận nơi
-near = true
-due = hunting and now or math.max(now, bootAt + 20)
-end
-if still then
-local prompt = Prompt()
 if prompt and not prompt.Enabled then
 due = now + 60
 return
 end
-if not Chu() then -- máy chưa tải ông ấy
-if hunting then UzexFilter.HoldCast = now + 4 end
-if streaming ~= false then pcall(function() LocalPlayer:RequestStreamAroundAsync(SPOT.Position, 3) end) end
-if not Chu() then return GoThere() end
-end
-end
-local why = Blocked(still)
 freeAt = not why and (freeAt or now) or nil
 if heldAt and (why == "fishing" or now - heldAt > 4) then -- cứ rảnh rồi lại bận: để người ta câu tiếp, lát nữa thử lại
 missed = math.min(missed + 1, 8)
@@ -8233,46 +8077,13 @@ return
 end
 heldAt = heldAt or freeAt
 if why ~= "busy" then UzexFilter.HoldCast = now + 0.6 end -- câu xong con này thì khoan thả tiếp
-if why or (not still and now - freeAt < 1) then return end -- vừa câu xong thì chờ 1 giây cho game dọn màn hình
+if why or (not mute and now - freeAt < 1) then return end -- vừa câu xong thì chờ 1 giây cho game dọn màn hình
 freeAt, heldAt = nil, nil
-if still then
-if AskFar() then
-far, fails, missed, late = true, 0, 0, 0
-askedAt = askedAt or now
-if Config.HopNpcNear ~= 0 then
-Config.HopNpcNear = 0
-SaveConfig()
-end
-if Chat.Look() then Peek(idle) else Chat.Tell() end
-elseif far then -- lúc nãy được mà giờ không: máy chủ đang chậm, lát nữa hỏi lại
-late = math.min(late + 1, 10)
-due = os.clock() + 30 * late
-elseif mute then
-GoThere()
-freeAt = now
-if idle and due <= os.clock() then UzexFilter.HoldCast = os.clock() + 1 end
-end
-return
-end
-local answer, there = Go(look)
-if look then
-missed = 0
-return
-end
-near = false
-if answer then
-fails, missed = 0, 0
-local n = there and (tonumber(Config.HopNpcNear) or 0) + 1 or 0
-if n ~= Config.HopNpcNear then
-Config.HopNpcNear = n
-SaveConfig()
-end
-elseif answer == false then
-fails = fails + 1
-due = os.clock() + 60 * fails
-else
-due = os.clock() + 60
-end
+gap, fetched = fetched and 120 or 30, false
+if not Ask() then return Later() end
+late, missed = 0, 0
+if mute then askedAt = askedAt or now end
+if not Chat.Unknown(1) then Chat.Tell() end -- sắp nhìn xem là con nào thì nhìn xong mới báo
 end
 end
 local function EventPresent(eventName, weatherTarget)
@@ -8646,7 +8457,7 @@ local list, here, unsure = {}, {}, {}
 local function Seen(key, pos, bare, fish)
 here[key] = true
 local k, dist = known[key], DistanceTo(pos)
-if not k or (pos and not (k.trip and dist and dist > k.dist + 50)) then -- trip: về chỗ cũ rồi, máy sắp gỡ hình nó
+if not k or (pos and not (k.peek and dist and dist > 50)) then -- peek: nhìn từ xa, máy sắp gỡ hình nó
 known[key] = { pos = pos, dist = dist, at = os.clock() }
 elseif pos then
 k.at = os.clock()
